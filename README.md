@@ -40,7 +40,7 @@ Developers building modern microservices, CLI tools, and automated agent systems
 Kode provides clean, expressive syntax that reads naturally—with top-level entry points, string interpolation, and pattern matching—while compiling ahead-of-time (AOT) to lean, standalone native executables.
 
 * **No Virtual Machine**: Compiles directly to native machine code via LLVM and Clang.
-* **No Stop-the-World GC**: Memory is reference counted deterministically, with cycle detection work in flight and built-in leak checking (`KODE_LEAK_CHECK=1`).
+* **No Stop-the-World GC**: Memory is reference counted deterministically, with a built-in leak checker (`KODE_LEAK_CHECK=1`) that runs in CI. Cycles are not collected yet — `weak` references are designed in ADR 0038 but not implemented — so a cycle leaks rather than being hidden.
 * **Sub-Megabyte Native Footprint**: A stripped Hello World executable is **~302 KB**—not 40 MB.
 * **Engineered for AI & Humans**: Deterministic compiler diagnostics with stable error codes (`E0xxx`), human-readable hints, and first-class `--format=json` output designed for editor tooling and AI agent workflows.
 

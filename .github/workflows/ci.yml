@@ -17,6 +17,20 @@ env:
   RUST_BACKTRACE: "1"
 
 jobs:
+  # The measured block in docs/STATUS.md is generated from the tree, not written
+  # by hand. A commit that changes the counts without regenerating it fails here,
+  # instead of leaving a stale number on the page (the drift this replaced said
+  # 46/98 while the tree held 58/112). No build needed: the block is file counts.
+  status:
+    name: status page is current
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: The measured block in docs/STATUS.md matches the tree
+        shell: bash
+        run: ./scripts/status.sh --check
+
   test:
     name: test (${{ matrix.name }})
     runs-on: ${{ matrix.os }}

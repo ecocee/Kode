@@ -7,8 +7,9 @@ Releases are cut from a tag and ship a binary plus notes (see `docs/releasing.md
 The release workflow builds **Linux x86-64** (tarball and `.deb`) and **macOS
 arm64** (tarball) today, each smoke-tested on the machine that built it and
 published with one merged `SHA256SUMS.txt`. Linux aarch64, macOS Intel and
-Windows artifacts are planned and not built by CI; Windows has never been
-verified by hand. See `docs/STATUS.md`.
+Windows artifacts are planned and not built by CI. Windows has not been checked
+by hand either — the only evidence is two passing CI runs — so treat it as
+unsupported until a release is verified. See `docs/STATUS.md`.
 
 Goal: a language that serves more requests per cloud server than Java, Node and Python,
 is simple to write, and is easy for AI agents to use.

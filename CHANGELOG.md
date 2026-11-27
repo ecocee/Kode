@@ -2,7 +2,29 @@
 
 ## Unreleased
 
+### Fixed
+
+- **The compiler aborted on a source it could not read.** A missing file, a
+  directory, or a file that is not UTF-8 printed `index out of bounds: the len is
+  0 but the index is 0` and exited 134 instead of reporting `E0401`, so a build
+  system or an editor got a signal rather than a diagnostic. The file is recorded
+  before its diagnostic is rendered, and the source map can now render one when no
+  file was recorded at all. Regression tests live in
+  `crates/kode-cli/tests/robustness.rs`.
+- **Every successful build printed 38-45 linker error lines.** The linker
+  inherited stderr while `link_runtime` retried with progressively larger runtime
+  archives, so the failed attempts' `ld:` output reached the user before the build
+  succeeded, and on macOS the command also asked for `-lSystem`, which the driver
+  had already linked. The linker's output is captured and shown only when every
+  attempt fails, the duplicate libraries are gone, and a successful build now
+  prints only its two progress lines.
+
 ### Changed
+
+- **`docs/STATUS.md` is generated where it used to drift.** `./scripts/status.sh`
+  writes the measured block from the tree and CI fails when it is stale, so the
+  counts cannot disagree with the code again (they said 46/98 when the tree held
+  58/112). The rest of the page links to that block instead of restating it.
 
 - **Branch layout.** The Kode-written compiler now lives on `next/selfhost`
   (renamed from `selfhost/harness-tier1`; both names point at the same history and

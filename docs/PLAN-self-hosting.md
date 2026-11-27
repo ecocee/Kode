@@ -58,11 +58,14 @@ A level is reached when its gate is green, not when its code "mostly works".
 | **R5** | the front end interprets programs | every run-pass `.out` through the Kode evaluator |
 | **R6** | bootstrapped | Stage 1 and Stage 2 agree on everything, leak-clean |
 
-Measured today: **R1** — 283 token dumps byte-identical, including the work packet
-probes, the S2 parser is byte-identical on 173/173 cases and on all 55 files of
-the port itself, and S3 is done (170/170 reports byte-identical). R2 is open
-only on the two deferred packets: `gates` reports
-11 met, 2 blocked (WP-07 `weak` and WP-08b `u8`/`i32`, both off the path).
+Measured today: **R4** — the lexer, parser and checker run in Kode: 170/170
+contract cases report byte-identically, MIR and run output match on 67/67 spec
+programs, and all 64 files of the port check against themselves. R2 is open only
+on the two deferred packets (`gates` reports 11 met, 2 blocked: WP-07 `weak` and
+WP-08b `u8`/`i32`, both off the path). R5 is partial (6 of 58 real programs lower
+end to end) and R6 is blocked on native code generation: `kode-stage1 build`
+reports `build is not implemented yet`. Counts and the run record are in
+[STATUS.md](STATUS.md), which is generated.
 
 ## 3. Work packets
 

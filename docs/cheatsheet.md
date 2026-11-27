@@ -245,9 +245,11 @@ print(apply_all([1, 2], |n: int| "n${n}")[1])   # n2
   E0208.
 - Each concrete combination becomes its own native function (monomorphization),
   so generics cost nothing at run time.
-- `T` must appear in a parameter type (E0250); `f = first` is E0251; methods
-  cannot be generic yet (E0252).
-- Not yet: generic classes, generic methods, constraints, `first::<int>`.
+- `T` must appear in a parameter type (E0250); `f = first` is E0251.
+- A method may declare its own type parameters, and a class may be generic: see
+  `tests/run-pass/generic_methods` and `generic_classes` (ADR 0040).
+- Not yet: generic constraints, explicit type arguments (`first::<int>(...)`),
+  generic interfaces.
 
 ## Processes
 
