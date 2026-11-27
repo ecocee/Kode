@@ -131,13 +131,23 @@ fn load_file(
     let canon = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     let text = match overlay(path) {
         Some(text) => text,
-        None => std::fs::read_to_string(path).map_err(|e| {
-            vec![Diagnostic::error(
-                "E0401",
-                format!("cannot read {}: {e}", path.display()),
-                Default::default(),
-            )]
-        })?,
+        None => match std::fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(e) => {
+                // Record the file before reporting. The diagnostic renders
+                // against the source map, and a map with no entry for the file
+                // used to be indexed anyway, which aborted the compiler instead
+                // of showing this message. `E0401` covers a source that cannot
+                // be opened as well as one that cannot be found.
+                st.map.add(path.display().to_string(), String::new());
+                return Err(vec![Diagnostic::error(
+                    "E0401",
+                    format!("cannot read {}: {e}", path.display()),
+                    Default::default(),
+                )
+                .with_help("the source must be a readable UTF-8 file")]);
+            }
+        },
     };
     let base = st.map.add(path.display().to_string(), text.clone());
     let tokens = lexer::lex_at(&text, base)?;

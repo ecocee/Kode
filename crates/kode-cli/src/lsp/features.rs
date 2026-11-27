@@ -35,7 +35,9 @@ pub fn range(start: (u32, u32), end: (u32, u32)) -> Json {
 pub fn diagnostics_for(map: &SourceMap, doc_name: &str, diags: &[Diagnostic]) -> Vec<Json> {
     let mut out = Vec::new();
     for d in diags {
-        let (file, local) = map.file_at(d.span.start);
+        let Some((file, local)) = map.file_at(d.span.start) else {
+            continue;
+        };
         if file.name != doc_name {
             continue;
         }
@@ -71,7 +73,7 @@ pub fn hover(
     let base = map.start_of(doc_name)?;
     let at = base + local;
     let (id, span) = walk::innermost_at(&program.items, at)?;
-    let (file, _) = map.file_at(span.start);
+    let (file, _) = map.file_at(span.start)?;
     if file.name != doc_name || span.end < base || span.end > base + file.text.len() {
         return None;
     }

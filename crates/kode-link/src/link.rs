@@ -47,15 +47,28 @@ pub fn link(
     // A missing or non-executable linker must be reported as such, never as a
     // child that "ran" and exited 127.
     crate::force_fork_exec(&mut cmd);
-    let status = cmd.status();
+    // The linker's own messages are captured, never inherited. A build that
+    // retries a smaller runtime first would otherwise print the failed attempt's
+    // "undefined symbols" to the user even though the next attempt succeeds, and
+    // a real failure would be buried in that noise.
+    let status = cmd.output();
     let _ = std::fs::remove_file(&obj_path);
     match status {
-        Ok(s) if s.success() => Ok(()),
+        Ok(out) if out.status.success() => Ok(()),
         // Never leave a stale or half-written executable behind: a caller that
         // ignores the error must not find a binary from an earlier build here.
-        Ok(s) => {
+        Ok(out) => {
             let _ = std::fs::remove_file(output);
-            Err(format!("the linker `{cc}` failed with {s}"))
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            let detail = if stderr.trim().is_empty() {
+                String::new()
+            } else {
+                format!(":\n{}", stderr.trim_end())
+            };
+            Err(format!(
+                "the linker `{cc}` failed with {}{detail}",
+                out.status
+            ))
         }
         Err(e) => {
             let _ = std::fs::remove_file(output);
@@ -104,7 +117,9 @@ fn platform_args(strip: bool) -> Vec<&'static str> {
         }
         args
     } else if cfg!(target_os = "macos") {
-        let mut args = vec!["-Wl,-dead_strip", "-lSystem", "-lc", "-lm", "-liconv"];
+        // libSystem and libc are already linked by the driver; naming them again
+        // makes ld warn "ignoring duplicate libraries" on every successful build.
+        let mut args = vec!["-Wl,-dead_strip", "-lm", "-liconv"];
         if strip {
             args.push("-Wl,-x");
         }

@@ -205,24 +205,22 @@ fn link_runtime(object: &[u8], output: &Path, libs: &[PathBuf], strip: bool) -> 
 
     // Smallest first: core alone is what keeps hello world at ~302 KB. Each retry
     // only happens when the linker says something is missing, and the last attempt
-    // is the runtime exactly as it was before it was ever split.
-    let mut first_error: Option<String> = None;
+    // is the runtime exactly as it was before it was ever split. The last error is
+    // the one reported: it is the attempt that links everything, so it explains
+    // the failure, while the smaller attempts only report what they were missing.
+    let mut last_error: Option<String> = None;
 
     for attempt in 1..=refs.len() {
         match kode_link::link(object, output, &refs[..attempt], strip) {
             Ok(()) => return Ok(()),
-            Err(why) => {
-                if first_error.is_none() {
-                    first_error = Some(why);
-                }
-            }
+            Err(why) => last_error = Some(why),
         }
     }
 
     Err(format!(
         "could not link against the runtime in {} attempts (smallest first: {})",
         refs.len(),
-        first_error.unwrap_or_default()
+        last_error.unwrap_or_default()
     ))
 }
 

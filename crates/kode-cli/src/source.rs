@@ -29,9 +29,13 @@ impl SourceMap {
     }
 
     /// The file that contains `offset`, and the offset inside that file.
-    pub fn file_at(&self, offset: usize) -> (&SourceFile, usize) {
-        let f = self.locate(offset);
-        (f, offset.saturating_sub(f.start))
+    ///
+    /// `None` only when the map is empty, which happens when no source could be
+    /// read at all. A diagnostic that belongs to such a file still has to be
+    /// printable, so every caller must handle it rather than index the map.
+    pub fn file_at(&self, offset: usize) -> Option<(&SourceFile, usize)> {
+        self.locate(offset)
+            .map(|f| (f, offset.saturating_sub(f.start)))
     }
 
     /// Start offset of a file, by the name it was added under.
@@ -39,39 +43,52 @@ impl SourceMap {
         self.files.iter().find(|f| f.name == name).map(|f| f.start)
     }
 
-    fn locate(&self, offset: usize) -> &SourceFile {
+    fn locate(&self, offset: usize) -> Option<&SourceFile> {
         self.files
             .iter()
             .rev()
             .find(|f| f.start <= offset)
-            .unwrap_or(&self.files[0])
+            .or_else(|| self.files.first())
     }
 
-    fn local(&self, d: &Diagnostic) -> (&SourceFile, Diagnostic) {
-        let f = self.locate(d.span.start);
+    fn local(&self, d: &Diagnostic) -> Option<(&SourceFile, Diagnostic)> {
+        let f = self.locate(d.span.start)?;
         let mut d2 = d.clone();
         d2.span = Span::new(
             d.span.start.saturating_sub(f.start),
             d.span.end.saturating_sub(f.start),
         );
-        (f, d2)
+        Some((f, d2))
     }
 
     pub fn render(&self, d: &Diagnostic) -> String {
-        let (f, d2) = self.local(d);
-        d2.render(&f.name, &f.text)
+        match self.local(d) {
+            Some((f, d2)) => d2.render(&f.name, &f.text),
+            // No source was recorded. The message and the hint still have to
+            // reach the user; there is simply no line to underline.
+            None => d.render("<no source>", ""),
+        }
     }
 
     pub fn json(&self, d: &Diagnostic) -> String {
-        let (f, d2) = self.local(d);
-        d2.to_json(&f.name, &f.text)
+        match self.local(d) {
+            Some((f, d2)) => d2.to_json(&f.name, &f.text),
+            None => d.to_json("<no source>", ""),
+        }
     }
 }
 
 impl LineMap for SourceMap {
     fn line_of(&self, offset: usize) -> i64 {
-        let f = self.locate(offset);
-        let local = offset.saturating_sub(f.start).min(f.text.len());
+        let Some(f) = self.locate(offset) else {
+            return 1;
+        };
+        let mut local = offset.saturating_sub(f.start).min(f.text.len());
+        // A span can only land on a character boundary, but a caller with a
+        // byte offset of its own must not be able to split one.
+        while local > 0 && !f.text.is_char_boundary(local) {
+            local -= 1;
+        }
         f.text[..local].matches('\n').count() as i64 + 1
     }
 }
