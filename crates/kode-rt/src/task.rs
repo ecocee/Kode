@@ -59,7 +59,6 @@ pub unsafe extern "C" fn kode_task_spawn(
     p
 }
 
-
 /// Wait for a task and take its result (the caller owns it). If the task failed,
 /// the error is raised here.
 ///

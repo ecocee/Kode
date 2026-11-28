@@ -105,9 +105,9 @@ pub(crate) fn server_config(cert_path: &str, key_path: &str) -> Arc<rustls::Serv
         cert_path,
         "certificate",
     ))];
-    let key = rustls::pki_types::PrivateKeyDer::Pkcs8(
-        rustls::pki_types::PrivatePkcs8KeyDer::from(read(key_path, "private key")),
-    );
+    let key = rustls::pki_types::PrivateKeyDer::Pkcs8(rustls::pki_types::PrivatePkcs8KeyDer::from(
+        read(key_path, "private key"),
+    ));
     let config = rustls::ServerConfig::builder()
         .with_no_client_auth()
         .with_single_cert(certs, key)

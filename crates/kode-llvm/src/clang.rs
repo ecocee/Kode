@@ -30,10 +30,7 @@ pub enum ClangError {
 impl fmt::Display for ClangError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ClangError::NotFound {
-                program,
-                error,
-            } => write!(
+            ClangError::NotFound { program, error } => write!(
                 f,
                 "the LLVM backend needs `{program}` to turn the generated IR into an object, \
                  but it could not be run ({error}); {}",
@@ -91,12 +88,7 @@ pub fn compile_ir_for(
     let tool = Codegen::resolve();
     let program = tool.program.display().to_string();
     let mut cmd = Command::new(&tool.program);
-    cmd.args(tool.args(
-        OptLevel::from_flag(opt_flag),
-        &ll,
-        object,
-        target,
-    ));
+    cmd.args(tool.args(OptLevel::from_flag(opt_flag), &ll, object, target));
     // A missing or non-executable code generator must be reported as such, never
     // as a child that "ran" and rejected the IR with exit status 127.
     kode_toolchain::force_fork_exec(&mut cmd);

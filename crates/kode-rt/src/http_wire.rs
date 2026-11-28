@@ -728,8 +728,15 @@ where
                 buf.drain(..used);
                 let keep = req.keep_alive && served < MAX_REQUESTS_PER_CONNECTION;
                 let (status, body, ctype) = dispatch(&req);
-                if write_response(&mut stream, status, &ctype, &body, keep, req.method == "HEAD")
-                    .is_err()
+                if write_response(
+                    &mut stream,
+                    status,
+                    &ctype,
+                    &body,
+                    keep,
+                    req.method == "HEAD",
+                )
+                .is_err()
                     || !keep
                 {
                     return;
@@ -1694,7 +1701,6 @@ mod epoll_tests {
             h.join().expect("client thread");
         }
     }
-
 }
 
 #[cfg(test)]

@@ -192,26 +192,32 @@ fn target_for(opts: &Options) -> Result<&'static kode_target::TargetSpec, String
         })?,
         None => kode_target::TargetSpec::host(),
     };
-    spec.check()?;
+    // `check` also rejects a target with no embedded runtime, which describes
+    // every foreign target until a pack is installed. Whether a pack supplies one
+    // is decided below, where the installation can actually be looked at.
+    if let Err(why) = spec.check() {
+        if !why.contains("carries no runtime archive") {
+            return Err(why);
+        }
+    }
     // A host target links the archives this binary carries. A foreign target
     // needs an installed pack, and linking the host's archives for it would
     // produce a binary that looks right and is wrong, so it is refused here —
     // before any IR is written — until a pack for it is installed.
-    match spec.runtime_source() {
-        kode_target::RuntimeSource::Embedded => Ok(spec),
-        kode_target::RuntimeSource::Pack(name) => {
-            if target::pack_archive_dir(spec).is_some() {
-                Ok(spec)
-            } else {
-                Err(format!(
-                    "the `{name}` runtime pack is not installed; `kode target add {name} \
-                     --path <dir>` installs one, and `kode target list` shows what is there"
-                ))
-            }
-        }
-        kode_target::RuntimeSource::Missing => {
-            Err(format!("no runtime archive for `{}`", spec.name))
-        }
+    if spec.is_host() {
+        return Ok(spec);
+    }
+    // Every foreign target reads as `Missing` to `kode-target`, which has no
+    // filesystem; the installation on disk is what decides. Resolving this by
+    // triple rather than by name is also what makes `kode target add linux-x64`
+    // and `kode build --target linux-aarch64-musl` agree about the same pack.
+    match target::pack_archive_dir(spec) {
+        Some(_) => Ok(spec),
+        None => Err(format!(
+            "the `{}` runtime pack is not installed; `kode target add {} --path <dir>` \
+             installs one, and `kode target list` shows what is there",
+            spec.name, spec.name
+        )),
     }
 }
 

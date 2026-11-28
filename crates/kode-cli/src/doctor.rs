@@ -1,7 +1,7 @@
 use crate::style;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::{time::SystemTime, vec};
+use std::vec;
 
 /// Oldest clang whose IR this backend accepts. Below this, opaque pointers (17)
 /// and the `getelementptr i8, ptr` indexing the emitter relies on (15) are not
@@ -226,8 +226,7 @@ fn runtime_state() -> (bool, String) {
         ),
         None => (
             false,
-            "the embedded runtime has no layout tag; rebuild it with this compiler"
-                .to_string(),
+            "the embedded runtime has no layout tag; rebuild it with this compiler".to_string(),
         ),
     }
 }
@@ -333,10 +332,7 @@ mod tests {
         );
         assert_eq!(major_version("clang version 19.1.7"), Some(19));
         assert_eq!(major_version("Ubuntu clang version 15.0.7"), Some(15));
-        assert_eq!(
-            major_version("i686-w64-mingw32-gcc (GCC) 13.2.0"),
-            Some(13)
-        );
+        assert_eq!(major_version("i686-w64-mingw32-gcc (GCC) 13.2.0"), Some(13));
     }
 
     #[test]

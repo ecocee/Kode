@@ -14,12 +14,12 @@ use std::time::Duration;
 
 use super::tls::Transport;
 
+pub(crate) use crate::pg_message::Outcome;
 use crate::pg_message::{
     cstr, frame, i32_at, parse_data_row, parse_row_description, printable, server_error,
 };
 use crate::pg_scram::Scram;
 use crate::pg_url::{parse_url, Ssl, Target};
-pub(crate) use crate::pg_message::Outcome;
 
 const PROTOCOL: i32 = 196_608; // 3.0
 const SSL_REQUEST: i32 = 80_877_103;

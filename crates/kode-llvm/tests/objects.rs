@@ -246,8 +246,7 @@ print(p!.x)
     );
     assert!(!r.ok, "unwrapping none must stop the program");
     assert!(
-        r.stderr.contains("`!` was used on a none value at line 5")
-            && r.stderr.contains("hint:"),
+        r.stderr.contains("`!` was used on a none value at line 5") && r.stderr.contains("hint:"),
         "expected the runtime's unwrap message, got: {}",
         r.stderr
     );

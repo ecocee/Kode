@@ -11,11 +11,11 @@ use std::time::Duration;
 
 use rustls::ClientConfig;
 
-use crate::tls::{self, Transport};
 use crate::error::throw_msg;
 use crate::map::{entries, kode_map_new, kode_map_set};
 use crate::object::{kode_obj_new, kode_release, Header};
 use crate::string::{bytes, from_bytes, from_external};
+use crate::tls::{self, Transport};
 
 const MAX_BODY: usize = 64 << 20;
 const MAX_LINE: usize = 8 << 10;
@@ -146,10 +146,7 @@ fn connect(target: &Target, config: Arc<ClientConfig>) -> Result<Transport, Stri
             Err(e) => last = e.to_string(),
         }
     }
-    Err(format!(
-        "cannot connect to {host}:{}: {last}",
-        target.port
-    ))
+    Err(format!("cannot connect to {host}:{}: {last}", target.port))
 }
 
 fn valid_method(method: &str) -> bool {

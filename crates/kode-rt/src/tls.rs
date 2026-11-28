@@ -47,9 +47,8 @@ impl Transport {
             return Err("this connection is already using TLS".to_string());
         };
 
-        let name = ServerName::try_from(hostname.to_string()).map_err(|e| {
-            format!("`{hostname}` is not a valid TLS host name: {e}")
-        })?;
+        let name = ServerName::try_from(hostname.to_string())
+            .map_err(|e| format!("`{hostname}` is not a valid TLS host name: {e}"))?;
         let session = ClientConnection::new(config, name)
             .map_err(|e| format!("cannot start TLS with {hostname}: {e}"))?;
 

@@ -77,7 +77,10 @@ print(m.text)
         "a class message is sent as a reference:\n{text}"
     );
     assert!(text.contains("call i64 @\"kode_chan_recv\"(i64"), "{text}");
-    assert!(text.contains("call void @\"kode_chan_close\"(i64"), "{text}");
+    assert!(
+        text.contains("call void @\"kode_chan_close\"(i64"),
+        "{text}"
+    );
     assert!(text.contains("define") && !text.contains("undef"), "{text}");
 }
 
@@ -95,7 +98,10 @@ for t in tasks {
 ");
     assert!(text.contains("call i64 @\"kode_task_spawn\"(i64"), "{text}");
     // The list is created by the runtime; `add` takes the B3 inline path.
-    assert!(text.contains("call i64 @\"kode_list_new\"(i64 1)"), "{text}");
+    assert!(
+        text.contains("call i64 @\"kode_list_new\"(i64 1)"),
+        "{text}"
+    );
 }
 
 #[test]

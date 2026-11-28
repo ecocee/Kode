@@ -59,7 +59,11 @@ fn main() {
             panic!(
                 "could not build the Kode runtime for {target_triple} ({profile}): {why}\n\
                  run `cargo build -p kode-rt{}` and try again",
-                if profile == "release" { " --release" } else { "" }
+                if profile == "release" {
+                    " --release"
+                } else {
+                    ""
+                }
             )
         }),
     };
@@ -216,7 +220,10 @@ fn build_runtime(workspace: &Path, triple: &str, profile: &str) -> Result<PathBu
         let stderr = String::from_utf8_lossy(&out.stderr);
         let tail: Vec<&str> = stderr.lines().rev().take(12).collect();
         let tail: Vec<&str> = tail.into_iter().rev().collect();
-        return Err(format!("cargo build -p kode-rt failed:\n{}", tail.join("\n")));
+        return Err(format!(
+            "cargo build -p kode-rt failed:\n{}",
+            tail.join("\n")
+        ));
     }
 
     let stdout = String::from_utf8_lossy(&out.stdout);

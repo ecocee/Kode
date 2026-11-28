@@ -18,8 +18,19 @@ pub enum Builtin {
 }
 
 pub const BUILTIN_NAMES: &[&str] = &[
-    "print", "stderr", "len", "bytes", "StringBuilder", "int", "float", "string", "assert",
-    "channel", "send", "recv", "close",
+    "print",
+    "stderr",
+    "len",
+    "bytes",
+    "StringBuilder",
+    "int",
+    "float",
+    "string",
+    "assert",
+    "channel",
+    "send",
+    "recv",
+    "close",
 ];
 
 pub fn lookup(name: &str) -> Option<Builtin> {

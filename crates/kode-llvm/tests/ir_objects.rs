@@ -117,7 +117,10 @@ p: P? = none
 print(p!.x)
 ");
     assert!(text.contains("store i64 0, ptr %l"), "{text}");
-    assert!(text.contains("call void @\"kode_unwrap_fail\"(i64"), "{text}");
+    assert!(
+        text.contains("call void @\"kode_unwrap_fail\"(i64"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -150,5 +153,8 @@ b = Box()
 b.v = b.v + \"!\"
 print(b.v, b.n)
 ");
-    assert!(!text.contains("undef"), "no undefined object state:\n{text}");
+    assert!(
+        !text.contains("undef"),
+        "no undefined object state:\n{text}"
+    );
 }

@@ -60,7 +60,10 @@ fn doctor_reports_the_bytes_the_build_embedded() {
 
     let reported: u64 = line
         .split_once("core+net")
-        .and_then(|(_, rest)| rest.split(|c: char| !c.is_ascii_digit()).find(|s| !s.is_empty()))
+        .and_then(|(_, rest)| {
+            rest.split(|c: char| !c.is_ascii_digit())
+                .find(|s| !s.is_empty())
+        })
         .and_then(|digits| digits.parse().ok())
         .unwrap_or_else(|| panic!("cannot read the embedded size from `{line}`"));
 
