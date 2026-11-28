@@ -29,8 +29,20 @@ pub struct Linker {
 }
 
 impl Linker {
-    /// An explicit override, then the managed installation, then PATH.
+    /// The linker for the machine this compiler runs on.
     pub fn resolve() -> Linker {
+        Linker::resolve_for(kode_target::TargetSpec::host())
+    }
+
+    /// An explicit override, then the managed installation, then PATH, for one
+    /// target.
+    ///
+    /// LLD chooses its flavour from the name it is invoked under, so the name
+    /// matters: handing `ld64.lld` an ELF object fails with "unknown file type"
+    /// even though the same bytes link it when named `ld.lld`. The bundled name
+    /// is therefore picked from the target's executable format, and the other
+    /// flavours remain fallbacks for an installation that ships only one.
+    pub fn resolve_for(target: &kode_target::TargetSpec) -> Linker {
         if let Some(path) = first_env(&["KODE_CC", "CC"]) {
             return Linker {
                 kind: if looks_like_lld(&path) {
@@ -43,7 +55,12 @@ impl Linker {
             };
         }
         if let Some(root) = root() {
-            for name in ["bin/ld64.lld", "bin/ld.lld", "bin/lld-link"] {
+            let names: &[&str] = match target.exe_format {
+                kode_target::ExeFormat::MachO => &["bin/ld64.lld", "bin/ld.lld", "bin/lld-link"],
+                kode_target::ExeFormat::Elf => &["bin/ld.lld", "bin/ld64.lld", "bin/lld-link"],
+                kode_target::ExeFormat::Coff => &["bin/lld-link", "bin/ld.lld", "bin/ld64.lld"],
+            };
+            for name in names {
                 if let Some(path) = bundled(&root, name) {
                     return Linker {
                         kind: LinkerKind::Lld,
@@ -144,11 +161,10 @@ impl Linker {
                     for flag in target.system_libs {
                         args.push((*flag).into());
                     }
-                    for crt in ["crtn.o"] {
-                        let path = lib.join(crt);
-                        if path.is_file() {
-                            args.push(path.into());
-                        }
+                    // `crtn.o` closes the startup files, the way a driver orders them.
+                    let crtn = lib.join("crtn.o");
+                    if crtn.is_file() {
+                        args.push(crtn.into());
                     }
                     if strip {
                         args.push("-s".into());
@@ -214,9 +230,7 @@ fn missing_sysroot(target: &kode_target::TargetSpec) -> String {
 }
 
 /// `arm64-apple-macosx11.0.0` → (`arm64`, `11.0`).
-fn macho_arch_and_version(
-    target: &kode_target::TargetSpec,
-) -> Result<(String, String), String> {
+fn macho_arch_and_version(target: &kode_target::TargetSpec) -> Result<(String, String), String> {
     let mut parts = target.triple.split('-');
     let arch = parts
         .next()
@@ -312,7 +326,7 @@ mod tests {
                 Path::new("a"),
                 &[Path::new("libkode_rt.a")],
                 true,
-                &kode_target::TargetSpec::host(),
+                kode_target::TargetSpec::host(),
                 None,
             )
             .unwrap();
@@ -328,14 +342,7 @@ mod tests {
     fn elf_without_a_pack_says_which_pack_to_install() {
         let linux = *kode_target::TargetSpec::by_name("linux-x64").unwrap();
         let err = tool(LinkerKind::Lld)
-            .args(
-                Path::new("a.o"),
-                Path::new("a"),
-                &[],
-                false,
-                &linux,
-                None,
-            )
+            .args(Path::new("a.o"), Path::new("a"), &[], false, &linux, None)
             .unwrap_err();
         assert!(err.contains("target pack"), "{err}");
     }

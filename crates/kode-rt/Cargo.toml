@@ -6,6 +6,12 @@ license.workspace = true
 description = "Kode runtime library, linked into every compiled Kode program"
 
 [lib]
+# `staticlib` only, deliberately. This crate is never linked into a Rust binary;
+# `kode-cli`'s build script embeds the archive and every compiled program links
+# it. Adding `rlib` makes cargo build a second, fatter artifact that `build.rs`
+# then picks up: the embedded runtime went from 12.5 MB to 64 MB when it was
+# there. cargo warns that a staticlib-only package "provides no linkable target",
+# which is the intended shape of this crate rather than a defect.
 crate-type = ["staticlib"]
 
 [dependencies]

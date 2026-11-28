@@ -77,18 +77,20 @@ pub fn find_sdk() -> Result<PathBuf, String> {
             return Ok(candidate);
         }
     }
-    Err("linking a macOS program needs the system library interfaces from an SDK, \
+    Err(
+        "linking a macOS program needs the system library interfaces from an SDK, \
          and none was found: install the command line tools (`xcode-select --install`) \
          or set KODE_SDKROOT to an SDK directory"
-        .to_string())
+            .to_string(),
+    )
 }
 
 /// A fingerprint of the SDK: its path and the timestamp of its linker stubs. A
 /// system update changes the stamp and a stale copy is never reused.
 fn stamp_of(sdk: &Path) -> Result<String, String> {
     let lib = sdk.join("usr/lib/libSystem.tbd");
-    let meta = std::fs::metadata(&lib)
-        .map_err(|e| format!("cannot read {}: {e}", lib.display()))?;
+    let meta =
+        std::fs::metadata(&lib).map_err(|e| format!("cannot read {}: {e}", lib.display()))?;
     let modified = meta
         .modified()
         .ok()
@@ -98,7 +100,12 @@ fn stamp_of(sdk: &Path) -> Result<String, String> {
     // FNV-1a over the path and the timestamp: eight hex digits, no dependency,
     // and stable across runs on the same machine.
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in sdk.to_string_lossy().as_bytes().iter().chain(&modified.to_le_bytes()) {
+    for byte in sdk
+        .to_string_lossy()
+        .as_bytes()
+        .iter()
+        .chain(&modified.to_le_bytes())
+    {
         hash ^= u64::from(*byte);
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
@@ -112,7 +119,7 @@ fn cache_dir(stamp: &str) -> PathBuf {
     let base = std::env::var_os("XDG_CACHE_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
-        .unwrap_or_else(|| std::env::temp_dir());
+        .unwrap_or_else(std::env::temp_dir);
     base.join("kode").join(format!("sysroot-{stamp}"))
 }
 
@@ -125,12 +132,11 @@ fn write_interface(sdk: &Path, dir: &Path) -> Result<(), String> {
     if staging.exists() {
         let _ = std::fs::remove_dir_all(&staging);
     }
-    std::fs::create_dir_all(&lib)
-        .map_err(|e| format!("cannot create {}: {e}", lib.display()))?;
+    std::fs::create_dir_all(&lib).map_err(|e| format!("cannot create {}: {e}", lib.display()))?;
     let source = sdk.join("usr/lib");
     let mut copied = 0usize;
-    let entries = std::fs::read_dir(&source)
-        .map_err(|e| format!("cannot read {}: {e}", source.display()))?;
+    let entries =
+        std::fs::read_dir(&source).map_err(|e| format!("cannot read {}: {e}", source.display()))?;
     for entry in entries.flatten() {
         let path = entry.path();
         if path.extension().map(|e| e != "tbd").unwrap_or(true) {
@@ -152,8 +158,7 @@ fn write_interface(sdk: &Path, dir: &Path) -> Result<(), String> {
     if let Some(parent) = dir.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    std::fs::rename(&staging, dir)
-        .map_err(|e| format!("cannot install {}: {e}", dir.display()))?;
+    std::fs::rename(&staging, dir).map_err(|e| format!("cannot install {}: {e}", dir.display()))?;
     Ok(())
 }
 
@@ -167,7 +172,9 @@ fn filter(text: &str) -> String {
             while let Some(at) = kept.find(prefix) {
                 let start = kept[..at].trim_end_matches([' ', ',']).len();
                 let end = kept[at..]
-                    .find(|c: char| !(c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_'))
+                    .find(|c: char| {
+                        !(c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')
+                    })
                     .map(|i| at + i)
                     .unwrap_or(kept.len());
                 kept.replace_range(start..end, "");

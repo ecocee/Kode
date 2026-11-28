@@ -38,15 +38,24 @@ pub fn link_for(
 ) -> Result<(), String> {
     let obj_path = format!("{}.kode.o", output.display());
     std::fs::write(&obj_path, object).map_err(|e| format!("cannot write {obj_path}: {e}"))?;
-    let tool = Linker::resolve();
+    // The flavour of LLD is chosen by the name it runs under, so it must be
+    // resolved for this target, not for the host.
+    let tool = Linker::resolve_for(target);
     let cc = tool.program.display().to_string();
+    // ELF and PE packs carry the startup objects and the C library they link
+    // against. Passing `None` here made every cross link fail with "install the
+    // pack" while the pack was installed, because nothing ever handed its
+    // sysroot to the linker.
+    let sysroot = kode_toolchain::pack_dir(target.triple)
+        .map(|dir| dir.join("sysroot"))
+        .filter(|dir| dir.is_dir());
     let mut args = tool.args(
         Path::new(&obj_path),
         output,
         runtime_libs,
         strip,
         target,
-        None,
+        sysroot.as_deref(),
     )?;
     // Opt-in linker map, for tests that need to know which archive members were
     // pulled in. Never on by default: the map is large and only a diagnostic.
@@ -125,4 +134,3 @@ fn strip_symbols(output: &Path) {
     crate::force_fork_exec(&mut cmd);
     let _ = cmd.output();
 }
-

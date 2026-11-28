@@ -29,6 +29,11 @@ pub struct Pack {
     pub min_os: String,
     /// Oldest Kode compiler that can use this pack.
     pub kode_min: String,
+    /// `verified` when the pack's target links and has been exercised, or the
+    /// reason it is not usable yet. A pack that is not `verified` cannot be
+    /// installed: shipping one as a target would promise support that no test
+    /// backs.
+    pub status: String,
     /// Archives to link, in order.
     pub archives: Vec<String>,
     /// Optional directory of startup objects and system libraries.
@@ -44,6 +49,12 @@ impl Pack {
         let text = std::fs::read_to_string(&manifest)
             .map_err(|e| format!("cannot read {}: {e}", manifest.display()))?;
         let pack = Pack::parse(&text)?;
+        if pack.status != "verified" {
+            return Err(format!(
+                "pack `{}` is marked `{}`, so it is not a target this build can use",
+                pack.name, pack.status
+            ));
+        }
         pack.verify(dir)?;
         Ok(pack)
     }
@@ -91,6 +102,10 @@ impl Pack {
                 .get("kode_min")
                 .cloned()
                 .unwrap_or_else(|| "0.0.0".to_string()),
+            status: fields
+                .get("status")
+                .cloned()
+                .unwrap_or_else(|| "verified".to_string()),
             archives,
             sysroot: fields.get("sysroot").cloned().filter(|s| !s.is_empty()),
             digests,
@@ -131,8 +146,8 @@ impl Pack {
     pub fn verify(&self, dir: &Path) -> Result<(), String> {
         for archive in &self.archives {
             let path = dir.join(archive);
-            let bytes = std::fs::read(&path)
-                .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+            let bytes =
+                std::fs::read(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
             let claimed = self.digests.get(archive).ok_or_else(|| {
                 format!("pack.toml has no `sha256.{archive}`, so the pack cannot be trusted")
             })?;
@@ -198,6 +213,7 @@ impl Pack {
             ("layout", &pack.layout),
             ("min_os", &pack.min_os),
             ("kode_min", &pack.kode_min),
+            ("status", &pack.status),
         ] {
             if !value.is_empty() {
                 text.push_str(&format!("{key} = {value}\n"));
@@ -305,8 +321,8 @@ impl Pack {
 /// directory: a pack with a symlink or a device node in it is not a pack.
 fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
     std::fs::create_dir_all(to).map_err(|e| format!("cannot create {}: {e}", to.display()))?;
-    let entries = std::fs::read_dir(from)
-        .map_err(|e| format!("cannot read {}: {e}", from.display()))?;
+    let entries =
+        std::fs::read_dir(from).map_err(|e| format!("cannot read {}: {e}", from.display()))?;
     for entry in entries.flatten() {
         let path = entry.path();
         let name = match path.file_name() {
@@ -420,6 +436,29 @@ sha256.libkode_rt.a = 00
         assert!(!version_less("0.3.6", "0.3.6"));
         assert!(version_less("0.3.6", "0.4"));
         assert!(version_less("0.3.6", "0.10.0"));
+    }
+
+    #[test]
+    fn a_pack_marked_unverified_cannot_be_read_or_installed() {
+        let dir = std::env::temp_dir().join(format!("kode-pack-status-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("libkode_rt.a"), b"archive bytes").unwrap();
+        let digest = sha256::hex(b"archive bytes");
+        let text = SAMPLE.replace(
+            "sha256.libkode_rt.a = 00",
+            &format!("status = unverified\nsha256.libkode_rt.a = {digest}"),
+        );
+        std::fs::write(dir.join("pack.toml"), text).unwrap();
+        let err = Pack::read(&dir).unwrap_err();
+        assert!(err.contains("unverified"), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_manifest_without_a_status_counts_as_verified() {
+        let pack = Pack::parse(SAMPLE).unwrap();
+        assert_eq!(pack.status, "verified");
     }
 
     #[test]

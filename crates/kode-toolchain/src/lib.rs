@@ -134,12 +134,21 @@ pub fn runtimes_dir() -> Option<PathBuf> {
 /// The absence of this directory is what keeps a machine in system-toolchain
 /// mode: a source checkout has no packs and no installation root.
 pub fn pack_dir(triple: &str) -> Option<PathBuf> {
-    let dir = runtimes_dir()?.join(triple);
-    if dir.join("libkode_rt.a").is_file() {
-        Some(dir)
-    } else {
-        None
+    let root = runtimes_dir()?;
+    let direct = root.join(triple);
+    if direct.join("libkode_rt.a").is_file() {
+        return Some(direct);
     }
+    // A pack ships under its own name (`linux-x86_64`), which is a label a person
+    // reads, not the triple the linker keys on. Looking only for the triple is
+    // why a pack could be listed as installed and still be called missing by
+    // `kode build --target`.
+    for (dir, pack) in crate::pack::Pack::installed() {
+        if pack.map(|p| p.triple == triple).unwrap_or(false) && dir.join("libkode_rt.a").is_file() {
+            return Some(dir);
+        }
+    }
+    None
 }
 
 /// `KODE_HOME` when set, then the installation the binary lives in.
@@ -160,9 +169,7 @@ pub fn version_line(program: &Path) -> Result<String, String> {
     let mut cmd = std::process::Command::new(program);
     cmd.arg("--version");
     force_fork_exec(&mut cmd);
-    let out = cmd
-        .output()
-        .map_err(|e| format!("not found ({e})"))?;
+    let out = cmd.output().map_err(|e| format!("not found ({e})"))?;
     let text = String::from_utf8_lossy(&out.stdout);
     let line = text
         .lines()

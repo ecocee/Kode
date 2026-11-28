@@ -103,6 +103,12 @@ const LINUX_LIBS: &[&str] = &[
     "-ldl",
     "-lc",
 ];
+/// musl has no `libgcc_s`, no `libutil` and no separate `librt`; asking a musl
+/// linker for them fails on a target that is otherwise perfectly linkable.
+/// Rust's musl standard library lowers panics through the unwinder and does not
+/// carry one, so `-lunwind` comes before libc; the pack's sysroot holds the
+/// `libunwind.a` that rustc ships for the target.
+const LINUX_LIBS_MUSL: &[&str] = &["-lunwind", "-lm", "-lpthread", "-lc"];
 const WINDOWS_LIBS: &[&str] = &[
     "-lws2_32",
     "-lsynchronization",
@@ -180,6 +186,8 @@ impl TargetSpec {
             MACOS_X86_64,
             LINUX_X86_64,
             LINUX_AARCH64,
+            LINUX_X86_64_MUSL,
+            LINUX_AARCH64_MUSL,
             WINDOWS_X86_64,
         ]
     }
@@ -193,6 +201,8 @@ impl TargetSpec {
         let canonical = match name {
             "linux-arm64" => "linux-aarch64",
             "linux-x64" => "linux-x86_64",
+            "linux-x64-musl" => "linux-x86_64-musl",
+            "linux-arm64-musl" => "linux-aarch64-musl",
             "macos-arm64" => "macos-aarch64",
             "macos-x64" => "macos-x86_64",
             "windows-x64" => "windows-x86_64",
@@ -312,6 +322,35 @@ const LINUX_AARCH64: TargetSpec = TargetSpec {
     min_os: None,
     cpu: "generic",
     system_libs: LINUX_LIBS,
+    pack: None,
+};
+
+const LINUX_X86_64_MUSL: TargetSpec = TargetSpec {
+    name: "linux-x86_64-musl",
+    triple: "x86_64-unknown-linux-musl",
+    data_layout: "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
+    endian: Endian::Little,
+    pointer_width: PointerWidth::W64,
+    exe_format: ExeFormat::Elf,
+    libc: Libc::Musl,
+    min_os: None,
+    cpu: "generic",
+    system_libs: LINUX_LIBS_MUSL,
+    pack: None,
+};
+
+const LINUX_AARCH64_MUSL: TargetSpec = TargetSpec {
+    name: "linux-aarch64-musl",
+    triple: "aarch64-unknown-linux-musl",
+    data_layout:
+        "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32",
+    endian: Endian::Little,
+    pointer_width: PointerWidth::W64,
+    exe_format: ExeFormat::Elf,
+    libc: Libc::Musl,
+    min_os: None,
+    cpu: "generic",
+    system_libs: LINUX_LIBS_MUSL,
     pack: None,
 };
 
@@ -489,6 +528,38 @@ mod tests {
             TargetSpec::by_name("macos-arm64").unwrap().triple,
             TargetSpec::by_name("macos-aarch64").unwrap().triple
         );
+    }
+
+    #[test]
+    fn the_musl_targets_exist_and_ask_for_musl_libraries() {
+        let x64 = TargetSpec::by_name("linux-x86_64-musl").expect("linux-x86_64-musl");
+        assert_eq!(x64.triple, "x86_64-unknown-linux-musl");
+        assert_eq!(x64.libc, Libc::Musl);
+        assert!(!x64.system_libs.contains(&"-lutil"), "musl has no libutil");
+        assert!(
+            !x64.system_libs.contains(&"-lgcc_s"),
+            "musl has no libgcc_s"
+        );
+        // Without this, every musl link fails on `_Unwind_Resume`.
+        assert!(
+            x64.system_libs.contains(&"-lunwind"),
+            "musl needs the unwinder"
+        );
+        let arm = TargetSpec::by_name("linux-arm64-musl").expect("alias");
+        assert_eq!(arm.triple, "aarch64-unknown-linux-musl");
+        assert_eq!(arm.libc, Libc::Musl);
+        // Both must be listed, or `kode target list` would not mention them.
+        for spec in [x64, arm] {
+            assert!(TargetSpec::all().iter().any(|t| t.name == spec.name));
+        }
+    }
+
+    #[test]
+    fn every_listed_target_has_a_name_that_resolves_back_to_it() {
+        for spec in TargetSpec::all() {
+            let found = TargetSpec::by_name(spec.name).unwrap_or_else(|| panic!("{}", spec.name));
+            assert_eq!(found.triple, spec.triple);
+        }
     }
 
     #[test]
