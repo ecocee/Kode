@@ -13,7 +13,7 @@ A managed installation has four pieces.
 |---|---|
 | `bin/kode` | the compiler. The host runtime is embedded in it by `build.rs`, so a user's program links the same runtime the compiler runs. |
 | `bin/kode-codegen` | the LLVM C API code generator that turns Kode's textual IR into an object file. 52 KB, written in C. |
-| `bin/ld64.lld` | LLD 21.1.0, the linker. One binary for Mach-O; ELF and PE flavours share it but are not driven here yet. |
+| `bin/ld64.lld` | LLD 21.1.0, the linker. One binary with three names: the same bytes are hard-linked as `ld.lld` and `lld-link`, and LLD picks its flavour from the name it runs under. An ELF build must be given `ld.lld`; handing it `ld64.lld` fails with `unknown file type`. |
 | `lib/libLLVM.dylib` | the shared LLVM library both `kode-codegen` and `ld64.lld` link against. |
 | Packs, in `lib/kode/runtimes/<target>/` | optional targets, installed by `kode target add`, built cross with Zig. |
 
@@ -33,6 +33,42 @@ code generator does that, and `ld64.lld` links the result. Together they replace
 clang invocation plus a cc invocation. The full conformance suite passes through the
 code generator the same way it does through Clang: 248 tests, 37 suites, 0 failures,
 the leak checker on, and the same `hello` binary by size and exit code.
+
+## The Darwin interface, and why the stubs used to fail
+
+A managed installation on macOS links against the machine's own SDK: the `.tbd`
+stubs in it describe libSystem exactly, and they are never redistributed. The
+option of generating that interface instead was blocked for a while by
+`ld64.lld` answering `could not load TAPI file … unsupported file type` for every
+stub written by hand. The cause is in the pinned source, not in the YAML:
+
+```cpp
+// llvm/lib/TextAPI/TextStub.cpp, LLVM 21.1.0
+Expected<FileType> TextAPIReader::canRead(MemoryBufferRef InputBuffer) {
+  auto TAPIFile = InputBuffer.getBuffer().trim();
+  …
+  if (!TAPIFile.ends_with("..."))
+    return createStringError(std::errc::not_supported, "unsupported file type");
+```
+
+The file has to end with a YAML document-end marker, `...`. Apple's stubs have
+one; ours did not, so the reader rejected them before parsing a single field. The
+second requirement is `dyld_stub_binder`: LLD wants it from libSystem for lazy
+binding, and a stub without it fails with `undefined symbol: dyld_stub_binder`
+even when every other symbol is present.
+
+`tools/darwin/interface.sh` now writes a stub that satisfies both, and derives the
+symbol set by fixpoint — link a probe, read every `undefined symbol: _x` LLD
+reports, add it, repeat. Measured on macOS 27.2 arm64: 9 passes, 179 symbols, 1.5 KB
+of stub, then `hello from kode-codegen` ran from a program linked against it with
+no Apple SDK in the link at all. Strictness is preserved: importing `_strlen`,
+which the stub does not list, fails the link with `undefined symbol: _strlen` and
+writes no output. `-undefined dynamic_lookup` is used nowhere.
+
+That path is not the default and the stub is not shipped. The default reads the
+installed SDK, which is exact by construction; the generated interface describes
+the symbols Kode's runtime imports from a library that is present at run time on
+every macOS, and it is regenerated rather than trusted.
 
 ## Measured installed SDK (Phase 4, all-packs, 2026-11-28)
 

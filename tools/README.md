@@ -95,11 +95,3 @@ code generator at run time, so the same `kode` binary does not pin it at compile
 time; the version seen by `kode doctor` is the one the installed code generator
 reports. A pack records `kode_min` so a pack built for an older compiler is
 refused before any IR is generated.
-
-## Versioning
-
-`tools/llvm/pins.env` pins the LLVM release. `kode-toolchain` resolves the
-code generator at run time, so the same `kode` binary does not pin it at compile
-time; the version seen by `kode doctor` is the one the installed code generator
-reports. A pack records `kode_min` so a pack built for an older compiler is
-refused before any IR is generated.

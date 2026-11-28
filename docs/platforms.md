@@ -18,8 +18,32 @@ x86-64 machine: timing numbers from it are meaningless, and a green run there
 does not prove a native run is green. Native x86-64 validation is the main gap,
 tracked in `docs/STATUS.md` (5.1, 5.2).
 
-macOS x86-64 (Intel) and Linux-musl are not targets. Cross-compilation is not
-supported: `kode build` produces a binary for the host only.
+## Cross-compilation
+
+`kode target list` knows seven targets: `macos-aarch64` (native),
+`macos-x86_64`, `linux-x86_64`, `linux-aarch64`, `linux-x86_64-musl`,
+`linux-aarch64-musl` and `windows-x86_64`. A foreign one builds once its runtime
+pack is installed, either shipped in the SDK or added with
+`kode target add <name> --path <dir>`.
+
+| Target | Pack | Link and run |
+|---|---|---|
+| `linux-aarch64-musl` | shipped, `status = verified` | **yes** — static ELF built on macOS, executed in `alpine:3.20` (aarch64), `hello world`, exit 0, `GNU_STACK` RW |
+| `linux-x86_64-musl` | shipped, `status = verified` | **yes** — static ELF, executed in `alpine:3.20` under `--platform linux/amd64`, exit 0 |
+| `linux-x86_64`, `linux-aarch64` | built, `status = unverified` | no — glibc startup objects and `libc.a` are not redistributed here, so a pack has no sysroot to link against and the installer refuses it |
+| `windows-x86_64` | built, `status = unverified` | no — see `docs/windows.md` |
+| `macos-x86_64` | none | no — not a released target |
+
+A pack is a directory with `pack.toml`, `libkode_rt.a`, `sha256.archives` and,
+for ELF targets, a `sysroot/` holding `crt1.o`, `crti.o`, `crtn.o`, `libc.a` and
+`libunwind.a`. `status` is not a label anyone writes by hand: `tools/packs/build-packs.sh`
+links the pack's whole archive against its own sysroot and only then writes
+`verified`. `kode target add` and `tools/sdk/verify.sh` both refuse anything else,
+so a target that has never linked cannot be installed or shipped.
+
+For musl the sysroot is self-contained: rustc ships musl's `libc.a`, its startup
+objects and `libunwind.a` in the target's `self-contained` directory, and the pack
+build copies them in. Nothing is downloaded and no container is needed to link.
 
 ## Required tools
 
@@ -30,8 +54,11 @@ supported: `kode build` produces a binary for the host only.
 | C compiler / linker driver | `cc` (macOS Command Line Tools, gcc on Linux), MinGW-w64 `gcc` on Windows | `KODE_CC`, then `CC` |
 | `strip` | optional; only `kode build --release` uses it on Unix | — |
 
-`kode` shells out to clang for every build and to the C compiler for linking; it
-links no LLVM libraries into itself, which is why the binary stays around 1 MB.
+Those are the requirements of a **source checkout**, where `kode` shells out to
+`clang` to lower IR and to the C compiler to link. A **managed installation**
+(`docs/toolchain.md`) bundles `kode-codegen` and `ld64.lld` and needs none of the
+three; on macOS it still needs the machine's own SDK or command line tools, because
+the `.tbd` stubs it links against are derived from that SDK on that machine.
 
 ## Runtime environment variables
 
@@ -67,7 +94,9 @@ installs. `gcc` (or another `cc`) is needed for linking only.
 ### Windows
 
 Windows is a preview target: the compiler builds and links through MinGW-w64, but
-no released artifact exists and the result has not been run on real hardware.
+no released artifact exists. It has built, linked and run programs on GitHub's
+`windows-latest` runner; it has never been run by hand on a user's machine, and the
+standalone Windows SDK does not link with TLS yet (see `docs/toolchain.md`).
 Follow `docs/windows.md`:
 
 ```powershell

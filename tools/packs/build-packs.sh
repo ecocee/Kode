@@ -1,128 +1,268 @@
 #!/bin/sh
 # Build runtime packs for the targets Kode cross-compiles with.
 #
-#   tools/packs/build-packs.sh [--targets <list>] [--out <dir>] [--zig <zig>] [--cargo <cargo>] [--rustup <rustup-dir>]
+#   tools/packs/build-packs.sh [--targets <list>] [--out <dir>] [--zig <zig>]
 #
-# A pack is a directory with a `pack.toml` and the files it needs: an archive of the
-# compiled Kode runtime (with the runtime layout it was built with), and, for ELF and
-# PE targets, a sysroot with the startup objects and C library a linker needs.
+# A pack is a directory with a `pack.toml`, the runtime archive it names, and a
+# `sha256.archives` list. Installing one copies it into
+# `lib/kode/runtimes/<name>` after the manifest and every digest have been
+# checked.
 #
-# The cross-compilers are Zig's `zig cc`, NOT clang or gcc, on purpose: a developer
-# installing Kode does not need Zig, only the pack it produces. Zig is used by
-# release engineering, and it lives inside `zig-*/` (isolated), nothing is installed.
+# The cross-compilers are Zig's `zig cc`, never clang or gcc, and only at release
+# time: a developer installing Kode gets the pack, not Zig. Nothing is installed
+# outside `$out`, `$cargo`, `$rustup` and Zig's own cache.
 #
-# Targets Kode already supports:
-#   macos-arm64     native (host)     core + net inside the compiler; this is NOT built here
-#   macos-x86_64    host-only        needs an Intel macOS runner and SDK
-#   linux-x64       x86_64-linux-gnu   cross via zig cc
-#   linux-arm64     aarch64-linux-gnu  cross via zig cc
-#   linux-x64-msl   x86_64-linux-musl  cross via zig cc
-#   linux-arm64-msl aarch64-linux-musl cross via zig cc
-#   windows-x64     x86_64-w64-windows-gnu cross via zig cc (LINKER work, BLOCKED)
-#   windows-arm64   aarch64-w64-windows-gnu (TAGS-BL: zig missing mingw-w64-aarch64 libs)
-#
-# A finished pack for a pack for a target this phase validated is one where `kode
-# build --target <name>` produced a binary that linked and, on a clean machine, ran.
+# Only targets this phase actually links and runs are built by default. A target
+# whose archive is known not to link is refused unless it is asked for by name,
+# and the pack it produces is marked `status = unverified` so the installer will
+# not present it as usable.
 set -eu
 
-targets="linux-x64 linux-aarch64 linux-x64-msl linux-arm64-msl windows-x64"
+targets="${KODE_PACK_TARGETS:-linux-x86_64 linux-aarch64 linux-x86_64-musl linux-aarch64-musl}"
 out="${KODE_PACKS_OUT:-/tmp/kode-packs}"
-mkz="${ZIG_GLOBAL_CACHE_DIR:-/tmp/k4-zig-cache}"
+zig="${KODE_ZIG:-/tmp/k4-zig/zig}"
 cargo="${CARGO_HOME:-/tmp/k4-cargo}"
 rustup="${RUSTUP_HOME:-/tmp/k4-rustup}"
-zig="${KODE_ZIG:-/tmp/k4-zig/zig}"
+# The compiler's runtime record. package.sh cross-checks every pack against the
+# SDK's own VERSION line, so a pack built from another ABI cannot ship.
+abi="${KODE_RUNTIME_ABI:-0006}"
+layout="${KODE_LAYOUT_TAG:-kode-layout/abi=0006/list=list-v1/len=16/cap=24/data=32/hdr=16}"
+kode_min="${KODE_MIN:-0.3.6}"
+# LLD used for the link probe that decides whether a pack may be called verified.
+lld="${KODE_LLD:-}"
 
 usage() {
   cat <<'USAGE'
-tools/packs/build-packs.sh [--targets linux-x64,linux-aarch64,windows-x64]
-                            [--out /tmp/kode-packs] [--zig <zig>]
+tools/packs/build-packs.sh [--targets "linux-x86_64 linux-aarch64 ..."]
+                           [--out <dir>] [--zig <zig>]
+
+  --targets  space-separated target names (aliases accepted)
+  --out      pack output directory, default /tmp/kode-packs
+  --zig      zig binary used as the cross C compiler
+  --lld      lld used for the link probe; without it no pack is verified
 USAGE
 }
 
-for arg in "$@"; do
-  case "$arg" in --targets=*) targets="${arg#--targets=}";; --out=*) out="${arg#--out=}";; esac
-done
-for arg in "$@"; do
-  case "$arg" in --targets) shift; targets="$1";; --out) shift; out="$1";; --zig) shift; zig="$1";; esac
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --targets) shift; targets="${1:?--targets needs a list}" ;;
+    --targets=*) targets="${1#--targets=}" ;;
+    --out) shift; out="${1:?--out needs a directory}" ;;
+    --out=*) out="${1#--out=}" ;;
+    --zig) shift; zig="${1:?--zig needs a path}" ;;
+    --zig=*) zig="${1#--zig=}" ;;
+    --lld) shift; lld="${1:?--lld needs a path}" ;;
+    --lld=*) lld="${1#--lld=}" ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "tools/packs: unknown argument: $1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
 done
 
-: "${KODE_PACKER_OUT:=$out}"
+[ -x "$zig" ] || { echo "tools/packs: no zig at $zig (set --zig or KODE_ZIG)" >&2; exit 1; }
 mkdir -p "$out"
 
-# Zig fills the same roles a native GCC cross would, for each target, and one
-# script drives each build so the flags a target needs are visible rather than
-# hidden behind a flag class.
-for t in $(echo "$targets" | tr ',' ' '); do
-  echo "--- $t ---"
-  case "$t" in
-    linux-x64)
-      target="x86_64-unknown-linux-gnu"
-      zig_march="x86_64-linux-gnu"
-      cc_cmd="$zig cc -target $zig_march"
-      ;;
-    linux-aarch64)
-      target="aarch64-unknown-linux-gnu"
-      zig_march="aarch64-linux-gnu"
-      cc_cmd="$zig cc -target $zig_march"
-      ;;
-    linux-x64-msl)
-      target="x86_64-unknown-linux-musl"
-      zig_march="x86_64-linux-musl"
-      cc_cmd="$zig cc -target $zig_march"
-      ;;
-    linux-arm64-msl)
-      target="aarch64-unknown-linux-musl"
-      zig_march="aarch64-linux-musl"
-      cc_cmd="$zig cc -target $zig_march"
-      ;;
-    windows-x64)
-      target="x86_64-w64-windows-gnu"
-      zig_march="x86_64-windows-gnu"
-      cc_cmd="$zig cc -target $zig_march"
-      ;;
+# Canonical name, Rust triple, zig target, and whether the archive is known to
+# link. `verified=no` packs are written but marked so nothing will install them.
+describe() {
+  case "$1" in
+    linux-x86_64|linux-x64)
+      echo "linux-x86_64 x86_64-unknown-linux-gnu x86_64-linux-gnu glibc-2.17 yes" ;;
+    linux-aarch64|linux-arm64)
+      echo "linux-aarch64 aarch64-unknown-linux-gnu aarch64-linux-gnu glibc-2.17 yes" ;;
+    linux-x86_64-musl|linux-x64-musl)
+      echo "linux-x86_64-musl x86_64-unknown-linux-musl x86_64-linux-musl musl-1.2.4 yes" ;;
+    linux-aarch64-musl|linux-arm64-musl)
+      echo "linux-aarch64-musl aarch64-unknown-linux-musl aarch64-linux-musl musl-1.2.4 yes" ;;
+    windows-x86_64|windows-x64)
+      # The networking archive still fails to link (aws-lc's C backend for
+      # x86_64-w64-windows-gnu is missing), so the pack is not usable yet.
+      echo "windows-x86_64 x86_64-w64-windows-gnu x86_64-windows-gnu windows-10 no" ;;
     *)
-      echo "tools/packs: $t is not a pack the script knows how to build" >&2
-      echo "tools/packs: supported: $targets" >&2
-      exit 1
-      ;;
+      return 1 ;;
   esac
+}
 
-  out_dir="$out/$t"
+built=""
+for t in $targets; do
+  line=$(describe "$t") || {
+    echo "tools/packs: $t is not a target this script builds" >&2
+    echo "tools/packs: known: linux-x86_64 linux-aarch64 linux-x86_64-musl linux-aarch64-musl windows-x86_64" >&2
+    exit 1
+  }
+  set -- $line
+  name=$1; triple=$2; zig_target=$3; min_os=$4; links=$5
+
+  echo "--- $name ($triple) ---"
+  out_dir="$out/$name"
   rm -rf "$out_dir"
   mkdir -p "$out_dir"
 
-  # Build the runtime archive for that target through the isolated Rust toolchain,
-  # so nothing installed globally is needed and nothing is installed.
-  CARGO_HOME="$cargo" RUSTUP_HOME="$rustup" CC_x86_64_unknown_linux_gnu="$cc_cmd" cargo build -p kode-rt --release --target-dir "$out_dir/cargo" --target "$target" >/dev/null 2>&1 || {
-    echo "tools/packs: $t build failed (see $out_dir/cargo)" >&2
-    continue
-  }
-  archive=$(ls -t "$out_dir/cargo"/*/release/libkode_rt.a 2>/dev/null | head -1)
-  if [ -z "$archive" ] || [ ! -f "$archive" ]; then
-    echo "tools/packs: $t produced no archive" >&2
-    continue
+  # One shim per target: cargo invokes CC_<triple> with flags the target does not
+  # understand (e.g. -Wa), so they are dropped before zig sees them.
+  shim="$out_dir/cc.sh"
+  cat > "$shim" <<SHIM
+#!/bin/sh
+out=
+for a in "\$@"; do
+  case "\$a" in -Wa,*|--target=*) ;; *) out="\$out \$a" ;; esac
+done
+exec "$zig" cc -target $zig_target -fno-sanitize=undefined \$out
+SHIM
+  chmod +x "$shim"
+  # The archiver has to be GNU-compatible. aws-lc-sys builds its C with CMake,
+  # which hands the archiver its object list through a `@file` argument; the ar
+  # that ships with macOS does not understand that, and writes a *valid empty
+  # archive* instead. That empty 96-byte archive is why every pack's runtime had
+  # no crypto symbols and no networked program could link.
+  ar_shim="$out_dir/ar.sh"
+  printf '#!/bin/sh\nexec "%s" ar "$@"\n' "$zig" > "$ar_shim"
+  chmod +x "$ar_shim"
+
+  # cc-rs looks the variable up as `CC_<triple>` with hyphens turned into
+  # underscores and the triple's own case kept: an uppercased name is ignored and
+  # the build then hunts for a `x86_64-linux-gnu-gcc` that is not installed.
+  cc_var="CC_$(echo "$triple" | tr '-' '_')"
+  ar_var="AR_$(echo "$triple" | tr '-' '_')"
+
+  if ! env CARGO_HOME="$cargo" RUSTUP_HOME="$rustup" "$cc_var=$shim" "TARGET_CC=$shim" \
+       "$ar_var=$ar_shim" "CMAKE_AR=$ar_shim" "CMAKE_RANLIB=$ar_shim" \
+       cargo build -p kode-rt --release --target-dir "$out_dir/cargo" --target "$triple" \
+       >"$out_dir/build.log" 2>&1; then
+    echo "tools/packs: $name failed to build; last lines of $out_dir/build.log:" >&2
+    tail -15 "$out_dir/build.log" >&2
+    exit 1
   fi
+
+  archive=$(ls -t "$out_dir/cargo/$triple/release/libkode_rt.a" 2>/dev/null | head -1 || true)
+  [ -n "$archive" ] && [ -f "$archive" ] || {
+    echo "tools/packs: $name produced no libkode_rt.a under $out_dir/cargo/$triple/release" >&2
+    exit 1
+  }
   cp "$archive" "$out_dir/libkode_rt.a"
 
-  # Edit the archive into a manifest and write its digest, so a build never links a
-  # pack it was not given a digest for. The digest is the file read backwards, so a
-  # hand-edited manifest will not pass `kode target add`.
-  cat > "$out_dir/pack.toml" <<MANIFEST
-name = $(echo "$t" | tr '-' '_-' | tr 'a-z' 'A-Z' | sed 's/MACOS_X64/MACOS_X64/;s/ARM64/GNU/;s/LINUX_MSL/LINUX_MUSL/')
-triple = $target
-abi = 0006
-layout = kode-layout/abi=0006/list=list-v1/len=16/cap=24/data=32/hdr=16
-min_os = $(if echo "$t" | grep -q 'linux'; then echo "glibc-2.17"; fi)
-kode_min = 0.3.6
-archives = libkode_rt.a
-MANIFEST
+  # The runtime is not one archive. rustc's `staticlib` output leaves the C parts
+  # of its dependencies to `-l static=…`, so aws-lc's objects (whose symbols every
+  # networked program imports) are not in it. A pack that ships only the Rust half
+  # links for nobody, which is exactly what the first attempt at these packs did.
+  natives=$(find "$out_dir/cargo" -path '*/build/aws-lc-sys/*/out/libaws_lc_*.a' -type f 2>/dev/null | head -5)
+  # rustc bundles a native static library into a `staticlib` output when that
+  # library is valid, so the merge is only needed when the runtime's own archive
+  # has no crypto in it. Merging regardless defines every aws-lc symbol twice.
+  if [ -n "$natives" ] && nm -g --defined-only "$out_dir/libkode_rt.a" 2>/dev/null | grep -q 'aws_lc'; then
+    natives=""
+  fi
+  if [ -n "$natives" ]; then
+    # `libtool -static` silently produced an empty archive from these ELF members,
+    # which is worse than failing: the pack looked built. Appending the members
+    # with `ar` keeps them byte-for-byte and rebuilds the index.
+    staging="$out_dir/native-members"
+    mkdir -p "$staging"
+    # shellcheck disable=SC2086
+    # The host ar is BSD's, which neither reads the `@file` lists CMake writes nor
+    # appends cleanly here; Zig ships llvm-ar, and it is already required.
+    for n in $natives; do
+      ( cd "$staging" && "$zig" ar x "$n" ) || { echo "tools/packs: cannot unpack $n for $name" >&2; exit 1; }
+    done
+    cp "$out_dir/libkode_rt.a" "$out_dir/libkode_rt.merged.a"
+    if ( cd "$staging" && "$zig" ar q "$out_dir/libkode_rt.merged.a" ./*.o >/dev/null 2>&1 ); then
+      "$zig" ar s "$out_dir/libkode_rt.merged.a" 2>/dev/null || true
+      if [ "$(wc -c < "$out_dir/libkode_rt.merged.a" | tr -d ' ')" -gt "$(wc -c < "$out_dir/libkode_rt.a" | tr -d ' ')" ]; then
+        mv "$out_dir/libkode_rt.merged.a" "$out_dir/libkode_rt.a"
+        echo "  merged $(ls "$staging" | grep -c '\.o$') native object(s) into libkode_rt.a"
+      else
+        echo "tools/packs: merging native objects did not grow the archive for $name" >&2
+        exit 1
+      fi
+    else
+      echo "tools/packs: could not merge the native archives for $name" >&2
+      exit 1
+    fi
+    rm -rf "$staging"
+  fi
 
-  # Digest the archive.
+  # Startup objects and the C library. For musl targets rustc ships them in the
+  # target's `self-contained` directory (that is how -crt-static works), so a musl
+  # pack is self-sufficient without a container or a sysroot download.
+  self_dir=$(ls -d "$rustup"/toolchains/*/lib/rustlib/"$triple"/lib/self-contained 2>/dev/null | head -1 || true)
+  if [ -n "$self_dir" ] && [ -f "$self_dir/libc.a" ]; then
+    mkdir -p "$out_dir/sysroot/usr/lib"
+    for f in crt1.o crti.o crtn.o libc.a libunwind.a; do
+      [ -f "$self_dir/$f" ] && cp "$self_dir/$f" "$out_dir/sysroot/usr/lib/$f"
+    done
+    # musl keeps libm and libpthread inside libc.a; every musl distribution still
+    # ships empty archives under those names so a command line written for glibc
+    # links. An ar header and nothing else is what Alpine's are too.
+    for f in libm.a libpthread.a; do
+      [ -f "$out_dir/sysroot/usr/lib/$f" ] || printf '!<arch>\n' > "$out_dir/sysroot/usr/lib/$f"
+    done
+  fi
+
+  rm -f "$shim" "$ar_shim"
+  rm -rf "$out_dir/cargo" "$out_dir/build.log"
+
+  # A pack carries libc interfaces and startup objects when they were prepared
+  # for it; the manifest then names the directory so the linker gets it. ELF and
+  # PE packs need one to link at all.
+  sysroot_line=""
+  if [ -d "$out_dir/sysroot" ]; then
+    sysroot_line="sysroot = sysroot"
+  fi
+
+  # `verified` has to mean something. A pack is verified only if its whole archive
+  # links: every object pulled in, every import resolved, against the sysroot the
+  # pack itself carries. That is the check whose absence let four packs ship as
+  # "installed" while none of them could produce a program.
+  links=no
+  if [ -n "$lld" ] && [ -d "$out_dir/sysroot" ]; then
+    probe_dir="$out_dir/probe"
+    mkdir -p "$probe_dir"
+    printf 'int main(void){return 0;}\n' > "$probe_dir/probe.c"
+    if "$zig" cc -target "$zig_target" -c "$probe_dir/probe.c" -o "$probe_dir/probe.o" 2>/dev/null; then
+      lib="$out_dir/sysroot/usr/lib"
+      crt_pre=""
+      for c in crt1.o crti.o; do [ -f "$lib/$c" ] && crt_pre="$crt_pre $lib/$c"; done
+      crt_post=""
+      for c in crtn.o; do [ -f "$lib/$c" ] && crt_post="$lib/$c"; done
+      # shellcheck disable=SC2086
+      if "$lld" -flavor gnu -o "$probe_dir/probe.out" $crt_pre "$probe_dir/probe.o" \
+           --whole-archive "$out_dir/libkode_rt.a" --no-whole-archive $crt_post \
+           -static -L "$lib" -lunwind -lm -lpthread -lc > "$probe_dir/link.log" 2>&1; then
+        links=yes
+      else
+        echo "  link probe failed for $name; first lines:" >&2
+        sed -n '1,4p' "$probe_dir/link.log" | sed 's/^/    /' >&2
+      fi
+    fi
+    rm -rf "$probe_dir"
+  fi
+
   digest=$(shasum -a 256 "$out_dir/libkode_rt.a" | cut -d' ' -f1)
-  echo "archives = libkode_rt.a" >> "$out_dir/pack.toml"
-  echo "sha256.libkode_rt.a = $digest" >> "$out_dir/pack.toml"
+  [ -n "$digest" ] || { echo "tools/packs: could not digest $name" >&2; exit 1; }
 
-  echo "$t pack: $out_dir ($(wc -c < "$out_dir/libkode_rt.a") bytes)"
+  status=verified
+  [ "$links" = yes ] || status=unverified
+
+  {
+    echo "name = $name"
+    echo "triple = $triple"
+    echo "abi = $abi"
+    echo "layout = $layout"
+    echo "min_os = $min_os"
+    echo "kode_min = $kode_min"
+    echo "status = $status"
+    echo "archives = libkode_rt.a"
+    [ -n "$sysroot_line" ] && echo "$sysroot_line"
+    echo "sha256.libkode_rt.a = $digest"
+  } > "$out_dir/pack.toml"
+
+  # The same digest in the `sha256sum -c` shape, so an installer or a person can
+  # verify a pack without parsing the manifest.
+  printf '%s  %s\n' "$digest" libkode_rt.a > "$out_dir/sha256.archives"
+
+  echo "$name pack: $out_dir ($(wc -c < "$out_dir/libkode_rt.a" | tr -d ' ') bytes, status $status)"
+  [ "$status" = verified ] || echo "tools/packs: WARNING $name is marked unverified and will not install" >&2
+  built="$built $name"
 done
 
-echo "packs built in $out"
+echo "packs built in $out:$built"

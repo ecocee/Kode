@@ -37,7 +37,7 @@ tools/sdk/package.sh --llvm <build> --kode <kode> [--packs <packs-dir>] [output]
   --kode   release `kode` binary (cargo build --release -p kode-cli)
   --packs  optional directory of built runtime packs
   output   optional; default ./kode-sdk
-  USAGE
+USAGE
 }
 
 # Resolve repo root first.
@@ -97,6 +97,12 @@ if [ ! -f "$kode" ]; then
   echo "package.sh: $kode is not a kode binary" >&2
   exit 1
 fi
+# The runtime record this SDK's compiler emits. Every pack is checked against
+# these two values before it is installed, so an SDK can never ship a pack whose
+# lists are indexed with different offsets than the compiler writes.
+abi=0006
+layout="kode-layout/abi=0006/list=list-v1/len=16/cap=24/data=32/hdr=16"
+
 mkdir -p "$output/bin" "$output/lib" "$output/share"
 
 # Binaries: the compiler, the code generator and LLD (one binary, three names
@@ -111,6 +117,16 @@ else
 fi
 chmod +x "$output/bin/kode" "$output/bin/kode-codegen" "$output/bin/ld64.lld"
 
+# One LLD binary serves three flavours, chosen by the name it is invoked under.
+# Mach-O needs `ld64.lld`; ELF and PE packs link with `ld.lld` and `lld-link`.
+# They are hard links to the same bytes, so the SDK carries one copy of LLD.
+for alias in ld.lld lld-link; do
+  if [ ! -e "$output/bin/$alias" ]; then
+    ln "$output/bin/ld64.lld" "$output/bin/$alias" 2>/dev/null || \
+      cp "$output/bin/ld64.lld" "$output/bin/$alias"
+  fi
+done
+
 # The LLVM library this toolchain links against. Strip debug and symbol tables out;
 # the SDK ships a working library, not a library authors debug with.
 cplib=
@@ -122,20 +138,48 @@ if [ -x "$(command -v strip 2>/dev/null)" ] && [ -f "$output/lib/$cplib" ]; then
   strip -x "$output/lib/$cplib" 2>/dev/null || true
 fi
 
-# Install the bundled runtime pack archives (foreign targets) under
-# lib/kode/runtimes/<target-name>. Each pack directory must contain
-# libkode_rt.a, pack.toml and sha256.<archives>.
-for packdir in "$packs"/*/; do
-  [ -d "$packdir" ] || continue
-  target=$(basename "$packdir")
-  case "$target" in
-    */|bin|lib|share|.) continue ;;
-  esac
-  mkdir -p "$output/lib/kode/runtimes/$target"
-  cp "$packdir/libkode_rt.a" "$output/lib/kode/runtimes/$target/" 2>/dev/null || true
-  cp "$packdir/pack.toml" "$output/lib/kode/runtimes/$target/" 2>/dev/null || true
-  cp "$packdir/sha256.archives" "$output/lib/kode/runtimes/$target/" 2>/dev/null || true
-done
+# Install the bundled runtime packs (foreign targets) under
+# lib/kode/runtimes/<name>. A pack is shipped whole or not at all: a directory
+# with an archive but no manifest is exactly what made the last SDK advertise
+# four targets that `kode target add` refused.
+if [ -n "${packs:-}" ]; then
+  [ -d "$packs" ] || { echo "package.sh: --packs $packs is not a directory" >&2; exit 1; }
+  shipped=0
+  for packdir in "$packs"/*/; do
+    [ -d "$packdir" ] || continue
+    name=$(basename "$packdir")
+    for required in libkode_rt.a pack.toml sha256.archives; do
+      if [ ! -f "$packdir/$required" ]; then
+        echo "package.sh: pack $name has no $required; refusing to ship an unusable target" >&2
+        exit 1
+      fi
+    done
+    grep -qx "abi = $abi" "$packdir/pack.toml" || {
+      echo "package.sh: pack $name is not runtime ABI $abi; this SDK would mis-index its lists" >&2
+      exit 1
+    }
+    if ! grep -qx "layout = $layout" "$packdir/pack.toml"; then
+      echo "package.sh: pack $name was built with another list layout than this SDK emits" >&2
+      exit 1
+    fi
+    grep -qx "status = verified" "$packdir/pack.toml" || {
+      echo "package.sh: pack $name is not marked verified; it is not shipped" >&2
+      exit 1
+    }
+    if ! ( cd "$packdir" && shasum -a 256 -c sha256.archives >/dev/null 2>&1 ); then
+      echo "package.sh: pack $name does not match its own checksums" >&2
+      exit 1
+    fi
+    dest="$output/lib/kode/runtimes/$name"
+    mkdir -p "$dest"
+    cp "$packdir/libkode_rt.a" "$packdir/pack.toml" "$packdir/sha256.archives" "$dest/"
+    if [ -d "$packdir/sysroot" ]; then
+      cp -R "$packdir/sysroot" "$dest/sysroot"
+    fi
+    shipped=$((shipped + 1))
+  done
+  echo "package.sh: $shipped pack(s) installed"
+fi
 
 # Version and integrity metadata: a one-liner of the version and the checksums of
 # every shipped binary, so an installer or an installer script can verify the
@@ -144,16 +188,23 @@ cat > "$output/VERSION" <<.VERSION
 kode $(cat "$kode/../../crates/kode-cli/Cargo.toml" 2>/dev/null | grep '^version ' | head -1 | cut -d= -f2 | tr -d ' ' || cargo --version 2>/dev/null || echo "0.0.0+")
 llvm $LLVM_VERSION (X86, AArch64; no clang)
 lld $LLVM_VERSION
-runtime abi 0006, layout kode-layout/abi=0006/list=list-v1/len=16/cap=24/data=32/hdr=16
+runtime abi $abi
+layout $layout
 llvm sha256 $LLVM_SHA256
 .VERSION
 
-# SHA256SUMS: sha256 of every file in the SDK, one per line, like `sha256sum -c`.
+# SHA256SUMS: sha256 of every file in the SDK, one per line, in the shape
+# `shasum -c` reads. `sha256sum` is GNU-only, so the empty file it left on macOS
+# is what this replaces.
 ( cd "$output"
-  find . -type f | sort | while read -r f; do
-    sha256sum "$f" 2>/dev/null
+  find . -type f ! -name SHA256SUMS | sort | while read -r f; do
+    shasum -a 256 "$f"
   done
 ) > "$output/SHA256SUMS"
+[ -s "$output/SHA256SUMS" ] || { echo "package.sh: wrote no checksums" >&2; exit 1; }
+
+# The release gate: an SDK that would install a broken pack is not finished.
+sh "$repo_root/tools/sdk/verify.sh" "$output"
 
 echo "installed: $(du -sk "$output" | cut -f1) KB"
 echo "  compiler:         $(du -k "$output/bin/kode" | cut -f1) KB"
