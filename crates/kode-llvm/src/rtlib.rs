@@ -14,7 +14,66 @@ pub fn find_runtime_archive(start: &Path) -> Option<PathBuf> {
             return Some(p);
         }
     }
+    // The location `kode-cli`'s build script owns. It is named, not searched: the
+    // archive for this host and profile lives at a fixed path, so a stale uplifted
+    // copy, a debug archive or another target's runtime is unreachable.
+    for profile in ["release", "debug"] {
+        if let Some(path) = embedded_archive(start, profile) {
+            return Some(path);
+        }
+    }
+
     candidates(start).into_iter().next()
+}
+
+/// The archive the build script produced, at its explicit path
+/// `target/runtime-embed/<triple>-<profile>/<profile>/libkode_rt.a`.
+fn embedded_archive(start: &Path, profile: &str) -> Option<PathBuf> {
+    let base = std::env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| start.join("target"));
+    let root = base.join("runtime-embed");
+    let exact = root
+        .join(format!("{}-{profile}", host_triple()))
+        .join(profile)
+        .join("libkode_rt.a");
+
+    if exact.is_file() {
+        return Some(exact);
+    }
+
+    // Another host triple may have been built on this machine (a cross build of the
+    // compiler itself). Accept it only when it is the single option, so a choice
+    // between two runtimes is never made silently.
+    let suffix = format!("-{profile}");
+    let mut found: Vec<PathBuf> = std::fs::read_dir(&root)
+        .ok()?
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().ends_with(&suffix))
+        .map(|entry| entry.path().join(profile).join("libkode_rt.a"))
+        .filter(|path| path.is_file())
+        .collect();
+
+    found.sort();
+
+    if found.len() == 1 {
+        found.pop()
+    } else {
+        None
+    }
+}
+
+/// The triple cargo built this binary for, spelled the way `rustc -vV` spells it.
+fn host_triple() -> String {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("macos", "aarch64") => "aarch64-apple-darwin",
+        ("macos", "x86_64") => "x86_64-apple-darwin",
+        ("linux", "x86_64") => "x86_64-unknown-linux-gnu",
+        ("linux", "aarch64") => "aarch64-unknown-linux-gnu",
+        ("windows", "x86_64") => "x86_64-pc-windows-msvc",
+        (os, arch) => return format!("{arch}-{os}"),
+    }
+    .to_string()
 }
 
 /// Every runtime archive under `target/`, newest first.

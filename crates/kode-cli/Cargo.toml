@@ -11,7 +11,7 @@ kode-syntax = { workspace = true }
 kode-sema = { workspace = true }
 kode-mir = { workspace = true }
 kode-link = { workspace = true }
-kode-llvm = { path = "../kode-llvm" }
+kode-llvm = { workspace = true }
 kode-target = { workspace = true }
 kode-toolchain = { workspace = true }
 
@@ -20,4 +20,9 @@ name = "kode"
 path = "src/main.rs"
 
 [build-dependencies]
-kode-rt = { path = "../kode-rt" }
+# The build script reads the runtime record (ABI and list layout) it must verify an
+# archive against. The runtime itself is not a build dependency any more: the build
+# script invokes cargo for it explicitly, so the archive it embeds is the one cargo
+# names for this exact triple and profile, not whatever happens to be newest in
+# `deps/`.
+kode-target = { workspace = true }

@@ -1,8 +1,121 @@
 # Changelog
 
+Release notes for the `kode` compiler. Versions follow the binary, not the
+language: a patch release fixes bugs, a minor release may add syntax.
+
 ## Unreleased
 
+### Fixed (Phase 9)
+
+- **The compiler shrank from 34,726,440 B back to 14,779,944 B, and `kode doctor`
+  now reports a size that matches what is embedded.** Two defects compounded.
+  `build.rs` looked for the runtime by scanning `target/<profile>` and picking the
+  newest `libkode_rt.a`; a stale 32,864,128 B archive uplifted by an earlier build
+  therefore beat the 12,831,920 B one cargo had just written. It then failed to
+  split that archive and copied it into both halves, so the same bytes were
+  embedded twice: the linker merged the duplicates (one extra copy in the binary)
+  while `doctor`, which sums the halves, printed 64,187 KB for a runtime measured
+  at 12.8 MB.
+- **Runtime selection is deterministic, and an incompatible archive is refused.**
+  The build script no longer scans or compares timestamps: it runs
+  `cargo build -p kode-rt` for this exact triple and profile in
+  `target/runtime-embed/<triple>-<profile>`, reads the archive path out of cargo's
+  own JSON, requires exactly one `.a`, and rejects one that lacks the runtime
+  record `kode-target` defines. A debug archive, a foreign target, an rlib-era fat
+  build or a stale uplifted copy can no longer enter the compiler.
+- **A failed split embeds one copy and an empty net archive,** never two copies.
+- **`kode-llvm` resolves the same archive by path.** Its `find_runtime_archive`
+  used the same newest-wins scan as a primary source and started failing once the
+  uplifted copy was gone; it now prefers the canonical location and keeps the scan
+  only as a fallback for a checkout that has never built the compiler.
+- **`KODE_TEST_BIN` runs got faster, not slower.** With the fat archive gone the
+  packaged SDK builds the suites in 26.7 s (`conformance`) and 8.3 s
+  (`llvm_conformance`) against 31.9 s and 10.5 s for the system baseline, on a
+  `PATH` with no `clang`, `cc` or `xcrun`. The ~25% penalty recorded in Phase 8 was
+  this archive, not the bundled pipeline.
+- **The SDK suite and the compiler budget are gated.** `tools/size-gate.sh`
+  measures the compiler, the native SDK, its gzip -9 size and each pack against
+  configurable budgets (15 MB, 100 MiB, 30 MiB by default, overridable by
+  `KODE_MAX_*_BYTES`), and `crates/kode-cli/tests/embed.rs` fails if the two
+  embedded halves are identical or if `doctor` disagrees with `OUT_DIR`.
+  Measured: compiler 14.1 MiB, native SDK 89.3 MiB / 29.5 MiB compressed, packs
+  12.1 MiB (gnu) and 38.7 MiB (musl) each, measured separately.
+
+### Added (Phase 8)
+
+- **The conformance suite can run against a packaged SDK.** `KODE_TEST_BIN`
+  overrides the compiler both harnesses drive, so the shipped pipeline (bundled
+  code generator, LLVM, bundled LLD, embedded runtime) is what gets tested, not
+  the workspace build. Measured on macOS 27.2 arm64 with `PATH` holding no
+  `clang`, `cc` or `xcrun`: `conformance` 5/5 in 38.9 s, `llvm_conformance` 11/11
+  in 12.8 s. The system-toolchain baseline on the same tree is 5/5 in 30.8 s and
+  11/11 in 9.9 s, so results match and the bundle is ~25% slower to build.
+- **`llvm_conformance` no longer reports a vacuous pass.** Its batches skip when
+  `have_clang()` is false, which meant an SDK run on a machine without clang
+  passed in 1.2 s having built nothing. Under `KODE_TEST_BIN` the gate now asks
+  the compiler under test, so the run does the work it claims to do.
+- **A CI job runs that suite.** `.github/workflows/packs.yml` gains
+  `bundled-conformance`, which assembles the SDK and runs both harnesses with the
+  stripped PATH. It is prepared, not yet executed: it needs a push.
+
+### Fixed
+
+- **Runtime packs are manifests again, and a pack that has never linked cannot be
+  installed.** `tools/packs/build-packs.sh` wrote `name = LINUX_X64` where the
+  installer wanted `linux-x86_64`, listed `archives` twice, wrote no
+  `sha256.archives`, and used `continue` where it should have failed — so every
+  SDK shipped four packs that `kode target list` called `broken pack`.
+  `tools/sdk/package.sh` had never run at all: its `USAGE` heredoc terminator was
+  indented, which made the whole file a string, and it hid the failure behind
+  `2>/dev/null || true`. It also wrote `SHA256SUMS` with `sha256sum`, which macOS
+  does not have, leaving the file empty. The script now runs, refuses a pack with
+  no manifest, archive or digest, refuses one whose ABI or list layout is not this
+  SDK's, verifies every digest, and calls `tools/sdk/verify.sh`, which is the
+  release gate: missing tools, missing `ld.lld`, a digest that does not match, a
+  pack marked unverified, or a `SHA256SUMS` that does not describe the tree all
+  fail the build.
+- **`pack_dir` looked for a pack under its triple, while packs install under
+  their name,** so `kode target list` reported a pack and `kode build --target`
+  answered "no runtime archive for it" for the same installation.
+  `kode build --target` also checked `TargetSpec::check()` first, which rejects
+  every foreign target before the pack on disk is consulted, and `kode-link`
+  passed `None` for the pack sysroot, so no ELF target could ever reach a linker.
+  Fixed all four: the pack is found by triple, the missing-runtime reason is left
+  to the installation, and the pack's `sysroot/` is handed to LLD.
+- **LLD was always resolved as `ld64.lld`, whatever the target.** LLD picks its
+  flavour from `argv[0]`, so an ELF build was handed the Mach-O linker.
+  `Linker::resolve_for(target)` now picks `ld.lld`, `lld-link` or `ld64.lld` from
+  the target's executable format, and the SDK hard-links all three names to the
+  one binary.
+- **aws-lc's C archive was empty, so no networked program on any pack target
+  could link.** aws-lc-sys builds with CMake, which hands the archiver its object
+  list through `@file`; the `ar` that ships with macOS does not understand that
+  and wrote a valid 96-byte archive with no members, which rustc then bundled as
+  "no crypto". The pack build now sets `CMAKE_AR`/`AR`/`RANLIB` to Zig's
+  `llvm-ar`; the archive went from 96 bytes to 21.7 MB and `aws_lc_*` symbols
+  appeared in the runtime.
+
 ### Added
+
+- **The Linux musl targets exist and are executable.** `linux-x86_64-musl` and
+  `linux-aarch64-musl` were missing from `kode-target` entirely. Both are listed
+  now, with musl's own library list (`-lunwind -lm -lpthread -lc`: no `libutil`,
+  no `libgcc_s`), and both produce static ELF binaries that run: measured on
+  macOS 27.2 arm64 as `hello world` in `alpine:3.20`, aarch64 natively and
+  x86-64 through emulation, `GNU_STACK` non-executable, no `INTERP` segment.
+- **`kode target add <name>` succeeds when the SDK already ships that pack,**
+  which is the documented workflow, instead of telling the user to build one.
+- **A link probe decides `status`.** Before writing a manifest, the pack build
+  links a probe object plus `--whole-archive libkode_rt.a` against the pack's own
+  sysroot. Every object, every import. `verified` now means proven linkable.
+- **The Darwin interface is generated, and LLD 21 accepts it.** The reason the
+  hand-written stubs failed was found in `llvm/lib/TextAPI/TextStub.cpp`:
+  `TextAPIReader::canRead` rejects any buffer whose trimmed text does not *end
+  with* `...`, and LLD additionally requires `dyld_stub_binder`. With both,
+  `tools/darwin/interface.sh` harvests the interface by fixpoint and a Kode
+  program compiles, links and runs against a 179-symbol stub generated from
+  Kode's own imports — with no Apple SDK. Resolution stays strict: an import the
+  stub does not list still fails the link.
 
 - **A runtime record the compiler can check, not a number it prints.**
   `kode-target::LAYOUT_TAG` is one string — ABI version, list layout revision and
@@ -177,11 +290,6 @@
   the old remote ref is kept until the new one has run CI). `main` keeps the Rust
   compiler and remains the only source of releases. `CONTRIBUTING.md` records the
   rule: short-lived branches named by intent, never by compiler stage.
-
-Release notes for the `kode` compiler. Versions follow the binary, not the
-language: a patch release fixes bugs, a minor release may add syntax.
-
-## Unreleased
 
 ### Fixed
 

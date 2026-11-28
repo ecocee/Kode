@@ -43,93 +43,33 @@ fn main() {
 
     // `CARGO_TARGET_DIR` overrides the workspace `target` folder, and the build
     // profile decides where the archive actually lands.
-    let target_directory = env::var("CARGO_TARGET_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| workspace.join("target"));
     let profile = env::var("PROFILE").unwrap_or_else(|_| "debug".to_string());
 
-    let mut candidates = vec![
-        target_directory
-            .join(target_triple.as_str())
-            .join(&profile)
-            .join(lib_name),
-        target_directory.join(&profile).join(lib_name),
-    ];
-    // A `staticlib` compiled as a build dependency is not uplifted out of
-    // `deps/`, so `cargo build --release` on its own leaves only
-    // `target/release/deps/libkode_rt-<hash>.a`. Look there too, newest first,
-    // because a stale archive from an earlier hash must not win.
-    for deps in [
-        target_directory
-            .join(target_triple.as_str())
-            .join(&profile)
-            .join("deps"),
-        target_directory.join(&profile).join("deps"),
-    ] {
-        let mut found: Vec<PathBuf> = fs::read_dir(&deps)
-            .map(|entries| {
-                entries
-                    .filter_map(|e| e.ok().map(|e| e.path()))
-                    .filter(|p| {
-                        p.file_name()
-                            .and_then(|n| n.to_str())
-                            .is_some_and(|n| n.starts_with("libkode_rt") && n.ends_with(".a"))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        found.sort_by_key(|p| std::cmp::Reverse(fs::metadata(p).and_then(|m| m.modified()).ok()));
-        candidates.extend(found);
-    }
-
-    // Newest wins, not first-found. `cargo build --release -p kode-rt` uplifts the
-    // staticlib to `target/release/libkode_rt.a` and leaves it there; a later build
-    // with a new hash writes `deps/libkode_rt-<hash>.a` and leaves the uplifted copy
-    // behind. Picking the first candidate embedded that stale copy, so a program using
-    // a function added since (`StringBuilder`) failed at *link* time with undefined
-    // symbols while `kode -V` looked fine.
-    let mut existing: Vec<PathBuf> = candidates.into_iter().filter(|p| p.exists()).collect();
-
-    existing.sort_by_key(|p| fs::metadata(p).and_then(|m| m.modified()).ok());
-
-    let lib_path = match existing.pop() {
-        Some(path) => path,
-        // A clean checkout can reach here: a `staticlib` built as a build
-        // dependency is not always uplifted out of `deps/`, and CI's release build
-        // has no earlier `cargo build -p kode-rt` to lean on. Build the runtime once
-        // in our own target directory (a nested cargo would deadlock on the same
-        // lock) instead of failing the whole build.
-        None => build_runtime(&workspace, &profile).unwrap_or_else(|why| {
+    // Deterministic selection. The runtime archive is the one cargo produced for
+    // this exact triple and profile, and cargo itself names the path in its JSON
+    // output. Nothing here scans a directory or compares timestamps, so a stale
+    // `target/<profile>/libkode_rt.a` uplifted by an earlier build (which is what
+    // grew the compiler from 14 MB to 34 MB), a debug archive, a foreign-target
+    // archive or an rlib-era fat build cannot be reached at all.
+    let lib_path = match env::var_os("KODE_RT_ARCHIVE") {
+        // An explicit path, for tests and for a release script that already built
+        // the runtime. It is verified like any other archive.
+        Some(explicit) => PathBuf::from(explicit),
+        None => build_runtime(&workspace, &target_triple, &profile).unwrap_or_else(|why| {
             panic!(
-                "could not find {} under {} ({why}); run `cargo build -p kode-rt{}`",
-                lib_name,
-                target_directory.display(),
-                if profile == "release" {
-                    " --release"
-                } else {
-                    ""
-                }
+                "could not build the Kode runtime for {target_triple} ({profile}): {why}\n\
+                 run `cargo build -p kode-rt{}` and try again",
+                if profile == "release" { " --release" } else { "" }
             )
         }),
     };
 
-    // An archive older than the runtime sources cannot contain what they declare.
-    // Refuse to embed it instead of failing later with undefined symbols only when
-    // a user builds a program that happens to call a new function.
-    if let Some(newest_src) = newest_mtime(&workspace.join("kode-rt").join("src")) {
-        if let Ok(archive_mtime) = fs::metadata(&lib_path).and_then(|m| m.modified()) {
-            if archive_mtime < newest_src {
-                panic!(
-                    "{} is older than the runtime sources; run `cargo build -p kode-rt{}` first",
-                    lib_path.display(),
-                    if profile == "release" {
-                        " --release"
-                    } else {
-                        ""
-                    },
-                );
-            }
-        }
+    // An archive built for another ABI or another list layout cannot serve this
+    // compiler: generated code writes the list offsets it was built with, and the
+    // runtime indexes lists with its own. Refusing it here names the reason;
+    // embedding it would corrupt lists at run time instead.
+    if let Err(why) = verify_runtime(&lib_path) {
+        panic!("{why}");
     }
 
     fs::create_dir_all(&out_dir).expect("could not create OUT_DIR");
@@ -147,9 +87,13 @@ fn main() {
     let net_lib = out_dir.join("libkode_rt_net.a");
 
     if let Err(why) = split_archive(&out_dir.join(lib_name), &core_lib, &net_lib) {
-        println!("cargo:warning=could not split the kode runtime ({why}); linking it whole");
+        println!("cargo:warning=could not split the kode runtime ({why}); embedding it whole");
+        // One copy, and an empty net archive. Copying the whole archive into both
+        // halves embedded the same bytes twice: the linker merged the duplicates,
+        // so the binary grew by one copy while `kode doctor` — which sums the two
+        // blobs — reported twice the real size.
         fs::copy(out_dir.join(lib_name), &core_lib).expect("could not copy the runtime");
-        fs::copy(out_dir.join(lib_name), &net_lib).expect("could not copy the runtime");
+        fs::write(&net_lib, b"!<arch>\n").expect("could not write an empty net archive");
     }
 
     println!(
@@ -230,58 +174,115 @@ fn symbols(nm: &str, object: &Path) -> Result<(Vec<String>, Vec<String>), String
     Ok((defined, undefined))
 }
 
-/// Build `kode-rt` and return the archive it produced. Used only when no archive
-/// from the current build exists (clean checkout, CI). Separate target dir: cargo
-/// holds a lock on the outer one, so reusing it would deadlock.
-fn build_runtime(workspace: &Path, profile: &str) -> Result<PathBuf, String> {
+/// Build `kode-rt` for one target and profile, and return the archive cargo says it
+/// produced.
+///
+/// A separate target directory is required: cargo holds a lock on the outer one, so
+/// reusing it would deadlock. The artifact path comes from cargo's own JSON rather
+/// than from a directory listing, which is what makes the choice reproducible.
+fn build_runtime(workspace: &Path, triple: &str, profile: &str) -> Result<PathBuf, String> {
     let cargo = env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
-    let dir = workspace.join("target").join("kode-rt-embedded");
+    // A caller-set `CARGO_TARGET_DIR` moves this too, or the archive would land
+    // outside the tree that links against it.
+    let base = env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| workspace.join("target"));
+    let dir = base
+        .join("runtime-embed")
+        .join(format!("{triple}-{profile}"));
 
-    let mut cmd = std::process::Command::new(cargo);
+    // Exactly what `cargo build -p kode-rt --release` runs: the workspace profile,
+    // the host target, no overrides. The release profile's LTO must stay on — an
+    // un-LTO'd staticlib is 25.9 MB instead of 13.1 MB, and forcing LTO *off* was
+    // only ever needed for a build-dependency build. Overriding the profile here
+    // (in either direction) changes which monomorphisations survive, and a runtime
+    // that lacks one links for nobody: `cargo test -p kode-llvm --test collections`
+    // is the check that catches it.
+    let mut cmd = std::process::Command::new(&cargo);
     cmd.arg("build")
         .arg("-p")
         .arg("kode-rt")
         .arg("--target-dir")
-        .arg(&dir);
+        .arg(&dir)
+        .arg("--message-format=json-render-diagnostics");
 
     if profile == "release" {
         cmd.arg("--release");
-        // The workspace release profile turns LTO on. An LTO'd staticlib drops
-        // monomorphisations that a generated program links against (the router
-        // closure was the first casualty), so the embedded runtime is built the way
-        // the build-dependency profile builds it: optimised, not LTO'd.
-        cmd.arg("--config").arg("profile.release.lto=false");
     }
 
     let out = cmd.output().map_err(|e| format!("cannot run cargo: {e}"))?;
 
     if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let tail: Vec<&str> = stderr.lines().rev().take(12).collect();
+        let tail: Vec<&str> = tail.into_iter().rev().collect();
+        return Err(format!("cargo build -p kode-rt failed:\n{}", tail.join("\n")));
     }
 
-    let mut found: Vec<PathBuf> = ["deps", ""]
-        .iter()
-        .flat_map(|sub| {
-            fs::read_dir(dir.join(profile).join(sub))
-                .map(|entries| {
-                    entries
-                        .filter_map(|e| e.ok().map(|e| e.path()))
-                        .filter(|p| {
-                            p.file_name()
-                                .and_then(|n| n.to_str())
-                                .is_some_and(|n| n.starts_with("libkode_rt") && n.ends_with(".a"))
-                        })
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_default()
-        })
-        .collect();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let mut found: Vec<PathBuf> = Vec::new();
 
-    found.sort_by_key(|p| fs::metadata(p).and_then(|m| m.modified()).ok());
+    for line in stdout.lines() {
+        // cargo prints one compact JSON object per line; whitespace is not
+        // significant, so compare against a compacted copy.
+        let compact: String = line.chars().filter(|c| !c.is_whitespace()).collect();
 
-    found
-        .pop()
-        .ok_or_else(|| format!("no archive in {}", dir.display()))
+        if !compact.contains("\"reason\":\"compiler-artifact\"")
+            || !compact.contains("\"name\":\"kode_rt\"")
+        {
+            continue;
+        }
+
+        let Some(at) = compact.find("\"filenames\":[") else {
+            continue;
+        };
+        let rest = &compact[at + "\"filenames\":[".len()..];
+        let Some(end) = rest.find(']') else {
+            continue;
+        };
+
+        for part in rest[..end].split(',') {
+            let name = part.trim().trim_matches('"');
+            if name.ends_with(".a") {
+                found.push(PathBuf::from(name));
+            }
+        }
+    }
+
+    found.sort();
+    found.dedup();
+
+    match found.len() {
+        1 => Ok(found.remove(0)),
+        0 => Err(format!(
+            "cargo built kode-rt for {triple} ({profile}) but named no `.a` artifact"
+        )),
+        n => Err(format!(
+            "cargo named {n} archives for {triple} ({profile}), so the runtime is \
+             ambiguous: {found:?}"
+        )),
+    }
+}
+
+/// Refuse an archive that cannot be the runtime this compiler emits against.
+///
+/// Every runtime object carries the record `kode-target` defines — ABI version,
+/// list layout revision and offsets — so an archive that lacks it was built for
+/// another compiler, another ABI or another target.
+fn verify_runtime(archive: &Path) -> Result<(), String> {
+    let bytes = fs::read(archive).map_err(|e| format!("cannot read {}: {e}", archive.display()))?;
+    let needle = kode_target::LAYOUT_TAG.as_bytes();
+
+    if bytes.windows(needle.len()).any(|window| window == needle) {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} does not carry the runtime record `{}`; it was built for another \
+             compiler, ABI or target — rebuild it with `cargo build -p kode-rt`",
+            archive.display(),
+            kode_target::LAYOUT_TAG
+        ))
+    }
 }
 
 fn split_archive(lib: &Path, core_lib: &Path, net_lib: &Path) -> Result<(), String> {
@@ -386,27 +387,4 @@ fn split_archive(lib: &Path, core_lib: &Path, net_lib: &Path) -> Result<(), Stri
 
     let _ = fs::remove_dir_all(&work);
     Ok(())
-}
-
-/// The newest modification time of any file under `dir`.
-fn newest_mtime(dir: &Path) -> Option<std::time::SystemTime> {
-    let mut newest = None;
-
-    for entry in fs::read_dir(dir).ok()? {
-        let path = entry.ok()?.path();
-        let mtime = if path.is_dir() {
-            newest_mtime(&path)
-        } else {
-            fs::metadata(&path).and_then(|m| m.modified()).ok()
-        };
-
-        if let Some(t) = mtime {
-            newest = Some(match newest {
-                Some(n) if n > t => n,
-                _ => t,
-            });
-        }
-    }
-
-    newest
 }
