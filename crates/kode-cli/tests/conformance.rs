@@ -13,8 +13,14 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-fn kode() -> &'static str {
-    env!("CARGO_BIN_EXE_kode")
+/// The compiler under test.
+///
+/// `KODE_TEST_BIN` runs this same suite through a packaged SDK instead of the
+/// workspace build. That is the only way to check the shipped pipeline — code
+/// generator, LLVM, LLD and runtime all from the installation — rather than the
+/// tools a source checkout happens to find on PATH.
+fn kode() -> String {
+    std::env::var("KODE_TEST_BIN").unwrap_or_else(|_| env!("CARGO_BIN_EXE_kode").to_string())
 }
 
 fn tests_dir(sub: &str) -> PathBuf {

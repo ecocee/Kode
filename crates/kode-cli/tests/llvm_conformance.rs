@@ -11,7 +11,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
-const BIN: &str = env!("CARGO_BIN_EXE_kode");
+/// The compiler under test. `KODE_TEST_BIN` runs the suite through a packaged
+/// SDK, which is how the shipped pipeline is checked: the installation's code
+/// generator, LLVM, LLD and runtime, with `KODE_CLANG`/`KODE_CC` pointed at
+/// nothing so a silent fall back to a system tool fails loudly instead.
+fn bin() -> String {
+    std::env::var("KODE_TEST_BIN").unwrap_or_else(|_| env!("CARGO_BIN_EXE_kode").to_string())
+}
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 fn root() -> PathBuf {
@@ -22,7 +28,17 @@ fn root() -> PathBuf {
         .to_path_buf()
 }
 
+/// Can the compiler under test lower IR at all?
+///
+/// A source checkout needs `clang` on PATH, and these tests skip when it is
+/// absent. A packaged SDK carries its own code generator and linker, so its
+/// availability does not depend on the host PATH — skipping a `KODE_TEST_BIN`
+/// run because the *machine* has no clang would report a vacuous pass for the
+/// very pipeline the run exists to check.
 fn have_clang() -> bool {
+    if std::env::var_os("KODE_TEST_BIN").is_some() {
+        return true;
+    }
     Command::new(
         std::env::var("KODE_CLANG")
             .or_else(|_| std::env::var("CLANG"))
@@ -70,7 +86,7 @@ fn run_with_timeout(exe: &Path, args: &[String], cwd: &Path) -> Ran {
 }
 
 fn build(src: &Path, exe: &Path, extra: &[&str], tag: &str) -> Output {
-    let mut cmd = Command::new(BIN);
+    let mut cmd = Command::new(bin());
     cmd.arg("build")
         .arg(src)
         .arg("-o")
@@ -339,7 +355,7 @@ fn compile_fail_diagnostics_match_the_checked_in_codes() {
             .collect();
         assert!(!codes.is_empty(), "{}: empty .err file", src.display());
         let expected = codes.join(" ");
-        let out = Command::new(BIN)
+        let out = Command::new(bin())
             .args([
                 "check",
                 "--strict",
@@ -383,7 +399,7 @@ fn the_only_backend_is_llvm() {
     let _ = std::fs::remove_file(&exe);
 
     // The removed backend is a clear error, not a fallback.
-    let out = Command::new(BIN)
+    let out = Command::new(bin())
         .args(["build", "examples/hello.kode", "--backend=cranelift"])
         .current_dir(root())
         .output()
@@ -395,7 +411,7 @@ fn the_only_backend_is_llvm() {
         "expected a clear removal message, got:\n{text}"
     );
 
-    let out = Command::new(BIN)
+    let out = Command::new(bin())
         .args(["build", "examples/hello.kode", "--backend=wat"])
         .current_dir(root())
         .output()
@@ -413,7 +429,7 @@ fn the_only_backend_is_llvm() {
 fn a_missing_clang_is_actionable_and_leaves_no_artifact() {
     let exe = std::env::temp_dir().join(format!("kode-cli-clang-{}.exe", std::process::id()));
     let missing = "/nonexistent/kode-cli-test-clang";
-    let out = Command::new(BIN)
+    let out = Command::new(bin())
         .args([
             "build",
             "examples/hello.kode",
@@ -435,7 +451,7 @@ fn a_missing_clang_is_actionable_and_leaves_no_artifact() {
 
 /// Build `src` with extra environment variables, without asserting success.
 fn build_env(src: &Path, exe: &Path, envs: &[(&str, &str)]) -> Output {
-    let mut cmd = Command::new(BIN);
+    let mut cmd = Command::new(bin());
     cmd.arg("build")
         .arg(src)
         .arg("-o")
