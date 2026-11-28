@@ -216,3 +216,27 @@ signature scheme is shipped yet — that is validation, not shipping.
 4. Run the full suite for every supported optimisation profile through the bundled
    path, on a clean machine, and report the perf numbers.
 5. Ship `SHA256SUMS` signing and an uninstall path.
+
+## Size budgets
+
+The compiler embeds the runtime, so a release has to watch four numbers, and
+`tools/size-gate.sh` prints all of them against their budgets:
+
+```
+tools/size-gate.sh --compiler target/release/kode \
+  --native-sdk kode-sdk --all-packs-sdk kode-sdk-all --packs packs-dir
+```
+
+| artifact | budget | variable |
+|---|---:|---|
+| `kode` | 15 MB | `KODE_MAX_COMPILER_BYTES` |
+| native SDK | 100 MiB | `KODE_MAX_NATIVE_SDK_BYTES` |
+| native SDK, gzip -9 | 30 MiB | `KODE_MAX_SDK_COMPRESSED` |
+| each installed pack | none by default | `KODE_MAX_PACK_BYTES` |
+
+The native install and the all-packs install are measured apart on purpose: a
+pack is an optional download and must not hide behind a small compiler. The gate
+exits non-zero on a breach, and `crates/kode-cli/tests/embed.rs` fails the test
+suite if the two embedded halves are identical or if `kode doctor` disagrees with
+what `build.rs` wrote. Raise a budget deliberately, in the same commit that
+explains what grew, rather than by editing the number the report printed.

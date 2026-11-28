@@ -147,3 +147,47 @@ Kode binaries are not stripped unless a row says so.
 
 Ratios use the median against C `-O2` where both ran; a dash means the
 tool is not installed on this machine.
+
+## Compiler footprint (Phase 9)
+
+The compiler carries the runtime inside it, so its own size is a shipped number.
+It was measured before and after the embedding fix on macOS 27.2 arm64, release
+profile, rustc 1.91.0, with the same command in both cases:
+
+| artifact | bytes | notes |
+|---|---:|---|
+| compiler, before | 34,726,440 | stale uplifted archive, embedded twice |
+| compiler, after | 14,779,944 | sha256 `68fdb84fdae3322867832026242de2831d6f2a20c5d0a63f4a7ad006be8588cb` |
+| embedded runtime, before | 64,187 KB reported | two identical 32,864,128 B blobs |
+| embedded runtime, after | 12,759 KB reported | 8,620,408 B core + 4,445,160 B net |
+
+`kode doctor` had reported 64,187 KB against runtime archives that measure
+12.8 MB, because it sums the two embedded blobs and both held the same 32.8 MB
+archive. The two numbers now agree with `OUT_DIR`.
+
+Compilation, timed with the packaged SDK on a `PATH` holding no `clang`, `cc` or
+`xcrun` (harness wall clock, whole suite):
+
+| suite | packaged SDK | system toolchain |
+|---|---:|---:|
+| `conformance` (5 programs) | 26.7 s | 31.9 s |
+| `llvm_conformance` (11 programs) | 8.3 s | 10.5 s |
+
+The packaged pipeline is faster than the system one here; the ~25% penalty this
+file recorded in Phase 8 was the 32.8 MB archive being read, not the bundle.
+
+SDK sizes, measured with `tools/size-gate.sh`:
+
+| artifact | size | compressed |
+|---|---:|---:|
+| native SDK (compiler, codegen, three LLD flavours, LLVM) | 89.3 MiB | 29.5 MiB |
+| SDK with all four packs | 190.0 MiB | 51.0 MiB |
+| pack `linux-x86_64` | 11.7 MiB | - |
+| pack `linux-aarch64` | 12.1 MiB | - |
+| pack `linux-x86_64-musl` | 38.1 MiB | - |
+| pack `linux-aarch64-musl` | 38.7 MiB | - |
+
+Budgets enforced by `tools/size-gate.sh` and `crates/kode-cli/tests/embed.rs`:
+compiler 15 MB, native SDK 100 MiB, its gzip -9 size 30 MiB, packs measured
+separately. The musl packs are three times the gnu packs; that is the musl
+static libc and its unwind tables, not a second copy of anything.
