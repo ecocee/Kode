@@ -1,0 +1,11 @@
+[package]
+name = "kode-toolchain"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Where the Kode build's code generator and linker come from"
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kode-target.workspace = true

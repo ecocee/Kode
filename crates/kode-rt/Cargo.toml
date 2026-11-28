@@ -9,5 +9,8 @@ description = "Kode runtime library, linked into every compiled Kode program"
 crate-type = ["staticlib"]
 
 [dependencies]
+# The object layout the compiler inlines (ADR 0046). Zero dependencies itself;
+# this is the one crate both sides read the contract from.
+kode-target = { workspace = true }
 rustls = "0.23"
 webpki-roots = "0.26"

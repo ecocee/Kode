@@ -14,7 +14,7 @@ mod front;
 mod lower;
 mod rtlib;
 
-pub use clang::{clang_program, compile_ir, compile_ir_with, ClangError};
+pub use clang::{clang_program, compile_ir, compile_ir_for, compile_ir_with, ClangError};
 pub use front::{load_program, program_from_source, Lines};
-pub use lower::emit;
+pub use lower::{emit, emit_for};
 pub use rtlib::find_runtime_archive;

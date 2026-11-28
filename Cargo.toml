@@ -17,6 +17,8 @@ kode-sema = { path = "crates/kode-sema" }
 kode-mir = { path = "crates/kode-mir" }
 kode-link = { path = "crates/kode-link" }
 kode-llvm = { path = "crates/kode-llvm" }
+kode-target = { path = "crates/kode-target" }
+kode-toolchain = { path = "crates/kode-toolchain" }
 
 [profile.release]
 opt-level = 3

@@ -1,12 +1,17 @@
-//! `kode doctor`: is this machine able to build Kode programs?
-
+use crate::style;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::{time::SystemTime, vec};
 
-use crate::style;
+/// Oldest clang whose IR this backend accepts. Below this, opaque pointers (17)
+/// and the `getelementptr i8, ptr` indexing the emitter relies on (15) are not
+/// both certain, so a build would fail with an LLVM parse error instead of a
+/// diagnostic that names the problem.
+const MIN_CLANG_MAJOR: u32 = 15;
 
-/// The ABI marker in the embedded runtime (`kode-rt/src/lib.rs`).
-const RT_ABI: &str = "0006";
+/// The LLVM backend Kode's LLVM toolchain was built against. Same value in
+/// `tools/llvm/pins.env` and the SDK's `VERSION` file.
+pub const LLVM_BACKEND_MAJOR: u32 = 21;
 
 pub fn run() -> Result<u8, String> {
     let on = style::on_stdout();
@@ -15,25 +20,27 @@ pub fn run() -> Result<u8, String> {
         style::bold(on, &format!("kode {} — toolchain check", crate::VERSION))
     );
 
-    let cc = cc_program();
-    let (cc_ok, cc_text) = describe_cc(&cc);
+    let target = kode_target::TargetSpec::host();
+    let codegen = kode_toolchain::Codegen::resolve();
+    let (clang_ok, clang_text) = describe_clang(&codegen);
+    let linker = kode_toolchain::Linker::resolve();
+    let (cc_ok, cc_text) = describe_cc(&linker);
+    let (build_ok, build_text) = compile_capability();
     let (pkg_ok, pkg_text) = package_state();
+
+    let (runtime_ok, runtime_text) = runtime_state();
+
     let rows: Vec<(bool, &str, String)> = vec![
         (true, "compiler", format!("kode {}", crate::VERSION)),
         (
             true,
             "target",
-            format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
+            format!("{} ({})", target.name, target.triple),
         ),
-        (
-            true,
-            "runtime",
-            format!(
-                "{} KB embedded, ABI {RT_ABI}",
-                (crate::RUNTIME_CORE.len() + crate::RUNTIME_NET.len()) / 1024
-            ),
-        ),
-        (cc_ok, "linker", format!("{cc}: {cc_text}")),
+        (clang_ok, "backend", clang_text),
+        (cc_ok, "linker", cc_text),
+        (runtime_ok, "runtime", runtime_text),
+        (build_ok, "compile", build_text),
         (pkg_ok, "package", pkg_text),
     ];
     for (ok, label, value) in &rows {
@@ -44,6 +51,19 @@ pub fn run() -> Result<u8, String> {
         };
         println!("{mark} {label:>9}  {value}");
     }
+
+    if !clang_ok {
+        println!(
+            "{}",
+            style::dim(
+                on,
+                &format!(
+                    "the backend needs clang {MIN_CLANG_MAJOR} or newer: `xcode-select --install` \
+                     (macOS), `apt install clang` (Debian/Ubuntu), or point `KODE_CLANG` at it"
+                )
+            )
+        );
+    }
     if !cc_ok {
         println!(
             "{}",
@@ -53,32 +73,91 @@ pub fn run() -> Result<u8, String> {
                  (Debian/Ubuntu), `dnf groupinstall \"Development Tools\"` (Fedora) or MinGW-w64 (Windows)"
             )
         );
-        return Ok(1);
     }
-    // Any failed row is a failed check: an unmet compiler requirement or a stale
-    // lockfile must show up in the exit code, not only in the text.
+    if build_ok {
+        let others: Vec<&str> = kode_target::TargetSpec::all()
+            .iter()
+            .filter(|t| t.name != target.name)
+            .map(|t| t.name)
+            .collect();
+        println!(
+            "{}",
+            style::dim(
+                on,
+                &format!(
+                    "cross targets this compiler knows: {} (each needs a runtime archive; \
+                     `--target` refuses the ones it has none for)",
+                    others.join(", ")
+                )
+            )
+        );
+    }
+
     if rows.iter().any(|(ok, _, _)| !ok) {
         return Ok(1);
     }
     Ok(0)
 }
 
-/// The linker driver: `KODE_CC`, then `CC`, then the system `cc`.
-fn cc_program() -> String {
-    std::env::var("KODE_CC")
-        .or_else(|_| std::env::var("CC"))
-        .unwrap_or_else(|_| "cc".to_string())
+fn describe_clang(tool: &kode_toolchain::Codegen) -> (bool, String) {
+    let program = tool.program.display().to_string();
+    let origin = tool.origin.label();
+    let (ran, text) = run_version(&program);
+    if !ran {
+        return (false, format!("{program} ({origin}): {text}"));
+    }
+    match major_version(&text) {
+        Some(v) if v >= MIN_CLANG_MAJOR => {
+            let llvm_row = if v < LLVM_BACKEND_MAJOR && origin.starts_with("bundled") {
+                (
+                    false,
+                    format!(
+                        "{program} ({origin}): {text} — version {v} is older than the {LLVM_BACKEND_MAJOR} LLVM this backend was built against"
+                    ),
+                )
+            } else {
+                (true, format!("{program} ({origin}): {text}"))
+            };
+            llvm_row
+        }
+        Some(v) => (
+            false,
+            format!(
+                "{program} ({origin}): {text} — version {v} is too old, \
+                 {MIN_CLANG_MAJOR} or newer is needed"
+            ),
+        ),
+        None => (
+            false,
+            format!("{program} ({origin}): {text} — cannot read a version number"),
+        ),
+    }
 }
 
-fn describe_cc(cc: &str) -> (bool, String) {
-    let mut cmd = Command::new(cc);
+fn describe_cc(tool: &kode_toolchain::Linker) -> (bool, String) {
+    let program = tool.program.display().to_string();
+    let (ran, text) = run_version(&program);
+    (ran, format!("{program} ({}): {text}", tool.origin.label()))
+}
+
+fn run_version(program: &str) -> (bool, String) {
+    let mut cmd = Command::new(program);
     cmd.arg("--version");
-    // Report a missing linker driver as "did not run", not as exit status 127.
     kode_link::force_fork_exec(&mut cmd);
     match cmd.output() {
         Ok(out) if out.status.success() => {
             let text = String::from_utf8_lossy(&out.stdout);
-            let first = text.lines().next().unwrap_or("").trim().to_string();
+            let first = text.lines().next().unwrap_or("").trim();
+            let first = if first.is_empty() {
+                String::from_utf8_lossy(&out.stderr)
+                    .lines()
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .to_string()
+            } else {
+                first.to_string()
+            };
             (true, first)
         }
         Ok(out) => {
@@ -96,7 +175,76 @@ fn describe_cc(cc: &str) -> (bool, String) {
     }
 }
 
-/// A package is optional, so "no manifest" is a healthy result, not a failure.
+fn major_version(line: &str) -> Option<u32> {
+    let bytes = line.as_bytes();
+    let mut i = 0;
+    let mut first = None;
+    while i < bytes.len() {
+        if !bytes[i].is_ascii_digit() {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < bytes.len() && bytes[i].is_ascii_digit() {
+            i += 1;
+        }
+        let run: String = line[start..i].to_string();
+        let value: Option<u32> = run.parse().ok();
+        if value.is_some() && bytes.get(i) == Some(&b'.') {
+            return value;
+        }
+        first = first.or(value);
+    }
+    first
+}
+
+fn runtime_state() -> (bool, String) {
+    let kb = (crate::RUNTIME_CORE.len() + crate::RUNTIME_NET.len()) / 1024;
+    let mut tag = None;
+    for archive in [crate::RUNTIME_CORE, crate::RUNTIME_NET] {
+        if let Some(found) = kode_target::scan_layout_tag(archive) {
+            tag = Some(found.to_string());
+            break;
+        }
+    }
+    match tag {
+        Some(found) if found == kode_target::LAYOUT_TAG => (
+            true,
+            format!(
+                "core+net {kb} KB embedded, ABI {} and layout {} verified",
+                kode_target::RUNTIME_ABI,
+                kode_target::LIST_LAYOUT_REV
+            ),
+        ),
+        Some(found) => (
+            false,
+            format!(
+                "the embedded archive declares `{found}` but this compiler emits `{}`; \
+                 rebuild the runtime",
+                kode_target::LAYOUT_TAG
+            ),
+        ),
+        None => (
+            false,
+            "the embedded runtime has no layout tag; rebuild it with this compiler"
+                .to_string(),
+        ),
+    }
+}
+
+fn compile_capability() -> (bool, String) {
+    let dir = match crate::tmpdir::private_dir("doctor") {
+        Ok(d) => d,
+        Err(e) => return (false, e),
+    };
+    let result = crate::compile_smoke(&dir);
+    let _ = std::fs::remove_dir_all(&dir);
+    match result {
+        Ok(()) => (true, "compiled and linked a test program".to_string()),
+        Err(e) => (false, e.replace('\n', " ")),
+    }
+}
+
 fn package_state() -> (bool, String) {
     let Some(manifest_path) = find_up("kode.toml") else {
         return (
@@ -104,14 +252,10 @@ fn package_state() -> (bool, String) {
             "no kode.toml here (fine for a single file)".to_string(),
         );
     };
-    // A manifest this old cannot be read at all, so say why instead of claiming
-    // the package is fine.
     let manifest = match crate::manifest::read(&manifest_path) {
         Ok(m) => m,
         Err(e) => return (false, format!("{}: {}", manifest_path.display(), e.message)),
     };
-    // A package can state the compiler it needs. Failing here, before a build,
-    // is the point: an older compiler may parse the source and still be wrong.
     if let Some(required) = manifest.kode.as_deref() {
         if !crate::manifest::version_meets(required, crate::VERSION) {
             return (
@@ -166,4 +310,38 @@ fn find_up(name: &str) -> Option<PathBuf> {
 
 fn modified(p: &Path) -> Option<std::time::SystemTime> {
     std::fs::metadata(p).ok()?.modified().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::major_version;
+
+    #[test]
+    fn the_embedded_runtime_carries_the_layout_this_compiler_emits() {
+        // Not a print of an expected number: the tag is read out of the archive
+        // bytes and compared with the one the emitter uses.
+        let (ok, text) = super::runtime_state();
+        assert!(ok, "{text}");
+        assert!(text.contains("verified"), "{text}");
+    }
+
+    #[test]
+    fn a_version_line_yields_its_major_number() {
+        assert_eq!(
+            major_version("Apple clang version 21.0.0 (clang-2100.0.123.102)"),
+            Some(21)
+        );
+        assert_eq!(major_version("clang version 19.1.7"), Some(19));
+        assert_eq!(major_version("Ubuntu clang version 15.0.7"), Some(15));
+        assert_eq!(
+            major_version("i686-w64-mingw32-gcc (GCC) 13.2.0"),
+            Some(13)
+        );
+    }
+
+    #[test]
+    fn a_line_without_a_number_does_not_claim_a_version() {
+        assert_eq!(major_version("clang"), None);
+        assert_eq!(major_version(""), None);
+    }
 }

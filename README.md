@@ -39,9 +39,9 @@ Developers building modern microservices, CLI tools, and automated agent systems
 
 Kode provides clean, expressive syntax that reads naturally—with top-level entry points, string interpolation, and pattern matching—while compiling ahead-of-time (AOT) to lean, standalone native executables.
 
-* **No Virtual Machine**: Compiles directly to native machine code via LLVM and Clang.
+* **No Virtual Machine**: Compiles directly to native machine code via LLVM (the backend is Clang on a system install, or the bundled `kode-codegen`/`ld64.lld` on a managed native toolchain).
 * **No Stop-the-World GC**: Memory is reference counted deterministically, with a built-in leak checker (`KODE_LEAK_CHECK=1`) that runs in CI. Cycles are not collected yet — `weak` references are designed in ADR 0038 but not implemented — so a cycle leaks rather than being hidden.
-* **Sub-Megabyte Native Footprint**: A stripped Hello World executable is **~302 KB**—not 40 MB.
+* **Sub-Megabyte Native Footprint**: A Hello World executable is **~392 KB**, and **~302 KB** once `strip -x` removes the symbol table — not 40 MB.
 * **Engineered for AI & Humans**: Deterministic compiler diagnostics with stable error codes (`E0xxx`), human-readable hints, and first-class `--format=json` output designed for editor tooling and AI agent workflows.
 
 ---
@@ -199,6 +199,22 @@ Download verified release archives and Debian packages from the [GitHub Releases
 
 Extract and place the `kode` binary in your system `PATH`.
 
+> A native LLVM toolchain is available for macOS arm64: a managed install bundles
+> `kode-codegen` and `ld64.lld` against LLVM 21.1.0, so a user needs neither clang
+> nor the system linker. It is measured but not yet shipped as a single binary; see
+> `docs/toolchain.md` and §4a of `docs/STATUS.md`. The macOS SDK on this machine is
+> newer than LLVM 21, so the measured SDK links with `-undefined dynamic_lookup` until
+> the LLVM/SDK vintage is aligned or a stub library is generated from the symbols Kode
+> uses.
+>
+> The toolchain is LLVM 21.1.0 throughout: `tools/llvm/pins.env` pins the version and
+> SHA-256, `tools/llvm/build.sh` builds `libLLVM.dylib` and `lld` from source with no
+> Clang/LLDB/MLIR/tools and two backends (X86, AArch64), and `tools/kode-codegen` holds
+> the 52 KB C code generator and its build script. The last full run produced
+> `/tmp/llvm-build` (the LLVM+LLD build tree) and `/tmp/packs_test_out` (the installed
+> SDK, all four packs, 124,440,284 B disk / 25,932,840 B compressed, 21.1.0 everywhere,
+> green on `env -i PATH=/tmp/packs_test_out/bin:/bin kode doctor`).
+
 ### Option 2: Build From Source
 
 ```bash
@@ -254,6 +270,7 @@ Kode is currently at **v0.3.6**. The compiler produces production-grade standalo
 | **Concurrency** | Tasks (`spawn` / `await`), `Channel<T>` | **Stable** | Atomic reference counting, message-passing concurrency |
 | **Networking** | HTTP/1.1 client & server (`serve`), Router | **Stable** | Includes TLS (`rustls`), `Request`, `Response`, JSON payloads |
 | **Databases** | PostgreSQL client & connection pool | **Stable** | SCRAM-SHA-256, opportunistic TLS, JSON row output (ADR 0033) |
+| **Toolchain** | Native LLVM toolchain (no system clang/cc) | **Measured, not shipped** | `kode-codegen` + LLD 21.1.0 + shared `libLLVM`; 248/248 conformance; all-four-packs SDK 124,440,284 B / 25,932,840 B compressed (tar.xz), documented in `docs/toolchain.md`; not yet folded into `kode` or signed |
 | **Memory** | Reference counting & leak checker | **Stable** | `KODE_LEAK_CHECK=1` validates zero residual allocations |
 | **Memory** | Cycle collection (`weak` references) | **Planned** | Tracked in ADR 0038 |
 | **Package System** | `kode.toml`, `kode.lock`, `kode add`, `import` | **Stable** | Path dependencies, package root resolution, and locking |
@@ -304,7 +321,7 @@ Kode uses a multi-stage, clean-room compilation pipeline designed for low binary
 ### Architectural Principles
 
 1. **Only MIR Reaches the Backend**: The AST is completely decoupled from code generation. Mid-level IR (MIR) explicitly models memory management (retain/release instructions), control flow graphs, and data layouts.
-2. **Lean Compiler Binary (No Embedded LLVM Libraries)**: Instead of linking gigabytes of LLVM C++ libraries into the `kode` binary, Kode generates textual LLVM IR and coordinates with the host's existing `clang`. This keeps the `kode` compiler binary lean (~12 MB).
+2. **Lean Compiler Binary (No Embedded LLVM Libraries)**: Instead of linking gigabytes of LLVM C++ libraries into the `kode`    binary, Kode generates textual LLVM IR and coordinates with the host's existing `clang`. This keeps the `kode` compiler binary lean (~14 MB on macOS arm64, release build). On a managed native toolchain the same IR is lowered by the bundled `kode-codegen` and linked by LLD, so nothing in the system's `clang` or `cc` is required.
 3. **Modular Runtime Archive**: The runtime library (`crates/kode-rt`) is split. High-overhead subsystems (such as TLS cryptography and the PostgreSQL protocol engine) are only linked when referenced by your source code.
 
 ---
@@ -345,7 +362,7 @@ We transparently track the self-hosting journey in [docs/PLAN-self-hosting.md](d
 
 ### Standalone Executable Size
 
-Binary sizes after release optimization and symbol stripping (`strip -x`):
+Binary sizes after release optimization and `strip -x`. `kode build --release` unlinks the dead code but keeps the symbol table: the same binary is 392 KB at that point, and 302 KB after `strip -x`.
 
 | Program | Stripped Binary Size | Notes |
 |---|---:|---|

@@ -12,6 +12,8 @@ kode-sema = { workspace = true }
 kode-mir = { workspace = true }
 kode-link = { workspace = true }
 kode-llvm = { path = "../kode-llvm" }
+kode-target = { workspace = true }
+kode-toolchain = { workspace = true }
 
 [[bin]]
 name = "kode"

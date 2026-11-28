@@ -2,8 +2,102 @@
 
 ## Unreleased
 
+### Added
+
+- **A runtime record the compiler can check, not a number it prints.**
+  `kode-target::LAYOUT_TAG` is one string — ABI version, list layout revision and
+  the four list offsets — that `kode-rt` also embeds as a NUL-terminated
+  `KODE_RT_LAYOUT` static, with `size_of`/`offset_of` assertions against the real
+  `List` in the same crate. The emitter reads `LIST_LEN/CAP/DATA_OFFSET` from
+  `kode-target` instead of repeating 16, 24 and 32 in four places, and
+  `kode doctor` now scans the archive it is about to link for that record and
+  reports `ABI 0006 and layout list-v1 verified` only when the bytes it found
+  are the bytes it will emit. An archive built before the record existed reports
+  that instead of a green row.
+- **`RuntimeSource`, so "where the archive comes from" is not "which targets
+  exist".** A `TargetSpec` row no longer carries the archive it needs; it says
+  whether the host's embedded runtime serves it (`Embedded`), or which optional
+  pack does (`Pack`), or that nothing does (`Missing`). Cross targets are refused
+  at their own step with the pack they want, and every listed host builds for
+  itself without asking.
+
+- **`kode build --target <name>` and a target description the backend reads.**
+  `crates/kode-target` holds every fact that used to be split between a fixed
+  data layout in the emitter and `cfg!(target_os)` branches in `clang.rs` and
+  `link.rs`: triple, data layout, pointer width, endianness, executable format,
+  libc, minimum OS version, linker libraries and runtime archive. A target with
+  no runtime archive — every target but the host, today — is refused before any
+  IR is written, with the name of the one that exists, instead of producing a
+  binary for the wrong platform. See ADR 0046.
+
+- **A native LLVM toolchain that compiles and links with nothing else installed.**
+  `crates/kode-toolchain` resolves the code generator and the linker at run time:
+  in a managed installation it uses `kode-codegen` (a 52 KB C program against the
+  LLVM C API) and `ld64.lld` (LLD 21.1.0) with a shared `libLLVM.dylib` built
+  from source, and in a source checkout it still uses `clang` and `cc`. LLVM 21.1.0
+  and LLD were built from `llvm-project-21.1.0.src.tar.xz` (sha256 pinned in
+  `tools/llvm/pins.env`), with no Clang, LLDB, MLIR or tools, two backends
+  (X86, AArch64) and LLD as the only other project; the stripped library is
+  62,324,264 B and LLD 5,495,552 B. The full conformance suite passes through the
+  new code generator the same way it does through Clang: 248 tests, 37 suites,
+  0 failures, the leak checker on, and the same hello binary by size and exit
+  code. `kode doctor` now separates the backend from the linker, reads the major
+  version each tool reports, requires clang 15 or newer, and finishes by compiling
+  and linking a three-line program through the real pipeline — the only check that
+  covers the code generator, the linker and the runtime together.
+
+- **All-four-packs SDK, verified end to end.** The four runtime packs
+  (aarch64-unknown-linux-gnu, x86_64-pc-windows-gnu, x86_64-unknown-linux-gnu,
+  x86_64-unknown-linux-musl) were built cross with Zig, validated for ABI/layout
+  and per-file digest on install, and packaged with the host tools into a verified
+  installed SDK. That SDK is 124,440,284 B on disk and 25,932,840 B compressed
+  (`tar.xz`); its `VERSION` file records `llvm 21.1.0`, `lld 21.1.0` and the pinned
+  LLVM sha256, and its `SHA256SUMS` lists per-file checksums. `kode doctor` on that
+  SDK with an empty environment reports bundled `kode-codegen` 21.1.0 and
+  `ld64.lld` 21.1.0 and exits 0. A native-only install (no packs) is 94,933,942 B
+  installed and 22,368,656 B compressed.
+
 ### Fixed
 
+- **`kode build` refused to build for the machine it was running on.** Phase 3's
+  target table named a runtime archive per row and only the macOS arm64 row had
+  one, so on a Linux or Windows host the host row reported "no archive" and the
+  compiler rejected its own platform: the same `kode` binary that ships a Linux
+  runtime archive would not use it. Availability now comes from
+  `RuntimeSource::runtime_source()`, which answers `Embedded` for whichever row
+  is the host, and a test walks every row asserting exactly that.
+- **A release build left 90 KB of symbol table in the program.** `--release`
+  linked with `-dead_strip` but nothing removed the surviving names, so a hello
+  world was 392,224 bytes where `strip -x` makes it 302,024. The linker step now
+  strips after a successful link when the platform's `strip` is there, silently
+  skips it when it is not (so it is not a new dependency), and honours
+  `KODE_NO_STRIP=1` or `KODE_STRIP=<tool>`.
+- **The layout record was not `key=value` all the way through.** It wrote
+  `list-v1` where every other field read `key=value`, so the parser that reads it
+  back found no `list=` and the tag's own test failed. It reads `list=list-v1`
+  now, and the record is uniform enough to parse without special cases.
+- **`kode doctor` said everything was fine when it was not.** The check only
+  asked whether `cc` answered `--version`, so `KODE_CLANG=/nonexistent kode
+  doctor` printed six green rows and exited 0. It now separates the backend from
+  the linker, reads the major version from what each tool reports and requires
+  clang 15 or newer, and finishes by compiling and linking a three-line program
+  through the real pipeline — which is the only check that covers the object
+  generator, the linker and the runtime archive together. `kode doctor` exits 1
+  on the broken backend again.
+- **The compiler shipped the runtime twice.** `RUNTIME_ALL` embedded an archive
+  that is the concatenation of the two archives the compiler already embedded,
+  so the release binary was 27,123,184 bytes on macOS arm64. Removing it makes
+  the same binary 14,210,880 bytes with no change to generated programs (hello
+  world: 404,040 to 404,048 bytes, the longer target triple).
+- **Builds wrote into predictable temporary folders.** `kode-llvm-<pid>`,
+  `kode-build-<pid>` and `kode-run-<pid>` were created with `create_dir_all`, so
+  a second process — or another user on a shared machine — could pre-create the
+  path and have the compiler write its object file, runtime archive and
+  executable through it. Each build now creates its own folder with
+  `create_dir`, a random suffix and mode 0700, and removes it afterwards.
+- **Every module claimed an x86_64 data layout.** The emitter wrote the x86_64
+  Mach-O layout into the IR regardless of the machine, and `-Wno-override-module`
+  hid the resulting warning. The layout and triple now come from the target.
 - **The compiler aborted on a source it could not read.** A missing file, a
   directory, or a file that is not UTF-8 printed `index out of bounds: the len is
   0 but the index is 0` and exited 134 instead of reporting `E0401`, so a build
@@ -21,7 +115,59 @@
 
 ### Changed
 
-- **`docs/STATUS.md` is generated where it used to drift.** `./scripts/status.sh`
+- **The compiler now has a native toolchain it can use instead of a system C
+  compiler.** `crates/kode-toolchain` resolves the code generator and the linker at
+  run time: in a managed installation it uses `kode-codegen` and `ld64.lld` with a
+  shared `libLLVM`, and in a source checkout it uses `clang` and `cc`. `KODE_CLANG`
+  and `KODE_CC` are still the explicit overrides, and `KODE_CODEGEN` names the code
+  generator directly. `kode doc`, `kode target list`/`add`/`remove`, the SDK
+  assembly script (`tools/sdk/package.sh`) and the pack build script (`tools/packs/
+  build-packs.sh`) live under `tools/`.
+
+- **macOS links strictly now.** A toolchain-run build with no SDK on its PATH,
+  takes a filtered copy of the machine's own `.tbd` stubs (LLVM 21 cannot parse the
+  newer `arm64e.x1` spelling, so the copy leaves it out), and `ld64.lld -lSystem`
+  links against `/usr/lib/libSystem.B.dylib` with no `-undefined dynamic_lookup`.
+  The filter and the cached copy are under `~/.cache/kode/macos-sysroot-<hash>`.
+
+- **`kode target` manages runtime packs.** A pack is a directory with a `pack.toml`
+  that names the target, the ABI and layout, the archives, any sysroot, and a
+  per-file SHA-256; installing one (`kode target add`) validates all three and copies
+  it atomically, so a build never links a pack that was edited by hand or fetched from
+  the wrong place. Linux and Windows packs build here; they are linked-only until a
+  clean machine runs them.
+
+- **The SDK no longer ships the native runtime separately.** The host runtime is
+  embedded in the compiler by `build.rs`, so a native install does not ship a second
+  copy in `lib/kode/runtimes`. Packs exist only for foreign targets. The native install
+  is 90.5 MB on disk and 21.3 MB compressed, down from the SDK that shipped the host
+  runtime twice.
+
+- **`kode doctor` describes where each tool came from.** The backend and linker rows
+  now say whether each is bundled, a system tool, or an explicit override, so a
+  managed installation and a source checkout are distinguishable at a glance.
+
+- **`kode-codegen` is productionized.** The 218-line C program gained every LLVM
+  optimisation profile (`-O0`…`-O3`, `-Os`, `-Oz`), a verify-before-and-after-
+  optimisation step, temporary file staging and rename so a killed build never leaves
+  a truncated object for the linker to read, documented exit codes (0/2/3/4/5/6/7),
+  and a `--no-verify` flag for diagnosing a verification failure itself. It is moved
+  into `tools/` and built by `tools/kode-codegen/build.sh` against an LLVM a
+  `tools/llvm/build.sh` pins and verifies.
+
+- **`tools/llvm/` pins LLVM.** The pinned version and the SHA-256 of its source
+  archive live in `tools/llvm/pins.env`; the build script verifies the archive before
+  it extracts it, and refuses to build from an archive that does not match.
+
+- **The embedded runtime is smaller than it was.** `kode build --release` now
+  produces 302,024 B, exactly the figure the hand-stripped binary reached, and the
+  post-link strip is best-effort and opt-out (`KODE_NO_STRIP=1`, `KODE_STRIP=<tool>`).
+
+- **`docs/toolchain.md` documents the native toolchain.**
+
+### Fixed
+
+- **`kode build` refused to build for the machine it was running on.** `./scripts/status.sh`
   writes the measured block from the tree and CI fails when it is stale, so the
   counts cannot disagree with the code again (they said 46/98 when the tree held
   58/112). The rest of the page links to that block instead of restating it.
@@ -77,8 +223,6 @@ language: a patch release fixes bugs, a minor release may add syntax.
   archive among all candidates, and refuses to embed one older than the newest
   file under `kode-rt/src`, so the next stale copy is a clear build error instead
   of a link error in a user's program.
-
-### Added
 
 ### Added
 

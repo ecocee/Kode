@@ -47,6 +47,20 @@ mod tls;
 #[no_mangle]
 pub extern "C" fn kode_rt_abi_0006() {}
 
+/// The object layout this runtime actually has, published for the compiler.
+///
+/// `kode-llvm` inlines list offsets into the IR it emits, so the compiler has to
+/// know the layout of the archive it is about to link. It reads this string out
+/// of the archive bytes (`kode-target::scan_layout_tag`) and compares it with
+/// `kode-target::LAYOUT_TAG`; the numbers in it are asserted against the real
+/// struct in `list.rs` at compile time.
+///
+/// `#[no_mangle]` keeps the symbol, and the text it points at, in the object file
+/// even though nothing in the runtime reads it.
+#[no_mangle]
+pub static KODE_RT_LAYOUT: [u8; kode_target::LAYOUT_TAG.len() + 1] =
+    *b"kode-layout/abi=0006/list=list-v1/len=16/cap=24/data=32/hdr=16\0";
+
 /// Called once when the program ends. With `KODE_LEAK_CHECK=1` it reports
 /// objects that were never freed (used by the test suite).
 #[no_mangle]
@@ -59,5 +73,17 @@ pub extern "C" fn kode_rt_finish() {
             eprintln!("kode: memory leak: {live} object(s) were never freed");
             std::process::exit(3);
         }
+    }
+}
+
+#[cfg(test)]
+mod layout_tag_tests {
+    /// The bytes published above are what the compiler finds in the archive; this
+    /// keeps the literal honest if `kode-target` ever changes its record.
+    #[test]
+    fn the_published_tag_matches_the_compilers() {
+        let published = &super::KODE_RT_LAYOUT[..super::KODE_RT_LAYOUT.len() - 1];
+        assert_eq!(published, kode_target::LAYOUT_TAG.as_bytes());
+        assert_eq!(super::KODE_RT_LAYOUT[super::KODE_RT_LAYOUT.len() - 1], 0);
     }
 }

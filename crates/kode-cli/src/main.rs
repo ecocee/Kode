@@ -13,6 +13,8 @@ mod report;
 mod resolve;
 mod source;
 mod style;
+mod target;
+mod tmpdir;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -30,10 +32,6 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 static RUNTIME_CORE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/libkode_rt_core.a"));
 /// TLS, HTTP and PostgreSQL. Linked only when the generated IR calls into it.
 static RUNTIME_NET: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/libkode_rt_net.a"));
-/// The whole runtime, unsplit. Only linked when core plus network still cannot
-/// resolve a symbol: object-level splitting is layout-dependent, and being correct
-/// matters more than being small.
-static RUNTIME_ALL: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/libkode_rt.a"));
 
 /// Stack for the compiler thread.
 ///
@@ -76,6 +74,7 @@ fn dispatch(opts: Options) -> ExitCode {
             ExitCode::SUCCESS
         }
         "doctor" => finish(doctor::run()),
+        "target" => finish(target::run(&opts)),
         "doc" => finish(doc::run(&opts)),
         "lsp" => finish(lsp::serve()),
         "init" => finish(packages::init(&opts)),
@@ -151,17 +150,82 @@ fn object_for(opts: &Options, f: &Front, mode: Mode) -> Result<Vec<u8>, String> 
         kode_mir::opt::optimize(&mut mir);
     }
     kode_mir::verify::verify(&mir).map_err(|e| format!("internal compiler error: {e}"))?;
-    llvm_object(&mir, if opts.opt_none { "-O0" } else { "-O2" })
+    let target = target_for(opts)?;
+    llvm_object(&mir, if opts.opt_none { "-O0" } else { "-O2" }, target)
+}
+
+/// Compile and link a three-line program through the real pipeline, into `dir`.
+///
+/// `kode doctor` calls this: a clang that answers `--version` but cannot produce a
+/// usable object, or a runtime archive from a different ABI, is the failure mode
+/// that matters, and only an actual compile notices it.
+pub(crate) fn compile_smoke(dir: &Path) -> Result<(), String> {
+    let src = dir.join("doctor.kode");
+    std::fs::write(&src, "print(\"kode doctor ok\")\n")
+        .map_err(|e| format!("cannot write the check program: {e}"))?;
+    let opts = Options::default();
+    let file = src.to_string_lossy().to_string();
+    let front =
+        front_end(&opts, &file).map_err(|_| "the compiler rejected its own program".to_string())?;
+    let object = object_for(&opts, &front, Mode::Run)?;
+    let spec = target_for(&opts)?;
+    let libs = runtime_libs(dir, spec)?;
+    let exe = dir.join("doctor-program");
+    link_runtime(&object, &exe, &libs, false, spec)
+}
+
+/// The target this invocation builds for: `--target`, or the host.
+///
+/// An unsupported target is refused here, before any IR is written, so a
+/// half-built binary for a platform Kode cannot link for never appears.
+fn target_for(opts: &Options) -> Result<&'static kode_target::TargetSpec, String> {
+    let spec = match opts.target.as_deref() {
+        Some(name) => kode_target::TargetSpec::by_name(name).ok_or_else(|| {
+            let known: Vec<&str> = kode_target::TargetSpec::all()
+                .iter()
+                .map(|t| t.name)
+                .collect();
+            format!(
+                "unknown target `{name}`; this compiler knows {}",
+                known.join(", ")
+            )
+        })?,
+        None => kode_target::TargetSpec::host(),
+    };
+    spec.check()?;
+    // A host target links the archives this binary carries. A foreign target
+    // needs an installed pack, and linking the host's archives for it would
+    // produce a binary that looks right and is wrong, so it is refused here —
+    // before any IR is written — until a pack for it is installed.
+    match spec.runtime_source() {
+        kode_target::RuntimeSource::Embedded => Ok(spec),
+        kode_target::RuntimeSource::Pack(name) => {
+            if target::pack_archive_dir(spec).is_some() {
+                Ok(spec)
+            } else {
+                Err(format!(
+                    "the `{name}` runtime pack is not installed; `kode target add {name} \
+                     --path <dir>` installs one, and `kode target list` shows what is there"
+                ))
+            }
+        }
+        kode_target::RuntimeSource::Missing => {
+            Err(format!("no runtime archive for `{}`", spec.name))
+        }
+    }
 }
 
 /// Lower MIR to textual LLVM IR, then ask clang for an object file.
 /// A missing clang is an error, never a quiet fallback to another code path.
-fn llvm_object(mir: &kode_mir::ir::MirProgram, opt_flag: &str) -> Result<Vec<u8>, String> {
-    let ir = kode_llvm::emit(mir)?;
-    let dir = std::env::temp_dir().join(format!("kode-llvm-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).map_err(|e| format!("cannot make a temporary folder: {e}"))?;
+fn llvm_object(
+    mir: &kode_mir::ir::MirProgram,
+    opt_flag: &str,
+    target: &kode_target::TargetSpec,
+) -> Result<Vec<u8>, String> {
+    let ir = kode_llvm::emit_for(mir, target)?;
+    let dir = tmpdir::private_dir("llvm")?;
     let object = dir.join("program.o");
-    let result = kode_llvm::compile_ir_with(&ir, &object, opt_flag)
+    let result = kode_llvm::compile_ir_for(&ir, &object, opt_flag, target)
         .map_err(|e| e.to_string())
         .and_then(|_| {
             std::fs::read(&object).map_err(|e| format!("cannot read the object file: {e}"))
@@ -172,46 +236,51 @@ fn llvm_object(mir: &kode_mir::ir::MirProgram, opt_flag: &str) -> Result<Vec<u8>
 
 /// Write the embedded runtime library to `dir` and return its path.
 /// `KODE_RT_LIB` can point at another runtime (for compiler development).
-fn runtime_libs(dir: &Path) -> Result<Vec<PathBuf>, String> {
+fn runtime_libs(dir: &Path, target: &kode_target::TargetSpec) -> Result<Vec<PathBuf>, String> {
     if let Ok(p) = std::env::var("KODE_RT_LIB") {
         return Ok(vec![PathBuf::from(p)]);
     }
 
-    let core = dir.join("libkode_rt_core.a");
-    std::fs::write(&core, RUNTIME_CORE)
-        .map_err(|e| format!("cannot write the runtime library: {e}"))?;
-
-    let net = dir.join("libkode_rt_net.a");
-    std::fs::write(&net, RUNTIME_NET)
-        .map_err(|e| format!("cannot write the runtime library: {e}"))?;
-
-    let all = dir.join("libkode_rt_all.a");
-    std::fs::write(&all, RUNTIME_ALL)
-        .map_err(|e| format!("cannot write the runtime library: {e}"))?;
-
-    Ok(vec![core, net, all])
+    // Core plus networking, in the order the linker sees them. The third archive
+    // this used to write was byte-for-byte the concatenation of these two, so a
+    // program that needed both paid for the same code twice. A foreign target
+    // gets its pack's archives instead: the embedded ones are for this machine.
+    target::runtime_archives(
+        target,
+        &[
+            (Path::new("libkode_rt_core.a"), RUNTIME_CORE),
+            (Path::new("libkode_rt_net.a"), RUNTIME_NET),
+        ],
+        dir,
+    )
 }
 
 /// Link against core alone, and only fall back to core plus the network archive if
 /// the linker asks for something core does not have. Programs that never touch the
 /// network stay on the first path; a program whose runtime shape pulls a symbol
 /// that merely shares an object with TLS code still links, just larger.
-fn link_runtime(object: &[u8], output: &Path, libs: &[PathBuf], strip: bool) -> Result<(), String> {
+fn link_runtime(
+    object: &[u8],
+    output: &Path,
+    libs: &[PathBuf],
+    strip: bool,
+    target: &kode_target::TargetSpec,
+) -> Result<(), String> {
     let refs = link_with(libs);
 
     if refs.len() < 2 {
-        return kode_link::link(object, output, &refs, strip);
+        return kode_link::link_for(object, output, &refs, strip, target);
     }
 
     // Smallest first: core alone is what keeps hello world at ~302 KB. Each retry
     // only happens when the linker says something is missing, and the last attempt
-    // is the runtime exactly as it was before it was ever split. The last error is
-    // the one reported: it is the attempt that links everything, so it explains
-    // the failure, while the smaller attempts only report what they were missing.
+    // is core plus networking. The last error is the one reported: it is the
+    // attempt that links everything, so it explains the failure, while the smaller
+    // attempt only reports what it was missing.
     let mut last_error: Option<String> = None;
 
     for attempt in 1..=refs.len() {
-        match kode_link::link(object, output, &refs[..attempt], strip) {
+        match kode_link::link_for(object, output, &refs[..attempt], strip, target) {
             Ok(()) => return Ok(()),
             Err(why) => last_error = Some(why),
         }
@@ -230,12 +299,16 @@ fn link_with(libs: &[PathBuf]) -> Vec<&Path> {
 
 /// Link into a temporary folder, run with the program arguments, clean up.
 /// Returns the program's exit code.
-fn run_object(object: &[u8], tag: &str, prog_args: &[String]) -> Result<u8, String> {
-    let dir = std::env::temp_dir().join(format!("kode-{tag}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+fn run_object(
+    object: &[u8],
+    tag: &str,
+    prog_args: &[String],
+    target: &kode_target::TargetSpec,
+) -> Result<u8, String> {
+    let dir = tmpdir::private_dir(tag)?;
     let exe = dir.join("program");
-    let result = runtime_libs(&dir)
-        .and_then(|libs| link_runtime(object, &exe, &libs, false))
+    let result = runtime_libs(&dir, target)
+        .and_then(|libs| link_runtime(object, &exe, &libs, false, target))
         .and_then(|_| {
             Command::new(&exe)
                 .args(prog_args)
@@ -335,10 +408,10 @@ fn run_command(opts: &Options) -> Result<u8, String> {
                     .unwrap_or_else(|| "a".to_string()),
             ),
         };
-        let tmp = std::env::temp_dir().join(format!("kode-build-{}", std::process::id()));
-        std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
-        let linked =
-            runtime_libs(&tmp).and_then(|libs| link_runtime(&object, &out, &libs, opts.release));
+        let tmp = tmpdir::private_dir("build")?;
+        let spec = target_for(opts)?;
+        let linked = runtime_libs(&tmp, spec)
+            .and_then(|libs| link_runtime(&object, &out, &libs, opts.release, spec));
         let _ = std::fs::remove_dir_all(&tmp);
         linked?;
         let on = style::on_stderr();
@@ -352,7 +425,7 @@ fn run_command(opts: &Options) -> Result<u8, String> {
         );
         return Ok(0);
     }
-    run_object(&object, "run", &opts.program_args)
+    run_object(&object, "run", &opts.program_args, target_for(opts)?)
 }
 
 // ---- kode test ---------------------------------------------------------
@@ -394,7 +467,7 @@ fn test_command(opts: &Options) -> Result<u8, String> {
         }
         ran += 1;
         let object = object_for(opts, &front, Mode::Test)?;
-        let code = run_object(&object, &format!("test{n}"), &[])?;
+        let code = run_object(&object, &format!("test{n}"), &[], target_for(opts)?)?;
         if code != 0 {
             failed = true;
         }

@@ -12,6 +12,8 @@ kode-syntax.workspace = true
 kode-sema.workspace = true
 kode-mir.workspace = true
 kode-link.workspace = true
+kode-target.workspace = true
+kode-toolchain.workspace = true
 
 [lib]
 name = "kode_llvm"

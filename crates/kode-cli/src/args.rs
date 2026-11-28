@@ -13,6 +13,9 @@ USAGE:
     kode mir <file.kode>              print the MIR (debugging)
     kode lsp                          language server on stdio (for editors)
     kode doctor                       check the compiler, linker and package setup
+    kode target list                  which platforms this installation builds for
+    kode target add <dir>             install a target pack (checked, atomic)
+    kode target remove <name>         remove an installed target pack
     kode doc <folder> [-o dir]        write an HTML reference for `pub` items
     kode init [name]                  make the current folder a package
     kode new <name>                   make a package in a new folder
@@ -27,9 +30,13 @@ OPTIONS:
     --debug           skip MIR optimization (clang still runs -O2; faster to build)
     --opt=none        turn off optimisation in the MIR and in clang (for measurements)
     --backend=llvm    accepted for compatibility; LLVM is the only backend
+    --target <name>   build for another platform (see `kode doctor` for this host's)
+                      run|build|check; a target without a runtime archive is refused
     --check           with `fmt`: do not write, exit 1 if a file would change
                       with `install`: do not write kode.lock, exit 1 if it is stale
     --path <folder>   with `add`: the dependency's folder
+                      with `target add`: the pack's folder
+    --force           with `target add`: replace an installed pack
     -o <file>         output file for `build`
     -h, --help        show this help
     -V, --version     show the version
@@ -46,8 +53,10 @@ pub struct Options {
     pub debug: bool,
     pub opt_none: bool,
     pub check: bool,
+    pub force: bool,
     pub simple: bool,
     pub path: Option<String>,
+    pub target: Option<String>,
     pub program_args: Vec<String>,
 }
 
@@ -75,9 +84,14 @@ pub fn parse() -> Result<Options, String> {
                 break;
             }
             "--check" => opts.check = true,
+            "--force" => opts.force = true,
             "--stdio" => {}
             "-o" => opts.output = Some(args.next().ok_or("`-o` needs a file name")?),
             "--path" => opts.path = Some(args.next().ok_or("`--path` needs a folder")?),
+            "--target" => opts.target = Some(args.next().ok_or("`--target` needs a target name")?),
+            other if other.starts_with("--target=") => {
+                opts.target = Some(other["--target=".len()..].to_string())
+            }
             other if other.starts_with("--backend=") => {
                 let name = &other["--backend=".len()..];
                 match name {

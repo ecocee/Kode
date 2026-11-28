@@ -1,49 +1,67 @@
 use std::path::Path;
 use std::process::Command;
 
-/// The linker driver: `KODE_CC`, then `CC`, then the platform default.
+use kode_toolchain::Linker;
+
+/// A name for the linker, for messages and for `kode doctor`.
 pub fn cc_program() -> String {
-    std::env::var("KODE_CC")
-        .or_else(|_| std::env::var("CC"))
-        .unwrap_or_else(|_| {
-            if cfg!(target_os = "windows") {
-                "gcc".to_string()
-            } else {
-                "cc".to_string()
-            }
-        })
+    Linker::resolve().program.display().to_string()
 }
 
-/// Link an object file with the Kode runtime into an executable.
+/// Link an object file with the Kode runtime into an executable for the host.
 pub fn link(
     object: &[u8],
     output: &Path,
     runtime_libs: &[&Path],
     strip: bool,
 ) -> Result<(), String> {
+    link_for(
+        object,
+        output,
+        runtime_libs,
+        strip,
+        kode_target::TargetSpec::host(),
+    )
+}
+
+/// Link an object file with the Kode runtime into an executable for `target`.
+///
+/// The target decides the system libraries and the strip flag; the linker driver
+/// itself is still the C compiler, which is what makes a static Kode binary link
+/// against the platform's C runtime on every supported OS.
+pub fn link_for(
+    object: &[u8],
+    output: &Path,
+    runtime_libs: &[&Path],
+    strip: bool,
+    target: &kode_target::TargetSpec,
+) -> Result<(), String> {
     let obj_path = format!("{}.kode.o", output.display());
     std::fs::write(&obj_path, object).map_err(|e| format!("cannot write {obj_path}: {e}"))?;
-    let cc = cc_program();
-    let mut cmd = Command::new(&cc);
-    cmd.arg("-o")
-        .arg(output)
-        .arg(&obj_path)
-        .args(runtime_libs)
-        .args(platform_args(strip));
+    let tool = Linker::resolve();
+    let cc = tool.program.display().to_string();
+    let mut args = tool.args(
+        Path::new(&obj_path),
+        output,
+        runtime_libs,
+        strip,
+        target,
+        None,
+    )?;
     // Opt-in linker map, for tests that need to know which archive members were
     // pulled in. Never on by default: the map is large and only a diagnostic.
     if let Ok(map) = std::env::var("KODE_LINK_MAP") {
         if map.is_empty() {
             return Err("KODE_LINK_MAP names an empty path".to_string());
         }
-        if cfg!(target_os = "windows") {
-            cmd.arg(format!("-Wl,-Map={map}"));
-        } else if cfg!(target_os = "macos") {
-            cmd.arg(format!("-Wl,-map,{map}"));
+        args.push(if target.exe_format == kode_target::ExeFormat::MachO {
+            format!("-Wl,-map,{map}").into()
         } else {
-            cmd.arg(format!("-Wl,-Map={map}"));
-        }
+            format!("-Wl,-Map={map}").into()
+        });
     }
+    let mut cmd = Command::new(&tool.program);
+    cmd.args(&args);
     // A missing or non-executable linker must be reported as such, never as a
     // child that "ran" and exited 127.
     crate::force_fork_exec(&mut cmd);
@@ -54,7 +72,12 @@ pub fn link(
     let status = cmd.output();
     let _ = std::fs::remove_file(&obj_path);
     match status {
-        Ok(out) if out.status.success() => Ok(()),
+        Ok(out) if out.status.success() => {
+            if strip {
+                strip_symbols(output);
+            }
+            Ok(())
+        }
         // Never leave a stale or half-written executable behind: a caller that
         // ignores the error must not find a binary from an earlier build here.
         Ok(out) => {
@@ -74,70 +97,32 @@ pub fn link(
             let _ = std::fs::remove_file(output);
             Err(format!(
                 "could not start the linker `{cc}` ({e}); {}",
-                install_hint()
+                tool.install_hint()
             ))
         }
     }
 }
 
-/// What to install on this platform, said in the error itself.
-fn install_hint() -> &'static str {
-    if cfg!(target_os = "windows") {
-        "install MinGW-w64 (for example `winget install BrechtSanders.WinLibs.POSIX.UCRT`), \
-         put `gcc` on PATH, or point `KODE_CC` at it"
-    } else if cfg!(target_os = "macos") {
-        "install the command line tools with `xcode-select --install`"
-    } else {
-        "install a C compiler such as gcc or clang"
+/// Take the local symbols off a release binary.
+///
+/// `-Wl,-x` asks the linker to leave them out, and on Mach-O it leaves most of
+/// them in: a hello-world binary keeps 1,995 symbols at 392 KB, where `strip -x`
+/// afterwards leaves 65 at 302 KB. So `--release` strips after the link.
+///
+/// Deliberately best-effort. The build has already succeeded and the binary
+/// already runs; a machine or an SDK without `strip` (the standalone SDK goal)
+/// must keep producing working programs, only larger ones. `KODE_STRIP` names a
+/// different tool and `KODE_NO_STRIP=1` turns this off.
+fn strip_symbols(output: &Path) {
+    if std::env::var_os("KODE_NO_STRIP").is_some() {
+        return;
     }
+    let tool = std::env::var("KODE_STRIP").unwrap_or_else(|_| "strip".to_string());
+    let mut cmd = Command::new(&tool);
+    // `-x` drops local symbols and keeps global ones, which is what an executable
+    // needs to be loaded and what `strip` does by default almost everywhere.
+    cmd.arg("-x").arg(output);
+    crate::force_fork_exec(&mut cmd);
+    let _ = cmd.output();
 }
 
-/// Linker options differ between operating systems.
-fn platform_args(strip: bool) -> Vec<&'static str> {
-    if cfg!(target_os = "windows") {
-        // MinGW-w64: one static binary, with the Windows libraries std needs.
-        // `gcc` links the C runtime itself, and there is no `libc.a` to name:
-        // asking for `-lc` makes ld stop with "cannot find -lc".
-        let mut args = vec![
-            "-Wl,--gc-sections",
-            "-static",
-            "-lws2_32",
-            // std's Windows futex calls WakeByAddressSingle, which lives in
-            // synchronization.lib; without it the runtime archive links with an
-            // undefined reference as soon as a program touches a thread primitive.
-            "-lsynchronization",
-            "-lbcrypt",
-            "-luserenv",
-            "-lntdll",
-            "-ladvapi32",
-            "-lm",
-        ];
-        if strip {
-            args.push("-s");
-        }
-        args
-    } else if cfg!(target_os = "macos") {
-        // libSystem and libc are already linked by the driver; naming them again
-        // makes ld warn "ignoring duplicate libraries" on every successful build.
-        let mut args = vec!["-Wl,-dead_strip", "-lm", "-liconv"];
-        if strip {
-            args.push("-Wl,-x");
-        }
-        args
-    } else {
-        let mut args = vec![
-            "-Wl,--gc-sections",
-            "-lgcc_s",
-            "-lutil",
-            "-lrt",
-            "-lpthread",
-            "-lm",
-            "-ldl",
-            "-lc",
-        ];
-        if strip {
-            args.push("-s");
-        }
-        args
-    }
-}

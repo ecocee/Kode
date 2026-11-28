@@ -1,0 +1,2 @@
+print("@" + x)
+var x: Int = 1

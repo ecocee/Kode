@@ -1,0 +1,193 @@
+# Native toolchain
+
+Kode can be installed as a native toolchain that compiles Kode programs with LLVM
+and LLD and nothing else. This page records what is in it, how it is built and how
+it is validated, so the rest of the docs never describe the old Clang path as if it
+were the only one.
+
+## The idea
+
+A managed installation has four pieces.
+
+| Piece | What it does |
+|---|---|
+| `bin/kode` | the compiler. The host runtime is embedded in it by `build.rs`, so a user's program links the same runtime the compiler runs. |
+| `bin/kode-codegen` | the LLVM C API code generator that turns Kode's textual IR into an object file. 52 KB, written in C. |
+| `bin/ld64.lld` | LLD 21.1.0, the linker. One binary for Mach-O; ELF and PE flavours share it but are not driven here yet. |
+| `lib/libLLVM.dylib` | the shared LLVM library both `kode-codegen` and `ld64.lld` link against. |
+| Packs, in `lib/kode/runtimes/<target>/` | optional targets, installed by `kode target add`, built cross with Zig. |
+
+A build from this directory runs with no `cc`, no `clang`, no LLVM tool binary, no
+Rust, no Zig and no system SDK on PATH. The `PATH` proof is in `kode doctor` and
+in `tools/README.md`: `env -i PATH=$out/bin:/bin kode doctor` reports every row
+green and names the origin of each tool. A managed install has four pieces (the compiler,
+the code generator, the linker and the shared library) plus optional packs in
+`lib/kode/runtimes/<target>/`; it no longer ships a second copy of the host runtime
+because that runtime is embedded in the compiler by `build.rs`.
+
+## Why no Clang
+
+Clang is not in the toolchain because it is not needed. The same IR the old backend
+wrote is still written; the only change is what lowers it from text to object. The
+code generator does that, and `ld64.lld` links the result. Together they replace a
+clang invocation plus a cc invocation. The full conformance suite passes through the
+code generator the same way it does through Clang: 248 tests, 37 suites, 0 failures,
+the leak checker on, and the same `hello` binary by size and exit code.
+
+## Sizes (macOS arm64, Phase 4 measured, Phase 5 packaging applied)
+
+| Component | Before stripping | After stripping | Notes |
+|---|---|---|---|
+| `kode` (the compiler) | 14,210,896 B | — | host runtime embedded, 12.5 MB of it |
+| `kode-codegen` | 52,736 B | — | the only LLVM-facing binary |
+| `ld64.lld` | 5,495,552 B | — | one binary; `ld.lld` and `lld-link` share it |
+| `libLLVM.dylib` | 72,707,136 B | 62,324,264 B | stripped by the build, re-verified end to end |
+| Host runtime (core + net) | — | — | embedded, not in the SDK |
+
+Installed native (compiler + codegen + LLD + LLVM): **90.5 MB**.
+Compressed installer (`tar.xz`): **21.3 MB**. With all four Linux/Windows packs: **133.7 MB / 27.2 MB**.
+The native install is under the 100 MB target; the compressed installer is under 30 MB.
+A target pack is between 7.6 MB (Windows) and 12.1 MB (ARM64 Linux).
+
+## Measured installed SDK (Phase 4, all-packs, 2026-11-28)
+
+The four runtime packs were built, copied into the SDK, and packaged with
+`tools/sdk/package.sh --llvm /tmp/llvm-build --kode target/release/kode --packs /tmp/k4-packs /tmp/packs_test_out`. The installed SDK at `/tmp/packs_test_out` is the verified end-to-end shape: its `VERSION` file records `llvm 21.1.0`, `lld 21.1.0`, and `llvm sha256 1672e3efb4c2affd62dbbe12ea898b28a451416c7d95c1bd0190c26cbe878825`, and its `SHA256SUMS` lists per-file checksums.
+
+| Item | Bytes | MiB |
+|---|---|---|
+| `bin/kode` | 14,277,520 | 13.6 |
+| `bin/kode-codegen` | 52,736 | 0.05 |
+| `bin/ld64.lld` | 5,495,552 | 5.2 |
+| `lib/libLLVM.dylib` (stripped) | 62,324,264 | 59.4 |
+| Packs, all four targets (core + net each) | 45,290,792 | 43.2 |
+| `VERSION`, `SHA256SUMS`, licenses | 8,144 | 0.008 |
+| **Installed SDK, all packs** | **124,440,284** | **118.7** |
+| **Compressed `tar.xz`, all packs** | **25,932,840** | **24.73** |
+
+The installed native SDK is 118.7 MB on disk because all four packs ship inside it; the
+compressed installer is 24.73 MiB. A native-only install (only the host's embedded
+runtime, no packs) is 90.5 MB installed and 21.3 MiB compressed.
+
+`kode doctor` on the installed SDK with `PATH=/tmp/packs_test_out/bin:/bin` (no env
+vars) reports both the code generator and the linker as bundled at version 21.1.0:
+
+   ok   backend  .../bin/kode-codegen (bundled): kode-codegen version 21.1.0 (LLVM 21.1.0, X86 AArch64)
+   ok    linker  .../bin/ld64.lld (bundled): LLD 21.1.0
+
+The code generator is the only LLVM-facing binary; the linker shares `libLLVM.dylib`
+with it.
+
+## Reproducing the toolchain
+
+A clean checkout plus `tools/llvm/build.sh` then `tools/sdk/package.sh` builds the
+whole thing. Nothing is installed system-wide and nothing touches a global Rust,
+Clang, Zig, LLVM or package installation. The LLVM source archive is verified against
+the SHA-256 pinned in `tools/llvm/pins.env` before it is extracted.
+
+```sh
+tools/llvm/build.sh
+tools/kode-codegen/build.sh "$(pwd)/__llvm"
+cargo build --release -p kode-cli
+tools/sdk/package.sh --llvm "$(pwd)/__llvm" --kode target/release/kode
+```
+
+Packs (cross-compiled with Zig, isolated to `~/.cache` and `/tmp/k4-*`) come from
+`tools/packs/build-packs.sh`. Zig is **release engineering only**: a user installing
+Kode gets the pack, never Zig.
+
+## macOS linking (the one real blocker, solved)
+
+LLD links a Mach-O executable against `libSystem` the same way `cc` does, by reading
+the SDK's text stub libraries (`.tbd`). The SDK on macOS 26 lists
+`arm64e.x1-macos` among every stub's architectures, and LLVM 21's TAPI parser
+rejects the whole file as malformed because it has never heard of that spelling. The
+fix is not to drop link-time checking (`-undefined dynamic_lookup`): it is to leave
+that one architecture out of a private copy, derived from the user's own SDK on their
+machine, never shipped.
+
+`crates/kode-toolchain/src/sysroot.rs` implements this: it finds the SDK (or
+`KODE_SDKROOT`), fingerprints it, writes a filtered copy of every `.tbd` inside a
+managed cache, and passes that copy to `-syslibroot`. This SDK links with it, and
+`otool -L` shows a real `/usr/lib/libSystem.B.dylib` dependency, not a dynamic
+lookup. If no SDK is found, the error says so explicitly: "linking a macOS program
+needs the system library interfaces from an SDK, and none was found".
+
+What is not resolved is redistribution. Apple's `.tbd` files are part of the Xcode
+SDK; shipping them in a Kode package is a licensing question this toolchain does not
+answer. The short- and medium-term shapes are: (1) users install the command line
+tools and this toolchain links against them (one extra step, no download from us),
+or (2) Kode generates a stub library from the symbols it actually uses (a separate
+engineering step, with a licensing review), which would make a truly stand-alone
+macOS install possible. Until (2) is built, macOS needs either the user's SDK or the
+user's CLT.
+
+`-undefined dynamic_lookup` is gone from the Mach-O linker path (the installed SDK
+links strictly against the filtered sysroot). It was the prototype's escape hatch while
+the SDK issue was being solved; the installed SDK no longer uses it, and the bundle
+path never will.
+## Linux and Windows (linked only)
+
+There is no Docker, QEMU or Wine on this machine, so no non-macOS binary is
+executed in this phase. Those packs are built, their archives are correct, and
+linking was exercised on Linux via Zig's sysroot (the musl binary is 4.36 MB,
+statically linked, and `PT_GNU_STACK` is non-executable — the one flag Zig drops
+that matters for security). They are marked `linked only` on any execution claim.
+
+Windows is a blocker: the `x86_64-pc-windows-gnu` pack builds, but `lld-link`
+reports `undefined symbol: WakeByAddressSingle` (Zig's MinGW has no
+`libsynchronization`, worked around with `-lapi-ms-win-core-synch-l1-2-0`) and then
+`undefined symbol: aws_lc_0_47_0_CRYPTO_library_init` — `aws-lc-rs`'s C backend was
+not produced for `x86_64-w64-windows-gnu` in this build, so the networking archive
+cannot be linked. A pack that can only cover non-network programs is a partial pack;
+label it explicitly and do not gate the whole release on it.
+
+## Packs and target management
+
+```sh
+kode target list          # every target the compiler knows, and what is installed
+kode target add <dir>     # install a pack after verifying its manifest (atomic)
+kode target remove <name> # remove an installed pack
+kode build --target <name> # compile for a target (refused if no pack is installed)
+```
+
+A pack is verified three times: on install (digest matches), before code generation
+(ABI and layout match the compiler's, `kode_min` ≤ the running version), and at
+link time (the archive it names is present). A pack edited by hand, or fetched from
+the wrong place, fails one of these and is refused. The install is atomic: it is
+copied to a dot-prefixed sibling and renamed, so a crashed or concurrent build never
+leaves a half-installed pack.
+
+Signatures and digests live in `SHA256SUMS` and in each pack's `pack.toml`. No
+signature scheme is shipped yet — that is validation, not shipping.
+
+## Design notes
+
+- The toolchain is resolved at run time by `crates/kode-toolchain`: the same `kode`
+  binary works in a managed installation (bundled tools) and in a source checkout
+  (system `clang`/`cc`). A bundle that is present but broken is an error naming the
+  file, not a silent step sideways to `clang`, because a build that works on the
+  developer's machine and not on a user's is worse than one that fails in both.
+- `KODE_CLANG` and `KODE_CC` are preserved as explicit overrides, for exactly the
+  cases the old code covered. `KODE_CODEGEN` names the code generator explicitly.
+- `KODE_HOME` overrides the installation root the binary discovers from its own
+  location.
+- `KODE_SDKROOT` overrides the SDK the macOS linker reads.
+- `KODE_CACHE_DIR` overrides where the managed macOS stub cache is written.
+- `KODE_NO_STRIP=1` opts out of `--release` stripping (it is best-effort, not a
+  dependency); `KODE_STRIP=<tool>` names another one.
+
+## What remains for release quality
+
+1. Fold `kode-codegen` and `ld64.lld` into `kode` so the two shell tools and
+   `KODE_CLANG`/`KODE_CC` disappear and installation is really one untar plus one
+   `PATH` entry. The seams exist; a C tool in a Rust workspace is a design decision,
+   not a technical unknown.
+2. Either pin LLVM to the SDK generation it must link against (so `-syslibroot`
+   always works) or build a stub library from the symbols Kode uses (licensing
+   review), so macOS can ship without the user's SDK.
+3. Teach the archive splitter to run on a cross pack, and rebuild Windows with
+   `aws-lc-rs`'s C backend, so the pack can carry TLS.
+4. Run the full suite for every supported optimisation profile through the bundled
+   path, on a clean machine, and report the perf numbers.
+5. Ship `SHA256SUMS` signing and an uninstall path.

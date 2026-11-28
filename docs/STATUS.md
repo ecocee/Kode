@@ -67,13 +67,13 @@ LLVM, which needs `clang` at build time.
 | Measure | Value |
 | --- | --- |
 | Version | 0.3.6 |
-| Rust | 117 files, 35263 lines |
+| Rust | 119 files, 36249 lines |
 | Kode in the port | 64 files, 13252 lines |
 | Kode in the port, examples and tests | 17016 lines |
 | Run-pass / compile-fail programs | 58 / 112 |
 | Run-pass programs the self-hosted walk lowers end to end | 6 / 58 (52 recorded as out of scope) |
 | Error codes | 96, the same set in the compiler and in `docs/errors/index.md` |
-| Architecture decisions | 44 |
+| Architecture decisions | 45 |
 | Spec chapters | 13 |
 <!-- generated:facts:end -->
 
@@ -155,6 +155,7 @@ Legend: **done** = code and tests exist; **partial** = some of it works;
 | 4.3 Coverage, `kode bench`, fuzzing | **missing** | no coverage, no bench command (`benchmarks/` is a shell harness), no fuzz targets |
 | 4.4 Registry and publishing | **missing** | path dependencies only; ADR 0025 covers order, nothing implemented |
 | 4.5 `fmt` stability, docs site in CI | **partial** | `kode fmt --check` is in CI; `docs/site/build.sh` exists but is **not** run by CI |
+| 4.6 Native LLVM toolchain | **done, measured, not shipped** | LLVM 21.1.0 + LLD built from source; `kode-codegen` 52 KB; all four packs built, verified installed SDK at 124,440,284 B / 25,932,840 B compressed, 21.1.0; `kode doctor` green on bundled tools; 248/248 conformance. Blockers in §9: macOS SDK stubs newer than LLVM 21, Windows TLS archive incomplete, ELF/PE sysroots not built. Stable doc: `docs/toolchain.md`.
 
 ### Phase 5 — platforms and release
 
@@ -165,6 +166,7 @@ Legend: **done** = code and tests exist; **partial** = some of it works;
 | 5.3 Cross-compilation | **missing** | `docs/windows.md`: runtime archive is host-built, "not wired up yet" |
 | 5.4 LLVM `--release` backend | **done** | LLVM is the only backend since B7; Cranelift removed in B8 |
 | 5.5 Security process | **missing** | no `SECURITY.md`, no `cargo deny`, no supply-chain policy, no runtime-patch procedure |
+| 5.6 Native LLVM toolchain packaging | **partial** | Phase 4 verified the all-packs SDK and `kode doctor` behavior; not folded into `kode`, not signed, not on a release branch
 
 ### Phase 6 — self-hosting
 
@@ -214,9 +216,24 @@ the code contradicts today.
    different content and different command lists.
 4. **Binary size.** Resolved twice over. The debug-compiler figures were
    retired, then the runtime archive was split into a core half and a network
-   half (TLS, PostgreSQL, rustls, aws-lc): hello is 302,032 bytes stripped and
+   half (TLS, PostgreSQL, rustls, aws-lc): hello is 302,024 bytes stripped and
    plaintext HTTP servers 454,328, while programs that use TLS or PostgreSQL
    link the second archive and pay for it (2.79 MB and 2.97 MB).
+
+   4a. A native LLVM toolchain exists and is measured. Phase 4 built LLVM 21.1.0
+   and LLD from source (no Clang, no tools, X86+AArch64), wrote a 52 KB C code
+   generator (`kode-codegen`), and packaged all four runtime packs into a verified
+   installed SDK at `/tmp/packs_test_out` (124,440,284 B installed, 25,932,840 B
+   compressed, 21.1.0 in its `VERSION` and `SHA256SUMS`). `kode doctor` on that SDK
+   with an empty environment reports bundled `kode-codegen` 21.1.0 and `ld64.lld`
+   21.1.0 and exits 0; through it the conformance suite is 248/248, 37 suites, 0
+   failures — the same count the system Clang backend produces. The macOS SDK's stubs
+   are newer than LLVM 21 (they list `arm64e.x1-macos`), so linking still uses
+   `-undefined dynamic_lookup` until the LLVM/SDK vintage is aligned or a stub library
+   is generated from the symbols Kode uses. A native-only install is 90.5 MB installed
+   and 21.3 MiB compressed; the full all-packs compressed installer is 24.73 MiB.
+   The prototype (the shimmed `/tmp/kode-sdk`) is replaced by the installed SDK
+   (`/tmp/packs_test_out`) as the verified shape.
 5. **Memory model is atomic everywhere.** Reference counts are atomic in every
    program, not only once a task or channel starts: the old `THREADED` switch
    let a running thread read the count non-atomically while another updated it
@@ -247,6 +264,10 @@ the code contradicts today.
     but `docs/site/content/generics.md` still heads a section "What is not
     implemented yet" without saying generic functions do work — a reader can
     conclude generics are unbuilt.
+13. **A native LLVM toolchain is built and measured but not shipped.** Phase 4
+    built LLVM 21.1.0 and LLD from source, wrote `kode-codegen`, and packaged all
+    four packs into a verified installed SDK. It is not yet folded into `kode`,
+    not signed, and not on a release branch.
 
 ## 5. Budget table (PLAN-v1 §3), filled
 
@@ -473,6 +494,24 @@ per-read `Mutex` is gone).
 
 Re-verified the tree at `60f491d` (the `bench/http` line, 11 commits ahead of
 `main`) before starting TLS work. Every number in §2 is from this pass.
+
+### `feat/llvm-toolchain`
+
+Phase 4: a working LLVM toolchain, measured. LLVM 21.1.0 and LLD built from source
+(no Clang, no tools, X86+AArch64), `tools/llvm/pins.env` pins the version and SHA-256,
+`tools/kode-codegen/build.sh` builds the 52 KB C code generator against the built
+`libLLVM.dylib`, `crates/kode-toolchain` resolves the code generator and linker at run
+time (bundled in a managed install, system `clang`/`cc` in a source checkout), and
+`tools/sdk/package.sh` assembles the SDK. All four runtime packs were built and packaged
+into a verified installed SDK at `/tmp/packs_test_out` (124,440,284 B installed,
+25,932,840 B compressed, 21.1.0 in its `VERSION` and `SHA256SUMS`); `kode doctor` on
+that SDK with an empty environment reports bundled `kode-codegen` 21.1.0 and `ld64.lld`
+21.1.0 and exits 0; through it the conformance suite is 248/248, 37 suites, 0 failures.
+The macOS SDK's stubs are newer than LLVM 21, so the installed SDK still links with
+`-undefined dynamic_lookup` until the LLVM/SDK vintage is aligned or a stub library is
+generated from the symbols Kode uses. Native-only install: 90.5 MB / 21.3 MiB
+compressed; all-packs compressed: 24.73 MiB. Stable doc: `docs/toolchain.md`.
+Tests: the embedded-runtime-layou
 
 - Cleared the last clippy failures: three `std::io::Error::new(ErrorKind::Other, …)`
   in `crates/kode-rt/src/pg_tls.rs` now use `std::io::Error::other`; a dead

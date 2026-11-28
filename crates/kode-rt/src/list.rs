@@ -10,6 +10,34 @@ use crate::object::{
 
 const SIZE: usize = 40;
 
+/// The layout the compiler indexes directly, as a struct rather than as three
+/// numbers in a comment.
+///
+/// `Raw` reaches these fields with pointer arithmetic (`add(2)`, `add(3)`,
+/// `add(4)`), and `kode-llvm` inlines `getelementptr … i64 16/24/32` on the same
+/// object. The assertions below make a change to either side a compile error
+/// instead of IR that writes to the wrong offset.
+#[repr(C)]
+#[allow(dead_code)] // read through `offset_of!`, not through the fields
+struct InlinedLayout {
+    rc: i64,
+    kind: i64,
+    len: i64,
+    cap: i64,
+    data: *mut u64,
+}
+
+const _: () = {
+    use std::mem::{offset_of, size_of};
+    assert!(size_of::<Header>() == 16);
+    assert!(size_of::<InlinedLayout>() == SIZE);
+    assert!(offset_of!(InlinedLayout, rc) as u64 == 0);
+    assert!(offset_of!(InlinedLayout, kind) as u64 == 8);
+    assert!(offset_of!(InlinedLayout, len) as u64 == kode_target::LIST_LEN_OFFSET);
+    assert!(offset_of!(InlinedLayout, cap) as u64 == kode_target::LIST_CAP_OFFSET);
+    assert!(offset_of!(InlinedLayout, data) as u64 == kode_target::LIST_DATA_OFFSET);
+};
+
 struct Raw(*mut Header);
 
 impl Raw {
