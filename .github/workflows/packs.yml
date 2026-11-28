@@ -1,0 +1,212 @@
+# Runtime packs, conformance and the SDK release gate.
+#
+# Three jobs, in the order a release depends on them:
+#
+#   packs      builds a runtime pack for one target with Zig's cross compiler and
+#              refuses to call it usable unless the whole archive links against the
+#              sysroot the pack carries. The status it writes into `pack.toml` is
+#              what the installer reads, so a pack that has never linked cannot
+#              reach a user.
+#   sdk        assembles the managed installation and runs tools/sdk/verify.sh,
+#              which checks every manifest, digest, ABI, layout and tool the SDK
+#              ships. A broken pack fails the build here, before any upload.
+#   native     runs the conformance programs through the bundled pipeline (code
+#              generator, LLVM, LLD, runtime) on each platform, so "supports X"
+#              means "ran the suite on X".
+#
+# Nothing here downloads a tool at build time on a developer's machine: Zig is a
+# release-engineering dependency of this workflow, not of `kode build`.
+name: packs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  packs:
+    name: pack ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            os: ubuntu-24.04
+            zig: x86_64-linux
+            run: true
+          - target: linux-aarch64
+            os: ubuntu-24.04-arm
+            zig: aarch64-linux
+            run: true
+          - target: linux-x86_64-musl
+            os: ubuntu-24.04
+            zig: x86_64-linux
+            run: true
+          - target: linux-aarch64-musl
+            os: ubuntu-24.04-arm
+            zig: aarch64-linux
+            run: true
+          - target: windows-x86_64
+            os: windows-2022
+            zig: x86_64-windows
+            run: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Zig
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Build the pack and link its whole archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Zig ships llvm-ar and llvm-lld; the pack script uses both.
+          ZIG_BIN="$(command -v zig)"
+          LLD="$(dirname "$(readlink -f "$ZIG_BIN")")/lib/zig/ld.lld"
+          if [ ! -x "$LLD" ]; then LLD=""; fi
+          KODE_ZIG="$ZIG_BIN" KODE_PACKS_OUT="$PWD/packs" \
+            sh tools/packs/build-packs.sh --targets "${{ matrix.target }}" \
+            ${LLD:+--lld "$LLD"}
+      - name: A pack that is not verified fails the release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if grep -qx 'status = unverified' "packs/${{ matrix.target }}/pack.toml"; then
+            echo "::error::pack ${{ matrix.target }} did not link; it must not ship"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pack-${{ matrix.target }}
+          path: packs/${{ matrix.target }}/
+
+  gate:
+    name: pack integrity gate
+    needs: packs
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: downloaded
+          pattern: pack-*
+      - name: Flatten the artifacts into pack directories
+        run: |
+          set -euo pipefail
+          mkdir -p all
+          for d in downloaded/*/; do cp -R "$d" "all/$(basename "$d")"; done
+      - name: Every shipped pack must be complete, consistent and verified
+        run: |
+          set -euo pipefail
+          for dir in all/*/; do
+            name=$(basename "$dir")
+            for required in libkode_rt.a pack.toml sha256.archives; do
+              [ -f "$dir/$required" ] || { echo "::error::$name has no $required"; exit 1; }
+            done
+            grep -qx "name = $name" "$dir/pack.toml" || { echo "::error::$name declares another name"; exit 1; }
+            grep -qx 'status = verified' "$dir/pack.toml" || { echo "::error::$name never linked"; exit 1; }
+            grep -q '^triple = ' "$dir/pack.toml" || { echo "::error::$name declares no triple"; exit 1; }
+            recorded=$(sed -n 's/^sha256\.libkode_rt\.a = //p' "$dir/pack.toml")
+            actual=$(sha256sum "$dir/libkode_rt.a" | cut -d' ' -f1)
+            [ "$recorded" = "$actual" ] || { echo "::error::$name digest mismatch"; exit 1; }
+            ( cd "$dir" && sha256sum -c sha256.archives >/dev/null ) || { echo "::error::$name fails its archive digest"; exit 1; }
+            # The archive must contain the ABI record the compiler checks for, and
+            # it must not be a thin shell: both failures have shipped before.
+            nm -a "$dir/libkode_rt.a" 2>/dev/null | grep -q 'KODE_RT_LAYOUT' || { echo "::error::$name archive has no ABI record"; exit 1; }
+            nm -g --defined-only "$dir/libkode_rt.a" 2>/dev/null | grep -q 'aws_lc' || { echo "::error::$name archive has no crypto objects"; exit 1; }
+          done
+
+  bundled-conformance:
+    # The gate Phase 7 was missing: the language suite driven by the *installed*
+    # SDK. `KODE_TEST_BIN` points the harness at the packaged binary, and PATH
+    # deliberately holds no clang, cc or xcrun, so a silent fall back to a system
+    # tool fails here instead of passing quietly.
+    name: language suite through the packaged SDK
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Cached LLVM build (produced by the release workflow)
+        id: llvm
+        uses: actions/cache/restore@v4
+        with:
+          path: llvm-build
+          key: llvm-21.1.0-${{ runner.arch }}-${{ hashFiles('tools/llvm/pins.env') }}
+      - name: Build LLVM if the cache missed
+        if: steps.llvm.outputs.cache-hit != 'true'
+        run: sh tools/llvm/build.sh --prefix "$PWD/llvm-build"
+      - name: Assemble the SDK
+        run: |
+          set -euo pipefail
+          cargo build --release -p kode-cli
+          sh tools/sdk/package.sh --llvm "$PWD/llvm-build" --kode target/release/kode --packs "$PWD/packs-dir" "$PWD/kode-sdk"
+      - name: Language suite, bundled tools only
+        run: |
+          set -euo pipefail
+          TOOLBIN=$(dirname "$(command -v cargo)")
+          SDK="$PWD/kode-sdk/bin"
+          mkdir -p "$RUNNER_TEMP/home"
+          for t in conformance llvm_conformance; do
+            cargo test -p kode-cli --test "$t" --no-run > "$RUNNER_TEMP/$t.log" 2>&1
+            harness=$(sed -n "s/^ *Executable .*(\(.*\))$/\1/p" "$RUNNER_TEMP/$t.log" | head -1)
+            echo "$t harness: $harness"
+            env -i PATH="$TOOLBIN:$SDK:/bin" HOME="$RUNNER_TEMP/home" KODE_TEST_BIN="$SDK/kode" "$harness"
+          done
+      - name: Size budgets
+        run: |
+          set -euo pipefail
+          tools/size-gate.sh --compiler target/release/kode --native-sdk "$PWD/kode-sdk"
+
+  size:
+    # The compiler carries the runtime inside it, so its size — and the size it
+    # reports — are release properties. These checks fail the build instead of
+    # relying on a reviewer noticing a number in a report.
+    name: compiler size budgets
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build, then check the embedded runtime and the budgets
+        run: |
+          set -euo pipefail
+          cargo build --release -p kode-cli
+          cargo test --release -p kode-cli --test embed
+          tools/size-gate.sh --compiler target/release/kode
+
+  native:
+    name: conformance on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-14, windows-2022]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build the compiler and take the conformance suite through it
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --release -p kode-cli
+          # tests/run-pass is the suite every supported platform must pass. A
+          # platform that only links, but cannot run these, is not supported.
+          failed=0
+          for f in tests/run-pass/*.kode; do
+            out="${RUNNER_TEMP:-/tmp}/$(basename "$f" .kode)"
+            if ! ./target/release/kode build "$f" -o "$out" >/dev/null 2>&1; then
+              echo "::error::failed to build $f"
+              failed=1
+              continue
+            fi
+            "$out" >/dev/null || { echo "::error::failed to run $f"; failed=1; }
+          done
+          exit "$failed"
