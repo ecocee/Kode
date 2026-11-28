@@ -203,16 +203,17 @@ Extract and place the `kode` binary in your system `PATH`.
 > `kode-codegen` and `ld64.lld` against LLVM 21.1.0, so a user needs neither clang
 > nor the system linker. It is measured but not yet shipped as a single binary; see
 > `docs/toolchain.md` and §4a of `docs/STATUS.md`. The macOS SDK on this machine is
-> newer than LLVM 21, so the measured SDK links with `-undefined dynamic_lookup` until
-> the LLVM/SDK vintage is aligned or a stub library is generated from the symbols Kode
-> uses.
+> newer than LLVM 21, so the linker reads a filtered copy of the user's `.tbd` stubs
+> through `-syslibroot` and passes no `-undefined dynamic_lookup`. The machine still
+> needs its own SDK or command line tools; redistributing Apple's stubs is the open
+> licensing question.
 >
 > The toolchain is LLVM 21.1.0 throughout: `tools/llvm/pins.env` pins the version and
 > SHA-256, `tools/llvm/build.sh` builds `libLLVM.dylib` and `lld` from source with no
 > Clang/LLDB/MLIR/tools and two backends (X86, AArch64), and `tools/kode-codegen` holds
 > the 52 KB C code generator and its build script. The last full run produced
 > `/tmp/llvm-build` (the LLVM+LLD build tree) and `/tmp/packs_test_out` (the installed
-> SDK, all four packs, 124,440,284 B disk / 25,932,840 B compressed, 21.1.0 everywhere,
+> SDK, all four packs, 127,406,748 B disk / 25,932,840 B compressed, 21.1.0 everywhere,
 > green on `env -i PATH=/tmp/packs_test_out/bin:/bin kode doctor`).
 
 ### Option 2: Build From Source
@@ -270,7 +271,7 @@ Kode is currently at **v0.3.6**. The compiler produces production-grade standalo
 | **Concurrency** | Tasks (`spawn` / `await`), `Channel<T>` | **Stable** | Atomic reference counting, message-passing concurrency |
 | **Networking** | HTTP/1.1 client & server (`serve`), Router | **Stable** | Includes TLS (`rustls`), `Request`, `Response`, JSON payloads |
 | **Databases** | PostgreSQL client & connection pool | **Stable** | SCRAM-SHA-256, opportunistic TLS, JSON row output (ADR 0033) |
-| **Toolchain** | Native LLVM toolchain (no system clang/cc) | **Measured, not shipped** | `kode-codegen` + LLD 21.1.0 + shared `libLLVM`; 248/248 conformance; all-four-packs SDK 124,440,284 B / 25,932,840 B compressed (tar.xz), documented in `docs/toolchain.md`; not yet folded into `kode` or signed |
+| **Toolchain** | Native LLVM toolchain (no system clang/cc) | **Measured, not shipped** | `kode-codegen` + LLD 21.1.0 + shared `libLLVM`; 248/248 conformance; all-four-packs SDK 127,406,748 B / 25,932,840 B compressed (tar.xz), documented in `docs/toolchain.md`; not yet folded into `kode` or signed |
 | **Memory** | Reference counting & leak checker | **Stable** | `KODE_LEAK_CHECK=1` validates zero residual allocations |
 | **Memory** | Cycle collection (`weak` references) | **Planned** | Tracked in ADR 0038 |
 | **Package System** | `kode.toml`, `kode.lock`, `kode add`, `import` | **Stable** | Path dependencies, package root resolution, and locking |

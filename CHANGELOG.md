@@ -50,12 +50,12 @@
   (aarch64-unknown-linux-gnu, x86_64-pc-windows-gnu, x86_64-unknown-linux-gnu,
   x86_64-unknown-linux-musl) were built cross with Zig, validated for ABI/layout
   and per-file digest on install, and packaged with the host tools into a verified
-  installed SDK. That SDK is 124,440,284 B on disk and 25,932,840 B compressed
+  installed SDK. That SDK is 127,406,748 B on disk and 25,932,840 B compressed
   (`tar.xz`); its `VERSION` file records `llvm 21.1.0`, `lld 21.1.0` and the pinned
   LLVM sha256, and its `SHA256SUMS` lists per-file checksums. `kode doctor` on that
   SDK with an empty environment reports bundled `kode-codegen` 21.1.0 and
-  `ld64.lld` 21.1.0 and exits 0. A native-only install (no packs) is 94,933,942 B
-  installed and 22,368,656 B compressed.
+  `ld64.lld` 21.1.0 and exits 0. A native-only install (no packs) is 82,151,694 B
+  installed and 19,815,016 B compressed.
 
 ### Fixed
 
@@ -140,8 +140,8 @@
 - **The SDK no longer ships the native runtime separately.** The host runtime is
   embedded in the compiler by `build.rs`, so a native install does not ship a second
   copy in `lib/kode/runtimes`. Packs exist only for foreign targets. The native install
-  is 90.5 MB on disk and 21.3 MB compressed, down from the SDK that shipped the host
-  runtime twice.
+  is 82,151,694 B (78.3 MiB) on disk and 19,815,016 B (18.9 MiB) compressed, down from
+  the SDK that shipped the host runtime twice.
 
 - **`kode doctor` describes where each tool came from.** The backend and linker rows
   now say whether each is bundled, a system tool, or an explicit override, so a

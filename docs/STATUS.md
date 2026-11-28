@@ -155,7 +155,7 @@ Legend: **done** = code and tests exist; **partial** = some of it works;
 | 4.3 Coverage, `kode bench`, fuzzing | **missing** | no coverage, no bench command (`benchmarks/` is a shell harness), no fuzz targets |
 | 4.4 Registry and publishing | **missing** | path dependencies only; ADR 0025 covers order, nothing implemented |
 | 4.5 `fmt` stability, docs site in CI | **partial** | `kode fmt --check` is in CI; `docs/site/build.sh` exists but is **not** run by CI |
-| 4.6 Native LLVM toolchain | **done, measured, not shipped** | LLVM 21.1.0 + LLD built from source; `kode-codegen` 52 KB; all four packs built, verified installed SDK at 124,440,284 B / 25,932,840 B compressed, 21.1.0; `kode doctor` green on bundled tools; 248/248 conformance. Blockers in §9: macOS SDK stubs newer than LLVM 21, Windows TLS archive incomplete, ELF/PE sysroots not built. Stable doc: `docs/toolchain.md`.
+| 4.6 Native LLVM toolchain | **done, measured, not shipped** | LLVM 21.1.0 + LLD built from source; `kode-codegen` 52 KB; all four packs built, verified installed SDK at 127,406,748 B / 25,932,840 B compressed, 21.1.0; `kode doctor` green on bundled tools; 248/248 conformance. Blockers in §9: macOS SDK stubs newer than LLVM 21, Windows TLS archive incomplete, ELF/PE sysroots not built. Stable doc: `docs/toolchain.md`.
 
 ### Phase 5 — platforms and release
 
@@ -223,15 +223,15 @@ the code contradicts today.
    4a. A native LLVM toolchain exists and is measured. Phase 4 built LLVM 21.1.0
    and LLD from source (no Clang, no tools, X86+AArch64), wrote a 52 KB C code
    generator (`kode-codegen`), and packaged all four runtime packs into a verified
-   installed SDK at `/tmp/packs_test_out` (124,440,284 B installed, 25,932,840 B
+   installed SDK at `/tmp/packs_test_out` (127,406,748 B installed, 25,932,840 B
    compressed, 21.1.0 in its `VERSION` and `SHA256SUMS`). `kode doctor` on that SDK
    with an empty environment reports bundled `kode-codegen` 21.1.0 and `ld64.lld`
    21.1.0 and exits 0; through it the conformance suite is 248/248, 37 suites, 0
    failures — the same count the system Clang backend produces. The macOS SDK's stubs
-   are newer than LLVM 21 (they list `arm64e.x1-macos`), so linking still uses
-   `-undefined dynamic_lookup` until the LLVM/SDK vintage is aligned or a stub library
-   is generated from the symbols Kode uses. A native-only install is 90.5 MB installed
-   and 21.3 MiB compressed; the full all-packs compressed installer is 24.73 MiB.
+   are newer than LLVM 21 (they list `arm64e.x1-macos`), so the linker reads a filtered
+   copy of the SDK's `.tbd` stubs through `-syslibroot` and passes no
+   `-undefined dynamic_lookup`; the machine still needs its own SDK or CLT. A native-only install is 78.3 MiB installed
+   and 18.9 MiB compressed; the full all-packs compressed installer is 24.73 MiB.
    The prototype (the shimmed `/tmp/kode-sdk`) is replaced by the installed SDK
    (`/tmp/packs_test_out`) as the verified shape.
 5. **Memory model is atomic everywhere.** Reference counts are atomic in every
@@ -503,13 +503,13 @@ Phase 4: a working LLVM toolchain, measured. LLVM 21.1.0 and LLD built from sour
 `libLLVM.dylib`, `crates/kode-toolchain` resolves the code generator and linker at run
 time (bundled in a managed install, system `clang`/`cc` in a source checkout), and
 `tools/sdk/package.sh` assembles the SDK. All four runtime packs were built and packaged
-into a verified installed SDK at `/tmp/packs_test_out` (124,440,284 B installed,
+into a verified installed SDK at `/tmp/packs_test_out` (127,406,748 B installed,
 25,932,840 B compressed, 21.1.0 in its `VERSION` and `SHA256SUMS`); `kode doctor` on
 that SDK with an empty environment reports bundled `kode-codegen` 21.1.0 and `ld64.lld`
 21.1.0 and exits 0; through it the conformance suite is 248/248, 37 suites, 0 failures.
-The macOS SDK's stubs are newer than LLVM 21, so the installed SDK still links with
-`-undefined dynamic_lookup` until the LLVM/SDK vintage is aligned or a stub library is
-generated from the symbols Kode uses. Native-only install: 90.5 MB / 21.3 MiB
+The macOS SDK's stubs are newer than LLVM 21, so the linker reads a filtered copy of
+the SDK's `.tbd` stubs through `-syslibroot` and passes no `-undefined dynamic_lookup`;
+the machine still needs its own SDK or CLT. Native-only install: 78.3 MiB / 18.9 MiB
 compressed; all-packs compressed: 24.73 MiB. Stable doc: `docs/toolchain.md`.
 Tests: the embedded-runtime-layou
 

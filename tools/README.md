@@ -80,15 +80,15 @@ tree is. They are cached under `~/.cache/kode/llvm` (or `KODE_LLVM_WORK`).
 ## Versioning
 
 The toolchain is LLVM 21.1.0 throughout: `tools/llvm/pins.env` pins the version and
-SHA-256, `tools/llvm/build.sh` builds `libLLVM.dylib` (stripped 62,324,264 B) and
+SHA-256, `tools/llvm/build.sh` builds `libLLVM.dylib` (stripped 62,324,256 B) and
 `lld` (5,495,552 B) from source with no Clang/LLDB/MLIR/tools and two backends
 (X86, AArch64), `tools/kode-codegen/build.sh` builds the 52 KB C code generator
 against that library, and `kode doctor` compares a bundled tool's reported version
 against the `LLVM_BACKEND_MAJOR` the compiler was built against (== 21), refusing a
 bundled backend older than that. The macOS SDK on this machine is newer than LLVM 21
-(its stubs list `arm64e.x1-macos`), so the measured SDK still links with
-`-undefined dynamic_lookup` until the LLVM/SDK vintage is aligned or a stub library
-is generated from the symbols Kode uses.
+(its stubs list `arm64e.x1-macos`), so the linker reads a filtered copy of the SDK's
+`.tbd` stubs through `-syslibroot` and passes no `-undefined dynamic_lookup`; the
+machine still needs its own SDK or CLT at build time.
 
 `tools/llvm/pins.env` pins the LLVM release. `kode-toolchain` resolves the
 code generator at run time, so the same `kode` binary does not pin it at compile

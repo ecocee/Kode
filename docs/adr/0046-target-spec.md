@@ -62,16 +62,16 @@ string, and nothing else.
 A native LLVM toolchain now exists and is measured but not shipped. Phase 4 built
 LLVM 21.1.0 and LLD from source (no Clang, no tools, X86+AArch64), wrote a 52 KB
 C code generator (`kode-codegen`), and packaged all four runtime packs into a
-verified installed SDK at `/tmp/packs_test_out` (124,440,284 B on disk and
+verified installed SDK at `/tmp/packs_test_out` (127,406,748 B on disk and
 25,932,840 B compressed (`tar.xz`); its `VERSION` file records `llvm 21.1.0`,
 `lld 21.1.0` and the pinned LLVM sha256, and its `SHA256SUMS` lists per-file
 checksums). `kode doctor` on that SDK with an empty environment reports bundled
 `kode-codegen` 21.1.0 and `ld64.lld` 21.1.0 and exits 0; through it the
 conformance suite is 248/248, 37 suites, 0 failures. The macOS SDK's stubs are
-newer than LLVM 21 (they list `arm64e.x1-macos`), so linking still uses
-`-undefined dynamic_lookup` until the LLVM/SDK vintage is aligned or a stub
-library is generated from the symbols Kode uses. A native-only install is 90.5 MB
-installed and 21.3 MiB compressed; the all-packs compressed installer is 24.73 MiB.
+newer than LLVM 21 (they list `arm64e.x1-macos`), so the linker reads a filtered
+copy of the SDK's `.tbd` stubs through `-syslibroot` and passes no
+`-undefined dynamic_lookup`; the machine still needs its own SDK or CLT. A native-only install is 78.3 MiB
+installed and 18.9 MiB compressed; the all-packs compressed installer is 24.73 MiB.
 Stable doc: `docs/toolchain.md`.
 
 Cross-compiling is still not available: only `macos-aarch64` carries a runtime

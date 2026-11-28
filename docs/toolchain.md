@@ -34,21 +34,6 @@ clang invocation plus a cc invocation. The full conformance suite passes through
 code generator the same way it does through Clang: 248 tests, 37 suites, 0 failures,
 the leak checker on, and the same `hello` binary by size and exit code.
 
-## Sizes (macOS arm64, Phase 4 measured, Phase 5 packaging applied)
-
-| Component | Before stripping | After stripping | Notes |
-|---|---|---|---|
-| `kode` (the compiler) | 14,210,896 B | — | host runtime embedded, 12.5 MB of it |
-| `kode-codegen` | 52,736 B | — | the only LLVM-facing binary |
-| `ld64.lld` | 5,495,552 B | — | one binary; `ld.lld` and `lld-link` share it |
-| `libLLVM.dylib` | 72,707,136 B | 62,324,264 B | stripped by the build, re-verified end to end |
-| Host runtime (core + net) | — | — | embedded, not in the SDK |
-
-Installed native (compiler + codegen + LLD + LLVM): **90.5 MB**.
-Compressed installer (`tar.xz`): **21.3 MB**. With all four Linux/Windows packs: **133.7 MB / 27.2 MB**.
-The native install is under the 100 MB target; the compressed installer is under 30 MB.
-A target pack is between 7.6 MB (Windows) and 12.1 MB (ARM64 Linux).
-
 ## Measured installed SDK (Phase 4, all-packs, 2026-11-28)
 
 The four runtime packs were built, copied into the SDK, and packaged with
@@ -57,17 +42,20 @@ The four runtime packs were built, copied into the SDK, and packaged with
 | Item | Bytes | MiB |
 |---|---|---|
 | `bin/kode` | 14,277,520 | 13.6 |
-| `bin/kode-codegen` | 52,736 | 0.05 |
+| `bin/kode-codegen` | 53,168 | 0.05 |
 | `bin/ld64.lld` | 5,495,552 | 5.2 |
-| `lib/libLLVM.dylib` (stripped) | 62,324,264 | 59.4 |
-| Packs, all four targets (core + net each) | 45,290,792 | 43.2 |
-| `VERSION`, `SHA256SUMS`, licenses | 8,144 | 0.008 |
-| **Installed SDK, all packs** | **124,440,284** | **118.7** |
+| `lib/libLLVM.dylib` (stripped) | 62,324,256 | 59.4 |
+| Packs, all four targets (core + net each) | 45,255,054 | 43.2 |
+| `VERSION`, `SHA256SUMS` | 1,198 | 0.001 |
+| **Installed SDK, all packs** | **127,406,748** | **121.5** |
 | **Compressed `tar.xz`, all packs** | **25,932,840** | **24.73** |
 
-The installed native SDK is 118.7 MB on disk because all four packs ship inside it; the
-compressed installer is 24.73 MiB. A native-only install (only the host's embedded
-runtime, no packs) is 90.5 MB installed and 21.3 MiB compressed.
+Every row is a sum of regular files in `/tmp/packs_test_out`, and the rows add up to the
+total. The four packs are what make the all-packs install 121.5 MiB; without them the
+same SDK is 82,151,694 B (78.3 MiB) installed and 19,815,016 B (18.9 MiB) as a `tar.xz`.
+`libLLVM.dylib` is 72,707,136 B before the build strips it. A target pack is between
+7.6 MiB (Windows) and 12.1 MiB (ARM64 Linux). The native install is under the 100 MB
+target and both compressed archives are under 30 MB.
 
 `kode doctor` on the installed SDK with `PATH=/tmp/packs_test_out/bin:/bin` (no env
 vars) reports both the code generator and the linker as bundled at version 21.1.0:
@@ -126,6 +114,7 @@ user's CLT.
 links strictly against the filtered sysroot). It was the prototype's escape hatch while
 the SDK issue was being solved; the installed SDK no longer uses it, and the bundle
 path never will.
+
 ## Linux and Windows (linked only)
 
 There is no Docker, QEMU or Wine on this machine, so no non-macOS binary is

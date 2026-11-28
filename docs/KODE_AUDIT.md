@@ -361,7 +361,7 @@ All five programs printed byte-identical results to their C counterparts before 
 | C equivalent of `fib`/`sieve` | ~33 KB |
 | Compiler itself | 27,139,696 bytes |
 | Embedded runtime archives | 61,047 KB reported by `kode doctor`, ABI 0006 |
-| Native LLVM toolchain (Phase 4) | LLVM 21.1.0 + LLD built from source; `kode-codegen` 52 KB; all four packs built; verified installed SDK at 124,440,284 B / 25,932,840 B compressed (tar.xz), 21.1.0 in its `VERSION` and `SHA256SUMS`; `kode doctor` on that SDK with an empty environment reports bundled `kode-codegen` 21.1.0 and `ld64.lld` 21.1.0 and exits 0, through it 248/248 conformance; stable doc: `docs/toolchain.md`. Not shipped as a single binary; not signed. Blockers in the audit: macOS SDK stubs newer than LLVM 21 (still `-undefined dynamic_lookup`), Windows TLS archive incomplete, ELF/PE sysroots not built. |
+| Native LLVM toolchain (Phase 4) | LLVM 21.1.0 + LLD built from source; `kode-codegen` 52 KB; all four packs built; verified installed SDK at 127,406,748 B / 25,932,840 B compressed (tar.xz), 21.1.0 in its `VERSION` and `SHA256SUMS`; `kode doctor` on that SDK with an empty environment reports bundled `kode-codegen` 21.1.0 and `ld64.lld` 21.1.0 and exits 0, through it 248/248 conformance; stable doc: `docs/toolchain.md`. Not shipped as a single binary; not signed. Blockers in the audit: macOS needs the user's own SDK or CLT because Apple's `.tbd` stubs cannot be redistributed, Windows TLS archive incomplete, ELF/PE sysroots not built. |
 
 ### 6.4 Long-running stability and the HTTP path
 
