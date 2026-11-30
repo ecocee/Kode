@@ -9,3 +9,4 @@
 # Highlight Kode files like Rust on GitHub, but keep them out of the language bar.
 *.kode linguist-language=Rust
 *.kode linguist-detectable=false
+tests/** linguist-vendored
