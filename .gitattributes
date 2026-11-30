@@ -5,3 +5,4 @@
 *.png binary
 *.ico binary
 *.zip binary
+*.kode linguist-language=Kode
