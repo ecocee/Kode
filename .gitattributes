@@ -5,4 +5,7 @@
 *.png binary
 *.ico binary
 *.zip binary
-*.kode linguist-language=Kode
+
+# Highlight Kode files like Rust on GitHub, but keep them out of the language bar.
+*.kode linguist-language=Rust
+*.kode linguist-detectable=false
