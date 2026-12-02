@@ -293,6 +293,15 @@ fn verify_runtime(archive: &Path) -> Result<(), String> {
 }
 
 fn split_archive(lib: &Path, core_lib: &Path, net_lib: &Path) -> Result<(), String> {
+    // The symbol-family split is only verified on ELF (Linux) and Mach-O
+    // (macOS). On Windows/MinGW the `ar`/`nm` output and COFF object layout do
+    // not classify cleanly (aws-lc assembly objects end up separated from the
+    // C objects that reference them), which produces archives that fail to link.
+    // Fall back to embedding the whole runtime there: correct and larger beats
+    // fast and broken.
+    if cfg!(target_os = "windows") {
+        return Err("archive splitting is not supported on Windows".to_string());
+    }
     let ar = tool("ar", "KODE_AR");
     let nm = tool("nm", "KODE_NM");
     let work = lib.with_extension("split");

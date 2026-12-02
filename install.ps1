@@ -97,7 +97,13 @@ function Save-File([string]$Uri, [string]$Path, [string]$What) {
             -Headers @{ 'User-Agent' = 'kode-install' }
     } catch {
         $status = 0
-        if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }
+        try {
+            $response = $_.Exception.Response
+            if ($response) { $status = [int]$response.StatusCode }
+        } catch {
+            # Some exceptions (e.g. HttpRequestException on PowerShell 7) have no
+            # Response property; ignore and fall through to the generic message.
+        }
         if ($status -eq 404) {
             Fail "$What is not published: $Uri`nFiles are listed at https://github.com/$Repo/releases"
         }
