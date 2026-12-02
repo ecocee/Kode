@@ -19,6 +19,7 @@ on:
 permissions:
   contents: write
   id-token: write
+  attestations: write
 
 env:
   TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
