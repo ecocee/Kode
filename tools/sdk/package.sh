@@ -105,10 +105,16 @@ layout="kode-layout/abi=0006/list=list-v1/len=16/cap=24/data=32/hdr=16"
 
 mkdir -p "$output/bin" "$output/lib" "$output/share"
 
-# Binaries: the compiler, the code generator and LLD (one binary, three names
-# from the Phase 4 prototype, of which we ship the one this SDK actually uses).
+# Binaries: the compiler, the LLVM C-API code generator and LLD. The code
+# generator is built against the LLVM tree rather than committed, so a checkout
+# that has not run its build script fails here with the command to run.
+codegen="$repo_root/tools/kode-codegen/kode-codegen"
+if [ ! -x "$codegen" ]; then
+  echo "package.sh: $codegen is missing; build it with tools/kode-codegen/build.sh <llvm-build-dir>" >&2
+  exit 1
+fi
 cp "$kode" "$output/bin/kode"
-cp "$repo_root/tools/kode-codegen/kode-codegen" "$output/bin/kode-codegen"
+cp "$codegen" "$output/bin/kode-codegen"
 if [ -f "$llvm/bin/lld" ]; then
   cp "$llvm/bin/lld" "$output/bin/ld64.lld"
 else

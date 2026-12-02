@@ -1,34 +1,39 @@
+# Build output
+/target/
+/dist/
+docs/site/out/
+benchmarks/build/
+benchmarks/database/results/
+benchmarks/http/bin/
+benchmarks/fib/ackermann
+benchmarks/fib/ackermann_bench
+benchmarks/fib/ackermann_go
+benchmarks/fib/fib_kode
+tools/kode-codegen/kode-codegen
 
-!.env.example
-# Cargo
-# Environment variables and secrets
-# IDEs and editors
-# Logs
-# Rust analyzer
-# Rust build artifacts
-# Temporary files
-# Windows
-# macOS
-*.bak
-*.log
-*.swo
-*.swp
-*.tmp
-.DS_Store
+# Python
+__pycache__/
+*.py[cod]
+
+# Local environment
 .env
 .env.*
+!.env.example
+
+# Editors
 .idea/
 .vscode/
-/target/
-Cargo.lock
+rust-analyzer/
+
+# Operating system
+.DS_Store
 Desktop.ini
 Thumbs.db
-benchmarks/build/
-docs/site/out/
+
+# Logs and scratch files
+*.log
 logs/
-rust-analyzer/docs/site/out/
-
-# Release artifacts are built by CI, never committed
-dist/
-
-benchmarks/database/results/
+*.tmp
+*.bak
+*.swp
+*.swo
