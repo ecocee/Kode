@@ -371,7 +371,7 @@ jobs:
             fi
             want=kode
             [ "$osarch" = windows-x86_64 ] && want=kode.exe
-            if ! tar -tzf "$asset" | grep -qx "./${want}"; then
+            if ! tar -tzf "$asset" | grep -qxE "\.?/?${want}"; then
               echo "::error::${asset} does not have ./${want} at its root"
               status=1
             fi
