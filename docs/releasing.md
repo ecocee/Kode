@@ -54,7 +54,7 @@ binaries plus notes. Nothing is installed at run time.
    On Linux you can also install the `.deb` and run the compiler directly:
    `sudo dpkg -i kode-<version>-linux-x86_64.deb`, or via
    `apt install ./kode-<version>-linux-x86_64.deb`. The file name carries the tag
-   (`v0.3.6`), like the tarball; only the version inside the package drops the
+   (`v0.3.7`), like the tarball; only the version inside the package drops the
    `v`, because dpkg version strings must start with a digit.
 
 ## Why installers, not one universal download
@@ -85,7 +85,7 @@ The one-line installers (`install.sh`, `install.ps1`) are a consumer of this
 layout, not a second convention. They require, for every release:
 
 - the tag to contain `kode-<tag>-<os>-<arch>.tar.gz` for each published
-  platform, with the tag including its leading `v` (`kode-v0.3.6-...`);
+  platform, with the tag including its leading `v` (`kode-v0.3.7-...`);
 - `SHA256SUMS.txt` at the release root, listing every asset by file name;
 - the archive root to hold `kode` (or `kode.exe`) plus `README.md`,
   `CHANGELOG.md` and `LICENSE`.
