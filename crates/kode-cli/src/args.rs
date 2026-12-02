@@ -1,3 +1,9 @@
+//! Command-line parsing for the `kode` binary.
+//!
+//! `parse_from` takes any iterator of arguments so the rules can be tested
+//! without spawning the process; `parse` is the one caller that reads the real
+//! command line.
+
 pub const HELP: &str = "\
 kode - the Kode compiler
 
@@ -42,7 +48,7 @@ OPTIONS:
     -V, --version     show the version
 ";
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Options {
     pub command: String,
     pub files: Vec<String>,
@@ -67,7 +73,15 @@ impl Options {
 }
 
 pub fn parse() -> Result<Options, String> {
-    let mut args = std::env::args().skip(1);
+    parse_from(std::env::args().skip(1))
+}
+
+/// Parse the arguments after the program name.
+pub fn parse_from<I>(args: I) -> Result<Options, String>
+where
+    I: IntoIterator<Item = String>,
+{
+    let mut args = args.into_iter();
     let mut opts = Options::default();
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -126,4 +140,76 @@ pub fn parse() -> Result<Options, String> {
         }
     }
     Ok(opts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Result<Options, String> {
+        parse_from(args.iter().map(|s| s.to_string()))
+    }
+
+    #[test]
+    fn the_first_positional_is_the_command_and_the_rest_are_files() {
+        let opts = parse(&["fmt", "a.kode", "b.kode"]).unwrap();
+        assert_eq!(opts.command, "fmt");
+        assert_eq!(opts.files, ["a.kode", "b.kode"]);
+        assert_eq!(opts.file(), Some("a.kode"));
+    }
+
+    #[test]
+    fn arguments_after_a_double_dash_belong_to_the_program() {
+        let opts = parse(&["run", "app.kode", "--", "--release", "x"]).unwrap();
+        assert_eq!(opts.command, "run");
+        assert_eq!(opts.files, ["app.kode"]);
+        assert_eq!(opts.program_args, ["--release", "x"]);
+        assert!(!opts.release, "a program argument is not a compiler flag");
+    }
+
+    #[test]
+    fn the_target_is_accepted_attached_or_separate() {
+        assert_eq!(
+            parse(&["build", "a.kode", "--target=linux-x64"])
+                .unwrap()
+                .target
+                .as_deref(),
+            Some("linux-x64")
+        );
+        assert_eq!(
+            parse(&["build", "a.kode", "--target", "linux-x64"])
+                .unwrap()
+                .target
+                .as_deref(),
+            Some("linux-x64")
+        );
+    }
+
+    #[test]
+    fn flags_that_take_a_value_report_a_missing_one() {
+        assert!(parse(&["build", "a.kode", "-o"]).is_err());
+        assert!(parse(&["build", "a.kode", "--path"]).is_err());
+        assert!(parse(&["build", "a.kode", "--target"]).is_err());
+    }
+
+    #[test]
+    fn every_flag_except_opt_none_is_refused_as_an_optimisation_level() {
+        assert!(parse(&["build", "a.kode", "--opt=none"]).unwrap().opt_none);
+        let error = parse(&["build", "a.kode", "--opt=2"]).unwrap_err();
+        assert!(error.contains("`2`"), "{error}");
+        assert!(error.contains("`none`"), "{error}");
+    }
+
+    #[test]
+    fn the_removed_backend_is_named_in_the_error() {
+        assert!(parse(&["build", "a.kode", "--backend=llvm"]).is_ok());
+        let error = parse(&["build", "a.kode", "--backend=cranelift"]).unwrap_err();
+        assert!(error.contains("LLVM is the only backend"), "{error}");
+    }
+
+    #[test]
+    fn an_unknown_option_is_an_error_not_a_file() {
+        let error = parse(&["build", "a.kode", "--fast"]).unwrap_err();
+        assert!(error.contains("unknown option `--fast`"), "{error}");
+    }
 }
