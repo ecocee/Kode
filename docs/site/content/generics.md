@@ -57,9 +57,10 @@ registered before its body is checked, so a recursive call resolves to the same 
 
 ## Generics and the built-in types
 
-The built-in collection types are written with type arguments and work with generic
-functions. They are built into the checker rather than being first-class generic types
-that a user can define yet.
+The built-in collection types are written with type arguments, and generic
+functions and generic classes can be written in ordinary Kode. The collection
+types themselves are built into the checker rather than being declared in the
+standard library.
 
 ```kode
 fn keep<T>(xs: [T], f: fn(T) -> bool) -> [T] => xs.filter(f)
@@ -75,18 +76,21 @@ print(keep([1, 2, 3, 4], |x: int| x % 2 == 0).len())  # 2
 print(count_of([1, 2, 2, 3], 2))                       # 2
 ```
 
+## What is implemented
+
+- **Generic functions** (ADR 0030), monomorphised from the argument types at each
+  call site.
+- **Generic classes and generic methods** (ADR 0040): `class Box<T>` gets one
+  instance per set of type arguments, inferred at the constructor, with fields and
+  methods substituted. A method may declare its own type parameters.
+- **Nested type arguments**, such as `Box<int>` inside `[Box<int>]`.
+
 ## What is not implemented yet
 
-Generic **functions** work today (ADR 0030). What follows is still open:
-
-- Generic classes and generic methods.
 - Explicit type arguments (`first::<int>`).
 - Constraints/traits. A parameter can only be used where every type is allowed; the
   per-instantiation checking is what makes `map`/`filter` callbacks and element access
   type-safe.
-- User-defined generic types. The built-in `[T]`, `{string: T}`, `Task<T>` and
-  `Channel<T>` are used with generic functions but are not themselves generic types a
-  user can declare.
 
 ## Examples
 

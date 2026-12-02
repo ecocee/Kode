@@ -1,10 +1,10 @@
-
 #!/usr/bin/env bash
 #
-# Kode Documentation Website Builder
-# Professional documentation website
+# Build the static documentation site into docs/site/out (git-ignored).
 #
-# Dependencies: Bash, AWK, sed, find, standard Unix tools
+# Renders the specification, ADRs and guides from Markdown with AWK, so the
+# only dependencies are a POSIX shell and the standard Unix tools. Not part of
+# CI: run it by hand after changing the pages it lays out.
 #
 
 set -euo pipefail
@@ -13,7 +13,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 OUT="$HERE/out"
 
-VERSION="0.3.0"
+VERSION="dev"
 
 if [[ -f "$ROOT/Cargo.toml" ]]; then
     DETECTED_VERSION="$(sed -n 's/^version = "\([^"]*\)".*/\1/p' "$ROOT/Cargo.toml" | head -n 1)"

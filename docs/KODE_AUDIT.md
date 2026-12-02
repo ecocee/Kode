@@ -1,5 +1,9 @@
 # Kode: independent repository audit
 
+> **This is a dated snapshot, not current documentation.** It records the tree at
+> commit `a42e04f` (2026-11-24) and several of its findings have since been fixed
+> or overtaken. For the current state read [STATUS.md](STATUS.md).
+
 **Auditor role:** compiler engineering / language architecture review
 **Repository:** `ecocee/Kode` at `/Users/sreeraj/Projects/Personal/Kode`
 **Commit audited:** `a42e04f` — *docs: overhaul README with badges, architecture overview, and code examples*, 2026-11-24
