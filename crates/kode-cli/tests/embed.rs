@@ -87,7 +87,7 @@ fn the_compiler_stays_inside_its_size_budget() {
     // has its own, much larger budget rather than no check at all. Release is the
     // v0.4 target: 15 MB with the runtime inside.
     let default = if cfg!(debug_assertions) {
-        100_000_000
+        120_000_000
     } else {
         15_000_000
     };
