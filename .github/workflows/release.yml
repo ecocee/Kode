@@ -371,10 +371,14 @@ jobs:
             fi
             want=kode
             [ "$osarch" = windows-x86_64 ] && want=kode.exe
-            if ! tar -tzf "$asset" | grep -qxE "\.?/?${want}"; then
+            tmpdir="$(mktemp -d)"
+            if ! tar -xzf "$asset" -C "$tmpdir" "./${want}" 2>/dev/null && ! tar -xzf "$asset" -C "$tmpdir" "${want}" 2>/dev/null; then
               echo "::error::${asset} does not have ./${want} at its root"
+              echo "listing:"
+              tar -tzf "$asset"
               status=1
             fi
+            rm -rf "$tmpdir"
           done
           exit $status
 
