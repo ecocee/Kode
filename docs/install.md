@@ -66,14 +66,14 @@ old `PATH`; open a new terminal or source the file. Windows writes the user
 curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh
 
 # a specific tag, with or without the leading v
-curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s -- --version 0.3.6
+curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s -- --version 0.3.7
 
 # upgrade whatever is installed to the latest release
 curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s -- --update
 ```
 
 ```powershell
-.\install.ps1 -Version 0.3.6
+.\install.ps1 -Version 0.3.7
 .\install.ps1 -Update
 ```
 
@@ -108,9 +108,9 @@ cannot delete anything but Kode.
 Every release carries `SHA256SUMS.txt` listing every asset:
 
 ```
-ad59729f9aaa07672568730b3f47a02c050be42eafdcce4b79d327359be568db  kode-v0.3.6-linux-x86_64.tar.gz
-82cee5731724441c26c4a4a930c8df2f9b46de11be9e428aafe81cd49f5cbfd2  kode-v0.3.6-macos-arm64.tar.gz
-805a99787e694bf89b585d15f461988479b75c3ea34d4454aca798b33932bf8a *kode-v0.3.6-windows-x86_64.tar.gz
+ceeb68c8ecc65fb073e314b660a8fee856427b96c4b4cbe93c73a55ce4c9f20b  kode-v0.3.7-linux-x86_64.tar.gz
+1722dc77e949c305a22ce4f07412e36246feb7b98d7f83b7e4f370a46e89954c  kode-v0.3.7-macos-arm64.tar.gz
+5d591bea8438096329b07f6bd1c9b99bb24e7f095fc3245a665a92e8b8fd58e0 *kode-v0.3.7-windows-x86_64.tar.gz
 ```
 
 The installer refuses to proceed when the archive is missing from the manifest,
@@ -122,8 +122,8 @@ check leaves the previous installation untouched.
 To verify by hand:
 
 ```bash
-curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.6/kode-v0.3.6-macos-arm64.tar.gz
-curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.6/SHA256SUMS.txt
+curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.7/kode-v0.3.7-macos-arm64.tar.gz
+curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.7/SHA256SUMS.txt
 grep macos-arm64 SHA256SUMS.txt | shasum -a 256 -c -     # or sha256sum -c -
 ```
 
@@ -135,11 +135,11 @@ the installer never contacts GitHub.
 
 ```bash
 # on a machine with network access
-curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.6/kode-v0.3.6-macos-arm64.tar.gz
-curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.6/SHA256SUMS.txt
+curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.7/kode-v0.3.7-macos-arm64.tar.gz
+curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.7/SHA256SUMS.txt
 
 # copy both files to the offline machine, then
-sh install.sh --from ./kode-v0.3.6-macos-arm64.tar.gz
+sh install.sh --from ./kode-v0.3.7-macos-arm64.tar.gz
 ```
 
 The manifest is read from `SHA256SUMS.txt` beside the archive; `--sums <file>`
@@ -162,8 +162,8 @@ anything:
 
 ```bash
 sh install.sh --dry-run                            # latest, from the network
-sh install.sh --version 0.3.6 --dry-run
-sh install.sh --from ./kode-v0.3.6-macos-arm64.tar.gz --dry-run
+sh install.sh --version 0.3.7 --dry-run
+sh install.sh --from ./kode-v0.3.7-macos-arm64.tar.gz --dry-run
 sh install.sh --uninstall --dry-run
 ```
 
@@ -186,13 +186,13 @@ pin both the script and the release:
 
 ```bash
 # Unix: a specific installer revision plus a specific release tag
-curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/<commit>/install.sh | sh -s -- --version 0.3.6
+curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/<commit>/install.sh | sh -s -- --version 0.3.7
 ```
 
 ```powershell
 # Windows
 $script = Invoke-RestMethod https://raw.githubusercontent.com/ecocee/Kode/<commit>/install.ps1
-& ([scriptblock]::Create($script)) -Version 0.3.6
+& ([scriptblock]::Create($script)) -Version 0.3.7
 ```
 
 Every release also carries its own copy of both installers as release assets, so

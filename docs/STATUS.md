@@ -1,6 +1,6 @@
 # Status
 
-Kode 0.3.6 is an ahead-of-time compiler for a statically typed language. The
+Kode 0.3.7 is an ahead-of-time compiler for a statically typed language. The
 front end (lexer, parser, checker, MIR) is Rust; code generation is textual LLVM
 IR assembled by clang or by the bundled `kode-codegen`; compiled programs link a
 C-ABI runtime archive with reference-counted heap values. The development target

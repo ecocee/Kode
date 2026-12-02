@@ -6,7 +6,7 @@ counting explicit, and emits textual LLVM IR. The object is linked against a
 small C-ABI runtime, producing one native executable: no virtual machine, no
 garbage collector, and no runtime to install.
 
-- Source version: **0.3.6**, runtime ABI **0006**
+- Source version: **0.3.7**, runtime ABI **0006**
 - Development target: **0.4.0-alpha**
 - License: Apache-2.0
 
@@ -15,6 +15,27 @@ reference-counted strings and collections, classes with interfaces rather than
 inheritance, and errors as values with numeric codes. Memory is reclaimed
 deterministically; a cycle currently leaks rather than being hidden, because
 there is no cycle collector yet ([ADR 0038](docs/adr/0038-weak-references.md)).
+
+## Why Kode is special
+
+- **One binary, no runtime to install.** The compiler embeds the reference-counted
+  runtime archive; the linker keeps only what the program references. A hello
+  world is ~300 KB stripped, and `kode doctor` proves the compiler/runtime pair
+  works on this machine.
+- **Memory is deterministic.** Reference counting reclaims values the moment
+  they go out of scope; there is no garbage collector, no pause, no runtime to
+  tune. Every run-pass test runs with `KODE_LEAK_CHECK=1`, so a leak fails a
+  test rather than surviving to a release.
+- **Errors are values.** `throw`/`try`/`catch`/`finally` with numeric codes; no
+  exceptions, no stack unwinding surprises. Every diagnostic has a stable
+  `E0xxx`/`W0xxx` code and `kode explain` prints the full explanation.
+- **Only MIR reaches the backend.** `kode-llvm` reads `MirProgram` and never
+  the AST, so syntax changes cannot silently change code generation.
+- **Self-hosting is real.** The compiler's lexer, parser, checker and MIR are
+  being ported to Kode itself and compared byte-for-byte with the Rust compiler.
+- **Small, predictable core.** One 64-bit `int`, reference-counted strings and
+  collections, classes with interfaces instead of inheritance, and no hidden
+  magic. The whole language fits in 13 spec chapters.
 
 ## A program
 

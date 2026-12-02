@@ -3,7 +3,7 @@
 Release notes for the `kode` compiler. Versions follow the binary, not the
 language: a patch release fixes bugs, a minor release may add syntax.
 
-## Unreleased
+## 0.3.7 — 2026-12-02
 
 ### Added
 
