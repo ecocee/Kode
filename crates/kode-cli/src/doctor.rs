@@ -236,7 +236,7 @@ fn compile_capability() -> (bool, String) {
         Ok(d) => d,
         Err(e) => return (false, e),
     };
-    let result = crate::compile_smoke(&dir);
+    let result = crate::compile::smoke(&dir);
     let _ = std::fs::remove_dir_all(&dir);
     match result {
         Ok(()) => (true, "compiled and linked a test program".to_string()),
