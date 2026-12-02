@@ -492,6 +492,7 @@ jobs:
           export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME"
           rm -rf "$RUNNER_TEMP/kodeoff"
           curl -fsSLO http://127.0.0.1:8765/$TAG/kode-$TAG-${{ matrix.platform }}.tar.gz
+          curl -fsSLO http://127.0.0.1:8765/$TAG/SHA256SUMS.txt
           KODE_INSTALL_DIR="$RUNNER_TEMP/kodeoff/root" KODE_BIN_DIR="$RUNNER_TEMP/kodeoff/bin" \
             sh install.sh --from ./kode-$TAG-${{ matrix.platform }}.tar.gz
           test -x "$RUNNER_TEMP/kodeoff/bin/kode"
@@ -558,7 +559,8 @@ jobs:
           $stage = Join-Path $env:RUNNER_TEMP 'stage'
           if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
           New-Item -ItemType Directory -Path $stage | Out-Null
-          & $csc /nologo /out:(Join-Path $stage 'kode.exe') $src
+          $outExe = Join-Path $stage 'kode.exe'
+          & $csc /nologo "/out:$outExe" $src
           if ($LASTEXITCODE -ne 0) { throw 'csc failed' }
           'README' | Set-Content -LiteralPath (Join-Path $stage 'README.md')
 
@@ -641,6 +643,7 @@ jobs:
           if (Test-Path $inst) { Remove-Item -Recurse -Force $inst }
           $archive = Join-Path $env:RUNNER_TEMP 'kode-v0.3.6-windows-x86_64.tar.gz'
           Invoke-WebRequest -Uri 'http://127.0.0.1:8765/v0.3.6/kode-v0.3.6-windows-x86_64.tar.gz' -OutFile $archive -UseBasicParsing
+          Invoke-WebRequest -Uri 'http://127.0.0.1:8765/v0.3.6/SHA256SUMS.txt' -OutFile (Join-Path $env:RUNNER_TEMP 'SHA256SUMS.txt') -UseBasicParsing
           .\install.ps1 -From $archive -InstallDir $inst -BinDir $bin
           if (-not (Test-Path -LiteralPath (Join-Path $bin 'kode.exe'))) { throw 'offline install missing binary' }
           Write-Host 'offline install OK'
