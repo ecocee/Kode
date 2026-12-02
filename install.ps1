@@ -287,7 +287,7 @@ function Add-UserPath([string]$Directory) {
         Write-Step '  open a new terminal for the PATH change to reach other programs'
     }
 
-    if (($env:Path -split ';' | Where-Object { $_ -and $_.TrimEnd('\', '/') -eq $Directory }).Count -eq 0) {
+    if (@($env:Path -split ';' | Where-Object { $_ -and $_.TrimEnd('\', '/') -eq $Directory }).Count -eq 0) {
         $env:Path = "$env:Path;$Directory"
     }
 }
