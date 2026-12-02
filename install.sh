@@ -4,6 +4,8 @@
 #   curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh
 #   curl -fsSL .../install.sh | sh -s -- --version 0.3.6
 #   curl -fsSL .../install.sh | sh -s -- --update
+#   sh install.sh --from ./kode-v0.3.6-macos-arm64.tar.gz   # offline
+#   sh install.sh --dry-run                                 # show, change nothing
 #
 # The script downloads one release archive for this machine, verifies it
 # against the release's SHA256SUMS.txt, installs it under
@@ -34,6 +36,9 @@ MARK_END="# <<< kode installer <<<"
 
 ACTION=install
 VERSION="${KODE_VERSION:-}"
+FROM=
+SUMS=
+DRY_RUN=
 
 if [ -z "${HOME:-}" ] && [ -z "${KODE_INSTALL_DIR:-}" ]; then
     printf 'kode: HOME is not set; set KODE_INSTALL_DIR and KODE_BIN_DIR explicitly\n' >&2
@@ -55,16 +60,25 @@ Install Kode from GitHub Releases.
   sh install.sh --version 0.3.6  install a specific version
   sh install.sh --update         install the latest release over this one
   sh install.sh --uninstall      remove the installed compiler and PATH entry
+  sh install.sh --from <archive> install a release archive already on disk
+  sh install.sh --dry-run        print what would change and exit
 
 Options:
   --version <version>   a release tag, with or without the leading `v`
+  --from <archive>      install this .tar.gz instead of downloading one
+  --sums <file>         SHA256SUMS.txt for --from (default: beside the archive)
   --prefix <dir>        installation root (default ~/.local/share/kode)
   --bin-dir <dir>       where the `kode` link is written (default ~/.local/bin)
+  --dry-run             show the plan, change nothing
   --print-platform      print the detected release platform and exit
   -h, --help            this message
 
-The archive is verified against the release's SHA256SUMS.txt before anything
-is installed. Supported release platforms: macos-arm64, linux-x86_64 (glibc),
+With --from nothing is downloaded: the archive keeps its release file name, so
+the version and platform are read from it, and it is verified against the
+SHA256SUMS.txt beside it (or --sums <file>). Otherwise the archive is verified
+against the release's SHA256SUMS.txt before anything is installed.
+
+Supported release platforms: macos-arm64, linux-x86_64 (glibc),
 windows-x86_64. Other platforms build from source; see docs/install.md.
 EOF
 }
@@ -98,6 +112,28 @@ while [ $# -gt 0 ]; do
             BIN_DIR="$2"
             shift 2
             ;;
+        --from)
+            [ $# -ge 2 ] || die "--from needs an archive path"
+            FROM="$2"
+            shift 2
+            ;;
+        --from=*)
+            FROM="${1#--from=}"
+            shift
+            ;;
+        --sums)
+            [ $# -ge 2 ] || die "--sums needs a file path"
+            SUMS="$2"
+            shift 2
+            ;;
+        --sums=*)
+            SUMS="${1#--sums=}"
+            shift
+            ;;
+        --dry-run | -n)
+            DRY_RUN=yes
+            shift
+            ;;
         --print-platform)
             ACTION=print-platform
             shift
@@ -111,6 +147,16 @@ while [ $# -gt 0 ]; do
             ;;
     esac
 done
+
+if [ -n "$SUMS" ] && [ -z "$FROM" ]; then
+    die "--sums only means something with --from"
+fi
+if [ -n "$FROM" ]; then
+    case "$ACTION" in
+        uninstall) die "--from cannot be combined with --uninstall" ;;
+        print-platform) die "--from cannot be combined with --print-platform" ;;
+    esac
+fi
 
 # ---- platform ------------------------------------------------------------
 
@@ -322,10 +368,41 @@ add_to_path() {
     fi
 }
 
-remove_from_path() {
+# Every profile that carries the installer's block, whether or not it is the
+# login shell's profile today.
+profiles_with_mark() {
     for profile in $(profile_candidates) "${HOME}/.profile" "${HOME}/.bashrc" "${HOME}/.bash_profile" "${HOME}/.zshrc"; do
         [ -f "$profile" ] || continue
         grep -qF "$MARK_BEGIN" "$profile" 2>/dev/null || continue
+        printf '%s\n' "$profile"
+    done | awk '!seen[$0]++'
+}
+
+# What add_to_path would do, without doing it.
+plan_path() {
+    case ":${PATH}:" in
+        *":${BIN_DIR}:"*)
+            say "  PATH       ${BIN_DIR} is already on PATH"
+            return 0
+            ;;
+    esac
+    planned=
+    for profile in $(profile_candidates); do
+        if grep -qF "$MARK_BEGIN" "$profile" 2>/dev/null; then
+            say "  PATH       entry already in ${profile}"
+        else
+            say "  PATH       would add ${BIN_DIR} to ${profile}"
+        fi
+        planned=yes
+    done
+    if [ -z "$planned" ]; then
+        say "  PATH       no shell profile found; would print the export line"
+    fi
+    return 0
+}
+
+remove_from_path() {
+    for profile in $(profiles_with_mark); do
         tmp="${profile}.kode.$$"
         awk -v b="$MARK_BEGIN" -v e="$MARK_END" '
             $0 == b { skip = 1; next }
@@ -342,6 +419,30 @@ uninstall() {
     case "$INSTALL_ROOT" in
         "" | / | "${HOME:-/nonexistent}" | "$HOME") die "refusing to remove \`${INSTALL_ROOT}': not an installation directory" ;;
     esac
+
+    if [ -n "$DRY_RUN" ]; then
+        say "Dry run: nothing was changed."
+        if [ -L "${BIN_DIR}/kode" ] || [ -e "${BIN_DIR}/kode" ]; then
+            say "  would remove ${BIN_DIR}/kode"
+        else
+            say "  nothing at ${BIN_DIR}/kode"
+        fi
+        if [ -d "$INSTALL_ROOT" ]; then
+            say "  would remove ${INSTALL_ROOT}"
+        else
+            say "  nothing installed at ${INSTALL_ROOT}"
+        fi
+        found=
+        for profile in $(profiles_with_mark); do
+            say "  would remove the PATH entry from ${profile}"
+            found=yes
+        done
+        if [ -z "$found" ]; then
+            say "  no PATH entry to remove"
+        fi
+        return 0
+    fi
+
     if [ -L "${BIN_DIR}/kode" ] || [ -e "${BIN_DIR}/kode" ]; then
         rm -f "${BIN_DIR}/kode"
         say "removed ${BIN_DIR}/kode"
@@ -356,8 +457,54 @@ uninstall() {
     say "Kode uninstalled."
 }
 
+# Reads the tag (and, when the file name carries it, the platform) out of an
+# archive named the way releases are, and refuses one built for another machine.
+local_archive() {
+    file=$1
+    stem=${file##*/}
+    stem=${stem%.tar.gz}
+    rest=${stem#kode-v}
+
+    file_platform=
+    file_version=
+    if [ "$rest" != "$stem" ]; then
+        file_version=$rest
+        for candidate in macos-arm64 macos-x86_64 linux-x86_64 linux-aarch64 windows-x86_64; do
+            case "$rest" in
+                *-"$candidate")
+                    file_platform=$candidate
+                    file_version=${rest%-"$candidate"}
+                    ;;
+            esac
+        done
+    fi
+
+    # A linux-x86_64 archive on a Mac would extract and then fail to run; that
+    # is better said here, before anything is unpacked.
+    if [ -n "$file_platform" ] && [ "$file_platform" != "$PLATFORM" ]; then
+        die "\`${stem}.tar.gz' is built for ${file_platform}, but this machine is ${PLATFORM}"
+    fi
+
+    tag=
+    if [ -n "$file_version" ]; then
+        tag=$(normalize_tag "$file_version")
+    fi
+
+    if [ -n "$VERSION" ]; then
+        wanted_tag=$(normalize_tag "$VERSION")
+        if [ -n "$tag" ] && [ "$tag" != "$wanted_tag" ]; then
+            die "\`${stem}.tar.gz' is the ${tag} archive, but --version asked for ${wanted_tag}"
+        fi
+        tag=$wanted_tag
+    fi
+
+    if [ -z "$tag" ]; then
+        die "cannot read a release version from \`${stem}.tar.gz'
+Releases are named kode-v<version>-<platform>.tar.gz; pass --version <tag> for a renamed file."
+    fi
+}
+
 install() {
-    need curl
     need tar
     need uname
 
@@ -365,46 +512,111 @@ install() {
     # the latest release" whether it came from --version or KODE_VERSION.
     case "$VERSION" in latest | LATEST | stable) VERSION= ;; esac
 
-    if [ -z "$VERSION" ]; then
-        say "Finding the latest Kode release..."
-        tag=$(latest_tag)
-    else
-        tag=$(normalize_tag "$VERSION")
-    fi
-    version=${tag#v}
-    asset="kode-${tag}-${PLATFORM}.tar.gz"
-    release_url="https://github.com/${REPO}/releases/tag/${tag}"
-
     previous=
     [ -f "${INSTALL_ROOT}/current" ] && previous=$(cat "${INSTALL_ROOT}/current" 2>/dev/null || true)
 
-    say "Installing Kode ${version} (${PLATFORM})"
+    manifest=
+    archive=
 
-    manifest="${temp_dir}/SHA256SUMS.txt"
-    archive="${temp_dir}/${asset}"
-    download_or_die "${DOWNLOAD_BASE}/${tag}/SHA256SUMS.txt" "$manifest" \
-        "the checksum manifest for ${tag}" \
-        "Published releases: ${release_url}"
-    download_or_die "${DOWNLOAD_BASE}/${tag}/${asset}" "$archive" \
-        "the ${PLATFORM} archive for ${tag}" \
-        "This platform may not be built for that release. Files are listed at ${release_url};\nbuild from source with: cargo build --release -p kode-cli"
+    if [ -n "$FROM" ]; then
+        # Offline: the archive and its manifest are already on this machine and
+        # nothing in this branch goes near the network.
+        [ -f "$FROM" ] || die "no archive at ${FROM}"
+        archive=$FROM
+        asset=${archive##*/}
+        local_archive "$archive"
+        origin="archive ${archive}"
+        if [ -n "$SUMS" ]; then
+            manifest=$SUMS
+        else
+            manifest=$(dirname "$archive")/SHA256SUMS.txt
+        fi
+        if [ ! -f "$manifest" ]; then
+            die "no checksum manifest at ${manifest}
+Put the release's SHA256SUMS.txt beside the archive, or pass --sums <file>."
+        fi
+    else
+        # A dry run with a version in hand resolves everything locally; only a
+        # real download, or asking for `latest`, needs curl.
+        if [ -z "$DRY_RUN" ] || [ -z "$VERSION" ]; then
+            need curl
+        fi
+        if [ -z "$VERSION" ]; then
+            say "Finding the latest Kode release..."
+            tag=$(latest_tag)
+        else
+            tag=$(normalize_tag "$VERSION")
+        fi
+        version=${tag#v}
+        asset="kode-${tag}-${PLATFORM}.tar.gz"
+        release_url="https://github.com/${REPO}/releases/tag/${tag}"
+        origin="${DOWNLOAD_BASE}/${tag}/${asset}"
+        # A dry run reports the download instead of spending it.
+        if [ -z "$DRY_RUN" ]; then
+            manifest="${temp_dir}/SHA256SUMS.txt"
+            archive="${temp_dir}/${asset}"
+            download_or_die "${DOWNLOAD_BASE}/${tag}/SHA256SUMS.txt" "$manifest" \
+                "the checksum manifest for ${tag}" \
+                "Published releases: ${release_url}"
+            download_or_die "${DOWNLOAD_BASE}/${tag}/${asset}" "$archive" \
+                "the ${PLATFORM} archive for ${tag}" \
+                "This platform may not be built for that release. Files are listed at ${release_url};\nbuild from source with: cargo build --release -p kode-cli"
+        fi
+    fi
 
-    want=$(expected_sha "$asset" "$manifest")
-    got=$(sha256_of "$archive")
-    if [ "$want" != "$got" ]; then
-        die "checksum mismatch for ${asset}
+    version=${tag#v}
+    exe=kode
+    [ "$ASSET_OS" = windows ] && exe=kode.exe
+
+    if [ -n "$DRY_RUN" ]; then
+        say "Dry run for Kode ${version} (${PLATFORM})"
+    else
+        say "Installing Kode ${version} (${PLATFORM})"
+    fi
+
+    if [ -n "$archive" ]; then
+        want=$(expected_sha "$asset" "$manifest")
+        got=$(sha256_of "$archive")
+        if [ "$want" != "$got" ]; then
+            die "checksum mismatch for ${asset}
   expected ${want}
   got      ${got}
-The download is corrupt or has been tampered with; nothing was installed."
+The archive is corrupt or has been tampered with; nothing was installed."
+        fi
+        say "  checksum ok (sha256 ${want})"
     fi
-    say "  checksum ok (sha256 ${want})"
+
+    dest="${INSTALL_ROOT}/versions/${tag}"
+    link="${BIN_DIR}/kode"
+
+    if [ -n "$DRY_RUN" ]; then
+        say "  source     ${origin}"
+        if [ -n "$archive" ]; then
+            say "  manifest   ${manifest}"
+        else
+            say "  manifest   ${DOWNLOAD_BASE}/${tag}/SHA256SUMS.txt (would be downloaded and verified)"
+        fi
+        say "  install    ${dest}"
+        if [ -L "$link" ] || [ -e "$link" ]; then
+            say "  link       ${link} would point at ${dest}/${exe} (replacing the current link)"
+        else
+            say "  link       ${link} -> ${dest}/${exe}"
+        fi
+        plan_path
+        if [ -n "$previous" ] && [ "$previous" != "$tag" ]; then
+            say "  current    ${previous} -> ${tag}"
+        else
+            say "  current    ${tag}"
+        fi
+        say ""
+        say "Dry run: nothing was changed."
+        return 0
+    fi
 
     unpack="${temp_dir}/unpack"
     mkdir -p "$unpack"
     tar -xzf "$archive" -C "$unpack" || die "cannot extract ${asset}"
 
-    exe=kode
-    [ "$ASSET_OS" = windows ] && exe=kode.exe
     binary="${unpack}/${exe}"
     [ -f "$binary" ] || die "${asset} does not contain ${exe}; nothing was installed"
     chmod 755 "$binary" 2>/dev/null || true
@@ -415,7 +627,7 @@ The download is corrupt or has been tampered with; nothing was installed."
     case "$reported" in
         "kode ${version}"*) ;;
         *)
-            die "the downloaded compiler did not run correctly (it reported \`${reported:-nothing}'). Nothing was installed; build from source: https://github.com/${REPO}#install"
+            die "the compiler in ${asset} did not run correctly (it reported \`${reported:-nothing}'). Nothing was installed; build from source: https://github.com/${REPO}#install"
             ;;
     esac
 
@@ -435,7 +647,7 @@ The download is corrupt or has been tampered with; nothing was installed."
         # Filesystems without symlinks (some Windows shells) get a copy.
         cp "${dest}/${exe}" "$link" || die "cannot write ${link}"
     fi
-    say "  installed ${dest}/kode"
+    say "  installed ${dest}/${exe}"
 
     add_to_path
 

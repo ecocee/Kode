@@ -125,6 +125,57 @@ curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.6/SHA256SUMS.t
 grep macos-arm64 SHA256SUMS.txt | shasum -a 256 -c -     # or sha256sum -c -
 ```
 
+## Offline install
+
+`--from` installs a release archive you already have, without downloading
+anything: the machine needs `tar` and `shasum` or `sha256sum`, not `curl`, and
+the installer never contacts GitHub.
+
+```bash
+# on a machine with network access
+curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.6/kode-v0.3.6-macos-arm64.tar.gz
+curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.6/SHA256SUMS.txt
+
+# copy both files to the offline machine, then
+sh install.sh --from ./kode-v0.3.6-macos-arm64.tar.gz
+```
+
+The manifest is read from `SHA256SUMS.txt` beside the archive; `--sums <file>`
+points at a copy somewhere else. The archive must keep its release file name,
+because the version and platform are read from it, so a renamed file needs
+`--version <tag>` as well. An archive built for another platform (a
+`linux-x86_64` archive on a Mac, say) is refused before anything is extracted,
+and the checksum is checked first too, so a truncated or altered copy installs
+nothing.
+
+Nothing else changes: same installation directory, same PATH block, same
+`--prefix`, `--bin-dir` and `--uninstall` behaviour. `--from` is the supported
+path for an air-gapped machine, and it is also how you install a release that
+is no longer downloadable.
+
+## Dry runs
+
+`--dry-run` prints what the installer would do and exits without changing
+anything:
+
+```bash
+sh install.sh --dry-run                            # latest, from the network
+sh install.sh --version 0.3.6 --dry-run
+sh install.sh --from ./kode-v0.3.6-macos-arm64.tar.gz --dry-run
+sh install.sh --uninstall --dry-run
+```
+
+It reports the detected platform, the version and tag, where the archive and
+manifest come from, the version directory and link that would be written,
+whether the PATH entry is missing, already present or already on `PATH`, and
+which version would be replaced.
+
+A local archive's checksum is verified during the dry run, so a corrupt or
+tampered file is reported before you commit to installing it; nothing is
+extracted or run. An online dry run downloads no archive, and with `--version`
+it does not use the network at all. Use it to check a custom `--prefix` or
+`--bin-dir` before writing anything.
+
 ## Supported platforms
 
 Release assets follow one pattern: `kode-v<version>-<os>-<arch>.tar.gz`, with

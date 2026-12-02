@@ -16,6 +16,14 @@ language: a patch release fixes bugs, a minor release may add syntax.
   marked PATH block. No compiler, runtime or system package is installed
   beside it: the released `kode` embeds the runtime archive.
 
+  An offline path installs a release archive that is already on disk:
+  `install.sh --from <archive.tar.gz>` verifies it against the
+  `SHA256SUMS.txt` beside it (or `--sums <file>`), needs no `curl`, and never
+  contacts GitHub. An archive built for another platform, or one whose
+  checksum does not match, is refused before anything is unpacked. `--dry-run`
+  prints the version, source, installation path, link and PATH edits and
+  changes nothing, including for `--uninstall`.
+
   The release layout is now a documented contract rather than a convention:
   `kode-v<tag>-<os>-<arch>.tar.gz` plus `SHA256SUMS.txt`, with the binary at
   the archive root. `docs/install.md` documents it from the user's side and
