@@ -342,11 +342,16 @@ def hello_sizes() -> dict[str, int]:
     )
     if r.returncode != 0 or not exe.exists():
         return {}
-    sizes = {"hello (examples/hello.kode)": exe.stat().st_size}
+    before = exe.stat().st_size
+    sizes = {"hello (examples/hello.kode)": before}
+    # `--release` already strips the symbols, so a second `strip -x` normally
+    # changes nothing. Record the row only when it does something.
     stripped = BUILD / "hello.stripped"
     shutil.copy2(exe, stripped)
     if subprocess.run(["strip", "-x", str(stripped)], capture_output=True).returncode == 0:
-        sizes["hello (examples/hello.kode, stripped)"] = stripped.stat().st_size
+        after = stripped.stat().st_size
+        if after != before:
+            sizes["hello (examples/hello.kode, stripped again)"] = after
     return sizes
 
 
@@ -503,7 +508,9 @@ def main() -> int:
         lines += [
             "## Binary size (`--release`)",
             "",
-            "Kode binaries are not stripped unless a row says so.",
+            "`kode build --release` strips symbols. `strip -x` afterwards is redundant: it",
+        "either changes nothing or adds padding, so the second row appears only when the",
+        "size differs.",
             "",
         ]
         for program, size in sizes.items():
