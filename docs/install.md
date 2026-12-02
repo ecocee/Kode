@@ -79,7 +79,8 @@ curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s
 
 `--update` is the same download and verification as an install; it is named
 separately because that is the operation you mean. `KODE_VERSION` sets the same
-value as `--version` for scripted installs.
+value as `--version` for scripted installs, and `latest` (also the default) is
+accepted in either place.
 
 "Latest" comes from the GitHub API. If the API is rate-limited or blocked, the
 installer follows the `/releases/latest` redirect instead; if neither works it

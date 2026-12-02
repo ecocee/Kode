@@ -361,6 +361,10 @@ install() {
     need tar
     need uname
 
+    # `latest` is a common value for a version variable; treat it as "resolve
+    # the latest release" whether it came from --version or KODE_VERSION.
+    case "$VERSION" in latest | LATEST | stable) VERSION= ;; esac
+
     if [ -z "$VERSION" ]; then
         say "Finding the latest Kode release..."
         tag=$(latest_tag)

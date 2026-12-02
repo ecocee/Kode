@@ -83,6 +83,7 @@ function Get-LatestTag {
 
 function Resolve-Tag([string]$Value) {
     $tag = $Value.Trim()
+    if ($tag -in @('latest', 'LATEST', 'stable')) { return Get-LatestTag }
     if ($tag.StartsWith('v')) { $tag = $tag.Substring(1) }
     if ($tag -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') {
         Fail "'$Value' is not a valid release version"
