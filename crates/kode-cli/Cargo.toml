@@ -1,9 +1,11 @@
 [package]
 name = "kode-cli"
+description = "The Kode command line tool"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Kode command line tool"
+repository.workspace = true
+rust-version.workspace = true
 
 [dependencies]
 kode-diagnostics = { workspace = true }
@@ -26,3 +28,6 @@ path = "src/main.rs"
 # names for this exact triple and profile, not whatever happens to be newest in
 # `deps/`.
 kode-target = { workspace = true }
+
+[lints]
+workspace = true

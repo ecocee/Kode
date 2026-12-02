@@ -1,10 +1,15 @@
 [package]
 name = "kode-sema"
+description = "Kode name resolution and type checking"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Kode name resolution and type checking"
+repository.workspace = true
+rust-version.workspace = true
 
 [dependencies]
 kode-diagnostics = { workspace = true }
 kode-syntax = { workspace = true }
+
+[lints]
+workspace = true

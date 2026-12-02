@@ -1,11 +1,14 @@
 [package]
 name = "kode-toolchain"
+description = "Where the Kode build's code generator and linker come from"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Where the Kode build's code generator and linker come from"
 repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-kode-target.workspace = true
+kode-target = { workspace = true }
+
+[lints]
+workspace = true

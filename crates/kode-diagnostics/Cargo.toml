@@ -1,6 +1,11 @@
 [package]
 name = "kode-diagnostics"
+description = "Source spans and compiler messages (human and JSON output)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Source spans and compiler messages (human and JSON output)"
+repository.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true

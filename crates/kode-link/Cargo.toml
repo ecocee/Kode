@@ -1,10 +1,15 @@
 [package]
 name = "kode-link"
+description = "Kode object linking (the linker driver and runtime archive)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Kode object linking (the linker driver and runtime archive)"
+repository.workspace = true
+rust-version.workspace = true
 
 [dependencies]
-kode-target.workspace = true
-kode-toolchain.workspace = true
+kode-target = { workspace = true }
+kode-toolchain = { workspace = true }
+
+[lints]
+workspace = true

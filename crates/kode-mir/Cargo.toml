@@ -1,11 +1,16 @@
 [package]
 name = "kode-mir"
+description = "Kode mid-level IR (control-flow graph with explicit reference counting)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Kode mid-level IR (control-flow graph with explicit reference counting)"
+repository.workspace = true
+rust-version.workspace = true
 
 [dependencies]
 kode-diagnostics = { workspace = true }
 kode-syntax = { workspace = true }
 kode-sema = { workspace = true }
+
+[lints]
+workspace = true

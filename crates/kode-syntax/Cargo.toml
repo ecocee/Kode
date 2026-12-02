@@ -1,9 +1,14 @@
 [package]
 name = "kode-syntax"
+description = "Kode lexer, AST and parser"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Kode lexer, AST and parser"
+repository.workspace = true
+rust-version.workspace = true
 
 [dependencies]
 kode-diagnostics = { workspace = true }
+
+[lints]
+workspace = true

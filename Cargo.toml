@@ -20,6 +20,18 @@ kode-llvm = { path = "crates/kode-llvm" }
 kode-target = { path = "crates/kode-target" }
 kode-toolchain = { path = "crates/kode-toolchain" }
 
+# Every crate opts into these with `[lints] workspace = true`.
+#
+# These fail the build on debugging leftovers that would otherwise compile
+# silently. `unsafe_op_in_unsafe_fn` is deliberately absent: the runtime's FFI
+# functions still inherit the `unsafe` context of their enclosing `unsafe fn` in
+# 635 places, and turning the lint on is a behavioural audit of every one of
+# them, not a formatting change. See docs/STATUS.md, "Known technical debt".
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+
 [profile.release]
 opt-level = 3
 lto = true

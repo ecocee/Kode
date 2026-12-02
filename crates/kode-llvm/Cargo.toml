@@ -1,6 +1,6 @@
 [package]
 name = "kode-llvm"
-description = "Kode MIR -> textual LLVM IR (experimental backend)"
+description = "Kode MIR to textual LLVM IR (the code generator)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,12 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-kode-syntax.workspace = true
-kode-sema.workspace = true
-kode-mir.workspace = true
-kode-link.workspace = true
-kode-target.workspace = true
-kode-toolchain.workspace = true
+kode-syntax = { workspace = true }
+kode-sema = { workspace = true }
+kode-mir = { workspace = true }
+kode-link = { workspace = true }
+kode-target = { workspace = true }
+kode-toolchain = { workspace = true }
 
 [lib]
 name = "kode_llvm"
@@ -22,3 +22,6 @@ path = "src/lib.rs"
 [[bin]]
 name = "kode-llvm"
 path = "src/bin/kode_llvm.rs"
+
+[lints]
+workspace = true

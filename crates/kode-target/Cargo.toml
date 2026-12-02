@@ -7,7 +7,9 @@ license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 
-[dependencies]
 [lib]
 name = "kode_target"
 path = "src/lib.rs"
+
+[lints]
+workspace = true

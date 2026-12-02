@@ -1,9 +1,11 @@
 [package]
 name = "kode-rt"
+description = "Kode runtime library, linked into every compiled Kode program"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Kode runtime library, linked into every compiled Kode program"
+repository.workspace = true
+rust-version.workspace = true
 
 [lib]
 # `staticlib` only, deliberately. This crate is never linked into a Rust binary;
@@ -20,3 +22,6 @@ crate-type = ["staticlib"]
 kode-target = { workspace = true }
 rustls = "0.23"
 webpki-roots = "0.26"
+
+[lints]
+workspace = true
