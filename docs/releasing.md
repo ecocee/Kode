@@ -1,5 +1,18 @@
 # Releasing
 
+## CI/CD structure
+
+- `ci.yml` — primary CI: formatting, lint, build, tests, status page, selfhost gates,
+  bundled conformance, size budgets, and the Unix/Windows installer E2E jobs.
+- `packs.yml` — runtime pack builds, integrity gate, bundled SDK conformance, native
+  conformance, size budgets.
+- `dco.yml` — DCO sign-off check on pull requests.
+- `release.yml` — versioned builds, packaging, checksums, signing, provenance, and
+  GitHub Releases (triggered by `v*` tags or manual dispatch).
+
+All third-party actions are pinned to immutable commit SHAs; workflow permissions are
+least-privilege.
+
 The compiler is one self-contained binary, so a release is a set of those
 binaries plus notes. Nothing is installed at run time.
 
@@ -62,6 +75,11 @@ Each build machine writes `SHA256SUMS-<platform>.txt` for the files it produced
 them into one `SHA256SUMS.txt` for the release. Find a specific file with
 `grep kode-<version>-<platform> SHA256SUMS.txt`, then verify with
 `shasum -a 256 -c SHA256SUMS.txt` on macOS or `sha256sum -c` on Linux.
+
+Every release also carries a GitHub build-provenance attestation for each
+artifact (verifiable with `gh attestation verify <file> --repo ecocee/Kode`)
+and, when `COSIGN_PRIVATE_KEY` is configured, a cosign signature of
+`SHA256SUMS.txt` (`SHA256SUMS.txt.sig` + `.cert`).
 
 The one-line installers (`install.sh`, `install.ps1`) are a consumer of this
 layout, not a second convention. They require, for every release:

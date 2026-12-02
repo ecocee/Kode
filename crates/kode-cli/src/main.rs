@@ -2,6 +2,7 @@
 
 mod args;
 mod compile;
+mod completions;
 mod doc;
 mod doctor;
 mod driver;
@@ -12,6 +13,7 @@ mod manifest;
 mod packages;
 mod report;
 mod resolve;
+mod selfupdate;
 mod source;
 mod style;
 mod target;
@@ -75,6 +77,8 @@ fn dispatch(opts: Options) -> ExitCode {
             ExitCode::SUCCESS
         }
         "doctor" => finish(doctor::run()),
+        "self-update" => finish(selfupdate::run(&opts)),
+        "completions" => finish(completions::run(&opts)),
         "target" => finish(target::run(&opts)),
         "doc" => finish(doc::run(&opts)),
         "lsp" => finish(lsp::serve()),

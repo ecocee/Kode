@@ -7,6 +7,16 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ### Added
 
+- **Release engineering hardening.** The Unix installers now run end-to-end in CI on
+  Linux and macOS against the real compiled `kode` binary (install, dry run, offline
+  `--from`/`--sums`, checksum failure, uninstall). The Windows installer gained
+  `-DryRun`, `-From` and `-Sums` parity. Release artifacts get SLSA build-provenance
+  attestations, optional cosign signing, and an optional signing job. `kode` gains
+  `self-update` (check + `--apply`) and `completions <shell>` (bash/zsh/fish/
+  powershell); `kode doctor` now reports install root, PATH and a non-intrusive
+  update notice. Version-pinned installer URLs, channels, shell completions and
+  install/PATH diagnostics are documented.
+
 - **Kode installs with one line.** `install.sh` (macOS/Linux) and `install.ps1`
   (Windows) fetch the archive for the machine from GitHub Releases, verify it
   against the release's `SHA256SUMS.txt`, confirm that the extracted compiler

@@ -29,6 +29,8 @@ pub fn run() -> Result<u8, String> {
     let (pkg_ok, pkg_text) = package_state();
 
     let (runtime_ok, runtime_text) = runtime_state();
+    let (install_ok, install_text) = install_state();
+    let (path_ok, path_text) = path_state();
 
     let rows: Vec<(bool, &str, String)> = vec![
         (true, "compiler", format!("kode {}", crate::VERSION)),
@@ -42,6 +44,8 @@ pub fn run() -> Result<u8, String> {
         (runtime_ok, "runtime", runtime_text),
         (build_ok, "compile", build_text),
         (pkg_ok, "package", pkg_text),
+        (install_ok, "install", install_text),
+        (path_ok, "path", path_text),
     ];
     for (ok, label, value) in &rows {
         let mark = if *ok {
@@ -93,10 +97,99 @@ pub fn run() -> Result<u8, String> {
         );
     }
 
+    // Non-intrusive update notice: never blocks, never errors.
+    if let Some(latest) = latest_release_tag() {
+        let latest = latest.trim_start_matches('v');
+        if newer_release(latest, crate::VERSION) {
+            println!(
+                "{}",
+                style::dim(
+                    on,
+                    &format!(
+                        "a newer Kode release is available ({latest}); run `kode self-update` to upgrade"
+                    )
+                )
+            );
+        }
+    }
+
     if rows.iter().any(|(ok, _, _)| !ok) {
         return Ok(1);
     }
     Ok(0)
+}
+
+fn install_state() -> (bool, String) {
+    let home = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_default();
+    let root = std::env::var("KODE_INSTALL_DIR")
+        .unwrap_or_else(|_| format!("{home}/.local/share/kode"));
+    let current = std::path::Path::new(&root).join("current");
+    match std::fs::read_to_string(&current) {
+        Ok(tag) => {
+            let tag = tag.trim();
+            let link = std::path::Path::new(&std::env::var("KODE_BIN_DIR").unwrap_or_else(|_| format!("{home}/.local/bin")))
+                .join("kode");
+            let resolved = link.exists() || link.is_symlink();
+            (resolved, format!("root {root}, current {tag}, link {}", if resolved { "present" } else { "missing" }))
+        }
+        Err(_) => (true, format!("no installation recorded at {root} (fine for a source build)")),
+    }
+}
+
+fn path_state() -> (bool, String) {
+    let home = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_default();
+    let bin = std::env::var("KODE_BIN_DIR").unwrap_or_else(|_| format!("{home}/.local/bin"));
+    let on_path = std::env::var("PATH")
+        .unwrap_or_default()
+        .split(':')
+        .any(|p| p == bin);
+    if on_path {
+        (true, format!("{bin} is on PATH"))
+    } else {
+        (true, format!("{bin} is not on PATH (add it to your shell profile)"))
+    }
+}
+
+fn latest_release_tag() -> Option<String> {
+    let out = Command::new("curl")
+        .args([
+            "-fsSL",
+            "--max-time",
+            "3",
+            "-H",
+            "Accept: application/vnd.github+json",
+            "https://api.github.com/repos/ecocee/Kode/releases/latest",
+        ])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    for line in text.lines() {
+        let t = line.trim();
+        if let Some(rest) = t.strip_prefix("\"tag_name\"") {
+            let rest = rest.trim_start_matches(|c: char| c == ':' || c.is_whitespace());
+            let rest = rest.trim_start_matches('"');
+            if let Some(end) = rest.find('"') {
+                return Some(rest[..end].to_string());
+            }
+        }
+    }
+    None
+}
+
+fn newer_release(latest: &str, current: &str) -> bool {
+    let norm = |v: &str| -> Vec<u64> {
+        v.trim_start_matches('v')
+            .split('-')
+            .next()
+            .unwrap_or("")
+            .split('.')
+            .filter_map(|p| p.parse().ok())
+            .collect()
+    };
+    norm(latest) > norm(current)
 }
 
 fn describe_clang(tool: &kode_toolchain::Codegen) -> (bool, String) {

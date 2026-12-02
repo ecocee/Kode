@@ -20,7 +20,10 @@ param(
     [switch]$Uninstall,
     [string]$InstallDir,
     [string]$BinDir,
-    [switch]$NoPath
+    [switch]$NoPath,
+    [string]$From,
+    [string]$Sums,
+    [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Stop'
@@ -133,7 +136,36 @@ function Install-Kode([string]$Tag) {
     $version = $Tag -replace '^v', ''
     $asset = "kode-$Tag-windows-$arch.tar.gz"
 
-    Write-Step "Installing Kode $version (windows-$arch)"
+    $offline = [bool]$From
+    $dryRun = [bool]$DryRun
+
+    # Offline mode: the archive and manifest are already on disk.
+    $archive = $null
+    $manifest = $null
+    if ($offline) {
+        if (-not (Test-Path -LiteralPath $From)) { Fail "no archive at $From" }
+        # Derive tag from the file name when --version was not given.
+        if (-not $Tag) {
+            $stem = [IO.Path]::GetFileName($From)
+            $stem = $stem -replace '\.tar\.gz$', ''
+            $rest = $stem -replace '^kode-v', ''
+            if ($rest -eq $stem) { Fail "cannot read a version from $From; pass -Version" }
+            $derived = $rest
+            foreach ($cand in @('windows-x86_64')) {
+                if ($rest -like "*-$cand") { $derived = $rest -replace "-$cand$", '' }
+            }
+            $Tag = Resolve-Tag $derived
+            $version = $Tag -replace '^v', ''
+            $asset = "kode-$Tag-windows-$arch.tar.gz"
+        }
+        $archive = $From
+        if ($Sums) { $manifest = $Sums } else { $manifest = Join-Path (Split-Path -Parent $From) 'SHA256SUMS.txt' }
+        if (-not (Test-Path -LiteralPath $manifest)) {
+            Fail "no checksum manifest at $manifest`nPut SHA256SUMS.txt beside the archive, or pass -Sums <file>."
+        }
+    }
+
+    if ($dryRun) { Write-Step "Dry run for Kode $version (windows-$arch)" } else { Write-Step "Installing Kode $version (windows-$arch)" }
 
     $tar = Get-Command tar.exe -ErrorAction SilentlyContinue
     if (-not $tar) {
@@ -141,23 +173,62 @@ function Install-Kode([string]$Tag) {
     }
     $tarPath = if ($tar.Source) { $tar.Source } else { $tar.Definition }
 
-    $temp = Join-Path ([IO.Path]::GetTempPath()) ("kode-install-" + [Guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory -Path $temp | Out-Null
-    try {
+    if (-not $offline) {
+        if (-not $dryRun -or -not $Tag) {
+            # need network for latest or real download
+        }
+        if (-not $Version -and -not $Tag) {
+            # resolved by caller; nothing
+        }
+    }
+
+    # Network path (non-offline): download unless dry-running with a version.
+    if (-not $offline) {
+        $temp = Join-Path ([IO.Path]::GetTempPath()) ("kode-install-" + [Guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $temp | Out-Null
         $manifest = Join-Path $temp 'SHA256SUMS.txt'
         $archive = Join-Path $temp $asset
-        Save-File "$DownloadBase/$Tag/SHA256SUMS.txt" $manifest "the checksum manifest for $Tag"
-        Save-File "$DownloadBase/$Tag/$asset" $archive "the windows-$arch archive for $Tag"
+        if (-not $dryRun -or -not $Version) {
+            Save-File "$DownloadBase/$Tag/SHA256SUMS.txt" $manifest "the checksum manifest for $Tag"
+            if (-not $dryRun) {
+                Save-File "$DownloadBase/$Tag/$asset" $archive "the windows-$arch archive for $Tag"
+            }
+        }
+    }
 
+    # Checksum verification (if we have an archive).
+    if ($archive -and (Test-Path -LiteralPath $archive)) {
         $expected = Get-ExpectedHash $manifest $asset
         $actual = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
         if ($expected -ne $actual) {
             Fail "checksum mismatch for $asset`n  expected $expected`n  got      $actual`nThe download is corrupt or has been tampered with; nothing was installed."
         }
         Write-Step "  checksum ok (sha256 $expected)"
+    } elseif ($dryRun) {
+        Write-Step "  manifest   $manifest (would be downloaded and verified)"
+    }
 
-        $unpack = Join-Path $temp 'unpack'
-        New-Item -ItemType Directory -Path $unpack | Out-Null
+    if ($dryRun) {
+        Write-Step "  source     $(if ($offline) { $From } else { "$DownloadBase/$Tag/$asset" })"
+        Write-Step "  manifest   $manifest"
+        $dest = Join-Path $Versions $Tag
+        $installed = Join-Path $Bin 'kode.exe'
+        Write-Step "  install    $dest"
+        Write-Step "  link       $installed -> $dest\kode.exe"
+        if (-not $NoPath) { Write-Step "  PATH       would ensure $Bin is on the user PATH" }
+        Write-Step ''
+        Write-Step 'Dry run: nothing was changed.'
+        # cleanup temp if created
+        if (-not $offline -and $temp) { Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue }
+        return
+    }
+
+    $temp = if ($offline) { Join-Path ([IO.Path]::GetTempPath()) ("kode-install-" + [Guid]::NewGuid().ToString('N')) } else { $temp }
+    if ($offline) { New-Item -ItemType Directory -Path $temp | Out-Null }
+    # For offline, copy archive/manifest into temp for extraction? We'll extract from $archive directly.
+    $unpack = Join-Path $temp 'unpack'
+    New-Item -ItemType Directory -Path $unpack | Out-Null
+    try {
         & $tarPath -xzf $archive -C $unpack
         if ($LASTEXITCODE -ne 0) { Fail "cannot extract $asset" }
 
@@ -259,7 +330,9 @@ try {
         Fail '-Update installs the latest release; use -Version or -Update, not both.'
     }
 
-    if ($Version) {
+    if ($From) {
+        if ($Version) { $tag = Resolve-Tag $Version } else { $tag = '' }
+    } elseif ($Version) {
         $tag = Resolve-Tag $Version
     } else {
         Write-Step 'Finding the latest Kode release...'

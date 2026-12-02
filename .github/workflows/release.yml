@@ -11,9 +11,15 @@ on:
         description: "Existing Git tag (example: v0.3.6)"
         required: true
         type: string
+      dry_run:
+        description: "Build and verify release artifacts without publishing"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
+  id-token: write
 
 env:
   TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
@@ -24,7 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
         with:
           fetch-depth: 0
 
@@ -65,19 +71,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
         with:
           ref: ${{ env.TAG }}
           fetch-depth: 0
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1 (stable)
 
       - name: Install clang
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang
 
       - name: Cache dependencies
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@fafe35bd7b46907e1a505c7ffb19825b64754f4e # v2.3.0
 
       - name: Check project
         run: cargo check --workspace
@@ -151,7 +157,7 @@ jobs:
           cat SHA256SUMS-linux.txt
 
       - name: Upload build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linux
           if-no-files-found: error
@@ -166,16 +172,16 @@ jobs:
     runs-on: macos-15
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
         with:
           ref: ${{ env.TAG }}
           fetch-depth: 0
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1 (stable)
 
       - name: Cache dependencies
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@fafe35bd7b46907e1a505c7ffb19825b64754f4e # v2.3.0
 
       - name: Run tests
         run: cargo test --workspace
@@ -222,7 +228,7 @@ jobs:
           cat SHA256SUMS-macos.txt
 
       - name: Upload build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: macos
           if-no-files-found: error
@@ -238,25 +244,25 @@ jobs:
       MSYSTEM: UCRT64
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
         with:
           ref: ${{ env.TAG }}
           fetch-depth: 0
 
       - name: Install Rust (GNU toolchain)
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1 (stable)
         with:
           toolchain: stable-x86_64-pc-windows-gnu
           targets: x86_64-pc-windows-gnu
 
       - name: Cache dependencies
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@fafe35bd7b46907e1a505c7ffb19825b64754f4e # v2.3.0
 
       - name: Install clang
         run: choco install llvm -y --no-progress
 
       - name: Install MinGW-w64 (GCC for Windows)
-        uses: msys2/setup-msys2@v2
+        uses: msys2/setup-msys2@fb197b72ce45fb24f17bf3f807a388985654d1f2 # v2.29.0
         with:
           msystem: UCRT64
           update: true
@@ -310,7 +316,7 @@ jobs:
           cat SHA256SUMS-windows.txt
 
       - name: Upload build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows
           if-no-files-found: error
@@ -324,7 +330,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download builds
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           merge-multiple: true
           path: artifacts
@@ -370,7 +376,8 @@ jobs:
           exit $status
 
       - name: Publish release
-        uses: softprops/action-gh-release@v2
+        if: ${{ !inputs.dry_run }}
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ env.TAG }}
           name: Kode ${{ env.TAG }}
@@ -381,5 +388,58 @@ jobs:
             artifacts/kode-*-macos-arm64.tar.gz
             artifacts/kode-*-windows-x86_64.tar.gz
             artifacts/SHA256SUMS.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Free, GitHub-native SLSA build provenance for every published artifact.
+      # Verifiable with `gh attestation verify` against this repository.
+      - name: Attest build provenance
+        if: ${{ !inputs.dry_run }}
+        uses: actions/attest-build-provenance@ef244123eb79f2f7a7e75d99086184180e6d0018 # v1.4.4
+        with:
+          subject-path: |
+            artifacts/kode-*-linux-x86_64.tar.gz
+            artifacts/kode-*-linux-x86_64.deb
+            artifacts/kode-*-macos-arm64.tar.gz
+            artifacts/kode-*-windows-x86_64.tar.gz
+            artifacts/SHA256SUMS.txt
+
+  # Optional: cosign signing of the checksum file, only when a key is configured.
+  # Without a key this job is skipped; checksums + attestations still ship.
+  sign:
+    name: Sign release checksums (optional)
+    needs: publish
+    runs-on: ubuntu-latest
+    if: ${{ !inputs.dry_run && secrets.COSIGN_PRIVATE_KEY != '' }}
+    steps:
+      - name: Download release assets
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          merge-multiple: true
+          path: artifacts
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@d58896d6a1865668819e1d91763c7751a165e159 # v3.9.2
+
+      - name: Sign SHA256SUMS.txt
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          cd artifacts
+          cosign sign-blob --key env://COSIGN_PRIVATE_KEY SHA256SUMS.txt \
+            --output-signature SHA256SUMS.txt.sig \
+            --output-certificate SHA256SUMS.txt.cert
+        # Note: the key is passed via the COSIGN_PRIVATE_KEY secret mapped to
+        # env by the runner; see docs/releasing.md for setup.
+
+      - name: Upload signatures
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          tag_name: ${{ env.TAG }}
+          files: |
+            artifacts/SHA256SUMS.txt.sig
+            artifacts/SHA256SUMS.txt.cert
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

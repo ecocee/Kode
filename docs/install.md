@@ -178,6 +178,43 @@ extracted or run. An online dry run downloads no archive, and with `--version`
 it does not use the network at all. Use it to check a custom `--prefix` or
 `--bin-dir` before writing anything.
 
+## Version-pinned installer URLs
+
+The one-liners above always fetch `install.sh`/`install.ps1` from `main`, so a
+fresh install tracks the tip of the default branch. For a reproducible setup,
+pin both the script and the release:
+
+```bash
+# Unix: a specific installer revision plus a specific release tag
+curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/<commit>/install.sh | sh -s -- --version 0.3.6
+```
+
+```powershell
+# Windows
+$script = Invoke-RestMethod https://raw.githubusercontent.com/ecocee/Kode/<commit>/install.ps1
+& ([scriptblock]::Create($script)) -Version 0.3.6
+```
+
+Every release also carries its own copy of both installers as release assets, so
+an air-gapped or pinned install can use the installer that shipped with that
+release instead of fetching from `main`.
+
+## Channels
+
+`--version` (and `KODE_VERSION`) accept any published tag, including prerelease
+ones such as `0.4.0-rc1`. There is no separate "nightly" channel yet; prerelease
+tags are the supported way to test an unreleased build. `latest` (the default)
+resolves to the newest stable release returned by the GitHub API.
+
+## Shell completions
+
+```bash
+kode completions bash  > /etc/bash_completion.d/kode   # or ~/.local/share/bash-completion/completions/kode
+kode completions zsh   > ~/.zfunc/_kode
+kode completions fish  > ~/.config/fish/completions/kode.fish
+kode completions powershell | Out-File -Append $PROFILE
+```
+
 ## Supported platforms
 
 Release assets follow one pattern: `kode-v<version>-<os>-<arch>.tar.gz`, with
@@ -190,6 +227,7 @@ Release assets follow one pattern: `kode-v<version>-<os>-<arch>.tar.gz`, with
 | Windows x86-64 | `kode-v<version>-windows-x86_64.tar.gz` (contains `kode.exe`) | yes, preview |
 | Debian/Ubuntu x86-64 | `kode-v<version>-linux-x86_64.deb` | yes |
 | Linux arm64 | `kode-v<version>-linux-aarch64.tar.gz` | not built; build from source |
+| Linux musl (x86-64) | target pack `linux-x86_64-musl` | not a published binary; install the pack with `kode target add` |
 | macOS x86-64 | `kode-v<version>-macos-x86_64.tar.gz` | not built; build from source |
 
 The installer maps the machine it is on to one of those asset names. On a
@@ -207,13 +245,34 @@ build from source if you need a change that has not been released yet.
 `sh install.sh --print-platform` prints the asset platform the script detected,
 which is the fastest way to report a detection bug.
 
+## Distribution channels (evaluation)
+
+- **Homebrew (macOS/Linux):** a tap formula can point at the existing
+  `kode-v<version>-macos-arm64.tar.gz` / `linux-x86_64.tar.gz` plus the
+  published SHA-256, so no new build is needed. Recommended as the next
+  distribution step; not yet published.
+- **Scoop (Windows):** a manifest can point at the Windows tarball; the
+  binary is not code-signed, so SmartScreen will still prompt. Recommended
+  only after signing is in place.
+- **Windows code signing / MSI:** requires a code-signing certificate
+  (paid) and SmartScreen reputation; not implemented. The current `.tar.gz`
+  + `tar.exe` flow stays the supported path.
+
 ## Windows notes
 
 `install.ps1` uses `tar.exe`, which is part of Windows 10 1803 and later, so no
 extra tool is required. It requires PowerShell 5.1 or newer. The binary is not
 code-signed; SmartScreen may ask for confirmation the first time it runs. The
-Windows build is produced by CI and has not been exercised by hand on a Windows
-machine — see `docs/windows.md`.
+Windows build is produced by CI, and `install.ps1` is now executed there against a
+synthetic release (download, SHA-256 verification, extraction, version check,
+install, user `PATH` write, checksum failure, uninstall, dry run, offline
+`-From`). It has still not been run against a real released binary or under
+Windows PowerShell 5.1 — see `docs/windows.md`.
+
+PowerShell parity with the Unix installer: `-DryRun`, `-From <archive>` and
+`-Sums <file>` work the same way, including checksum verification before any
+write.
+
 
 ## When the installer cannot help
 

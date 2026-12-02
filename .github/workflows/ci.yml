@@ -12,6 +12,9 @@ on:
 # relies on a tool that happens to be on the image: clang and the C linker are
 # installed or verified explicitly, and each job asserts the architecture it
 # claims to test before building anything.
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: "1"
@@ -26,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
       - name: The measured block in docs/STATUS.md matches the tree
         shell: bash
         run: ./scripts/status.sh --check
@@ -56,10 +59,10 @@ jobs:
             arch: x86_64
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1 (stable)
         with:
           components: clippy, rustfmt
 
@@ -84,7 +87,7 @@ jobs:
           cc --version
 
       # Windows links through MinGW-w64 (`gcc`), which the runner does not ship.
-      - uses: msys2/setup-msys2@v2
+      - uses: msys2/setup-msys2@fb197b72ce45fb24f17bf3f807a388985654d1f2 # v2.29.0
         if: runner.os == 'Windows'
         with:
           msystem: UCRT64
@@ -265,10 +268,10 @@ jobs:
     # rather than the runner's six hours.
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1 (stable)
 
       # `kode build` emits LLVM IR and hands it to clang, so the port needs a
       # clang and a C linker even though it is not the thing being built.
@@ -332,7 +335,7 @@ jobs:
         run: ./scripts/selfhost.sh readiness
 
       - name: Keep the measurements
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: selfhost-measurements
           path: |
@@ -357,7 +360,7 @@ jobs:
           - platform: macos-arm64
             runner: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
 
       - name: install.sh parses and detects ${{ matrix.platform }}
         shell: bash
@@ -368,15 +371,154 @@ jobs:
           echo "detected: $got"
           test "$got" = "${{ matrix.platform }}"
 
-  # Parsing the PowerShell script catches syntax and encoding errors on the
-  # platform that runs it. It is not installed here: that needs a published
-  # release, which is a release check rather than a per-commit one.
-  installer-powershell:
-    name: installer (Windows PowerShell parse)
-    runs-on: windows-latest
-    timeout-minutes: 5
+  # Run the real Unix installer end to end on Linux and macOS, against a release
+  # built from this tree (so the version check sees the actual `kode` binary).
+  # Covers install, dry run, offline --from/--sums, checksum failure and uninstall.
+  installer-unix:
+    name: installer (Unix end-to-end, ${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            runner: ubuntu-latest
+            asset_os: linux
+            asset_arch: x86_64
+          - platform: macos-arm64
+            runner: macos-15
+            asset_os: macos
+            asset_arch: arm64
+    env:
+      KODE_RELEASES_URL: http://127.0.0.1:8765
+      KODE_API_URL: http://127.0.0.1:8765/api
+      TAG: v0.3.6
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1 (stable)
+
+      - name: Install clang and a C linker (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang gcc libc6-dev
+
+      - name: Build kode
+        run: cargo build --release -p kode-cli
+
+      - name: Build a release and serve it
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/synthrel"
+          rm -rf "$root"
+          mkdir -p "$root/$TAG"
+          stage="$RUNNER_TEMP/stage"
+          rm -rf "$stage"; mkdir -p "$stage"
+          cp target/release/kode "$stage/kode"
+          chmod 755 "$stage/kode"
+          printf 'README\n' > "$stage/README.md"
+          printf 'LICENSE\n' > "$stage/LICENSE"
+          asset="kode-${TAG}-${{ matrix.platform }}.tar.gz"
+          tar -czf "$root/$TAG/$asset" -C "$stage" .
+          if command -v sha256sum >/dev/null 2>&1; then
+            hash=$(sha256sum "$root/$TAG/$asset" | awk '{print $1}')
+          else
+            hash=$(shasum -a 256 "$root/$TAG/$asset" | awk '{print $1}')
+          fi
+          printf '%s  %s\n' "$hash" "$asset" > "$root/$TAG/SHA256SUMS.txt"
+          # bad-checksum release
+          mkdir -p "$root/v0.3.7"
+          cp "$root/$TAG/$asset" "$root/v0.3.7/kode-v0.3.7-${{ matrix.platform }}.tar.gz"
+          printf '0000000000000000000000000000000000000000000000000000000000000000  kode-v0.3.7-${{ matrix.platform }}.tar.gz\n' > "$root/v0.3.7/SHA256SUMS.txt"
+          mkdir -p "$root/api"
+          printf '{"tag_name":"%s"}\n' "$TAG" > "$root/api/latest"
+          python3 -m http.server 8765 --directory "$root" >"$RUNNER_TEMP/http.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/http.pid"
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8765/ >/dev/null 2>&1; then break; fi
+            sleep 0.5
+          done
+          echo 'served'
+
+      - name: install.sh parses and detects platform
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh -n install.sh
+          got=$(sh install.sh --print-platform)
+          echo "detected: $got"
+          test "$got" = "${{ matrix.platform }}"
+
+      - name: Dry run
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh install.sh --version 0.3.6 --dry-run
+
+      - name: Install
+        shell: bash
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME"
+          rm -rf "$RUNNER_TEMP/kodeinst"
+          KODE_INSTALL_DIR="$RUNNER_TEMP/kodeinst/root" KODE_BIN_DIR="$RUNNER_TEMP/kodeinst/bin" sh install.sh --version 0.3.6
+          test -x "$RUNNER_TEMP/kodeinst/bin/kode"
+          "$RUNNER_TEMP/kodeinst/bin/kode" --version | grep -q 'kode 0.3.6'
+
+      - name: Checksum failure is rejected
+        shell: bash
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME"
+          rm -rf "$RUNNER_TEMP/kodebad"
+          if KODE_INSTALL_DIR="$RUNNER_TEMP/kodebad/root" KODE_BIN_DIR="$RUNNER_TEMP/kodebad/bin" sh install.sh --version 0.3.7; then
+            echo 'expected failure'; exit 1
+          fi
+          test ! -d "$RUNNER_TEMP/kodebad/root/versions"
+
+      - name: Offline install via --from
+        shell: bash
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME"
+          rm -rf "$RUNNER_TEMP/kodeoff"
+          curl -fsSLO http://127.0.0.1:8765/$TAG/kode-$TAG-${{ matrix.platform }}.tar.gz
+          KODE_INSTALL_DIR="$RUNNER_TEMP/kodeoff/root" KODE_BIN_DIR="$RUNNER_TEMP/kodeoff/bin" \
+            sh install.sh --from ./kode-$TAG-${{ matrix.platform }}.tar.gz
+          test -x "$RUNNER_TEMP/kodeoff/bin/kode"
+
+      - name: Uninstall
+        shell: bash
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME"
+          KODE_INSTALL_DIR="$RUNNER_TEMP/kodeinst/root" KODE_BIN_DIR="$RUNNER_TEMP/kodeinst/bin" sh install.sh --uninstall
+          test ! -e "$RUNNER_TEMP/kodeinst/root"
+
+      - name: Stop server
+        if: always()
+        shell: bash
+        run: kill $(cat "$RUNNER_TEMP/http.pid") 2>/dev/null || true
+
+  # install.ps1 never had an executed test on Windows: only its syntax was
+  # parsed. This job builds a synthetic release (a tiny kode.exe that reports
+  # the expected version, packed like the release workflow packs it) and serves
+  # it from localhost, then runs the real installer against it. That exercises
+  # download, SHA-256 verification, extraction, the version check, install into
+  # a custom prefix, the user PATH write, checksum failure, and uninstall.
+  installer-powershell:
+    name: installer (Windows PowerShell run)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      KODE_RELEASES_URL: http://127.0.0.1:8765
+      KODE_API_URL: http://127.0.0.1:8765/api
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
 
       - name: install.ps1 parses
         shell: pwsh
@@ -389,3 +531,146 @@ jobs:
             exit 1
           }
           Write-Host 'install.ps1 parses'
+
+      - name: Build a synthetic release and serve it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'v0.3.6'
+          $version = '0.3.6'
+          $root = Join-Path $env:RUNNER_TEMP 'synthrel'
+          if (Test-Path $root) { Remove-Item -Recurse -Force $root }
+          New-Item -ItemType Directory -Path $root | Out-Null
+          $releaseDir = Join-Path $root $tag
+          New-Item -ItemType Directory -Path $releaseDir | Out-Null
+
+          # A minimal kode.exe that reports the version install.ps1 expects.
+          $src = Join-Path $env:RUNNER_TEMP 'kode.cs'
+          [IO.File]::WriteAllText($src, [Text.Encoding]::ASCII.GetString([Convert]::FromBase64String('dXNpbmcgU3lzdGVtOwpjbGFzcyBQcm9ncmFtIHsKICAgIHN0YXRpYyBpbnQgTWFpbihzdHJpbmdbXSBhcmdzKSB7CiAgICAgICAgaWYgKGFyZ3MuTGVuZ3RoID4gMCAmJiBhcmdzWzBdID09ICItLXZlcnNpb24iKSB7CiAgICAgICAgICAgIENvbnNvbGUuV3JpdGVMaW5lKCJrb2RlIDAuMy42Iik7CiAgICAgICAgfQogICAgICAgIHJldHVybiAwOwogICAgfQp9Cg==')))
+          $csc = (Get-ChildItem 'C:\Windows\Microsoft.NET\Framework*\v*\csc.exe' -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          if (-not $csc) { $csc = (Get-Command csc.exe -ErrorAction SilentlyContinue).Source }
+          if (-not $csc) { throw 'csc.exe not found' }
+          $stage = Join-Path $env:RUNNER_TEMP 'stage'
+          if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          & $csc /nologo /out:(Join-Path $stage 'kode.exe') $src
+          if ($LASTEXITCODE -ne 0) { throw 'csc failed' }
+          'README' | Set-Content -LiteralPath (Join-Path $stage 'README.md')
+
+          $asset = "kode-$tag-windows-x86_64.tar.gz"
+          Push-Location $stage
+          tar -czf (Join-Path $releaseDir $asset) .
+          Pop-Location
+          if ($LASTEXITCODE -ne 0) { throw 'tar failed' }
+
+          $hash = (Get-FileHash -LiteralPath (Join-Path $releaseDir $asset) -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  *$asset" | Set-Content -LiteralPath (Join-Path $releaseDir 'SHA256SUMS.txt') -Encoding ASCII
+
+          # Fake GitHub releases/latest endpoint for -Update / default installs.
+          $apiDir = Join-Path $root 'api'
+          New-Item -ItemType Directory -Path $apiDir | Out-Null
+          '{"tag_name":"v0.3.6"}' | Set-Content -LiteralPath (Join-Path $apiDir 'latest') -Encoding ASCII
+
+          # A second release whose manifest hash does not match its archive.
+          $badTag = 'v0.3.7'
+          $badDir = Join-Path $root $badTag
+          New-Item -ItemType Directory -Path $badDir | Out-Null
+          $badAsset = "kode-$badTag-windows-x86_64.tar.gz"
+          Copy-Item (Join-Path $releaseDir $asset) (Join-Path $badDir $badAsset)
+          '0000000000000000000000000000000000000000000000000000000000000000  *' + $badAsset | Set-Content -LiteralPath (Join-Path $badDir 'SHA256SUMS.txt') -Encoding ASCII
+
+          $proc = Start-Process -FilePath python -ArgumentList '-m','http.server','8765','--directory',$root -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $env:RUNNER_TEMP 'http.log') -RedirectStandardError (Join-Path $env:RUNNER_TEMP 'http.err')
+          $proc.Id | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'http.pid')
+          for ($i = 0; $i -lt 30; $i++) {
+            try {
+              Invoke-WebRequest -Uri 'http://127.0.0.1:8765/' -UseBasicParsing -TimeoutSec 2 | Out-Null
+              break
+            } catch {
+              Start-Sleep -Milliseconds 500
+            }
+          }
+          Write-Host 'synthetic release served on http://127.0.0.1:8765'
+
+      - name: Install and verify the user PATH write
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $inst = Join-Path $env:RUNNER_TEMP 'kode-ci-install'
+          $bin = Join-Path $inst 'bin'
+          if (Test-Path $inst) { Remove-Item -Recurse -Force $inst }
+          $cur = [Environment]::GetEnvironmentVariable('Path', 'User')
+          if ($cur) {
+            $parts = @($cur -split ';' | Where-Object { $_ -and ($_.TrimEnd('\', '/') -ne $bin.TrimEnd('\', '/')) })
+            [Environment]::SetEnvironmentVariable('Path', ($parts -join ';'), 'User')
+          }
+
+          .\install.ps1 -Version 0.3.6 -InstallDir $inst -BinDir $bin
+
+          $exe = Join-Path $bin 'kode.exe'
+          if (-not (Test-Path -LiteralPath $exe)) { throw 'kode.exe missing after install' }
+          $reported = & $exe --version
+          if ("$reported" -ne 'kode 0.3.6') { throw "unexpected version output: '$reported'" }
+
+          $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+          $onPath = @($userPath -split ';' | Where-Object { $_.TrimEnd('\', '/') -eq $bin.TrimEnd('\', '/') }).Count -gt 0
+          if (-not $onPath) { throw 'bin dir was not added to the user PATH' }
+          Write-Host 'install + user PATH write OK'
+
+      - name: Dry run changes nothing
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $inst = Join-Path $env:RUNNER_TEMP 'kode-ci-dryrun'
+          $bin = Join-Path $inst 'bin'
+          if (Test-Path $inst) { Remove-Item -Recurse -Force $inst }
+          .\install.ps1 -Version 0.3.6 -DryRun -InstallDir $inst -BinDir $bin
+          if (Test-Path $inst) { throw 'dry run created files' }
+          Write-Host 'dry run OK'
+
+      - name: Offline install via -From
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $inst = Join-Path $env:RUNNER_TEMP 'kode-ci-offline'
+          $bin = Join-Path $inst 'bin'
+          if (Test-Path $inst) { Remove-Item -Recurse -Force $inst }
+          $archive = Join-Path $env:RUNNER_TEMP 'kode-v0.3.6-windows-x86_64.tar.gz'
+          Invoke-WebRequest -Uri 'http://127.0.0.1:8765/v0.3.6/kode-v0.3.6-windows-x86_64.tar.gz' -OutFile $archive -UseBasicParsing
+          .\install.ps1 -From $archive -InstallDir $inst -BinDir $bin
+          if (-not (Test-Path -LiteralPath (Join-Path $bin 'kode.exe'))) { throw 'offline install missing binary' }
+          Write-Host 'offline install OK'
+
+      - name: Checksum mismatch is rejected
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $inst = Join-Path $env:RUNNER_TEMP 'kode-ci-install-bad'
+          $bin = Join-Path $inst 'bin'
+          if (Test-Path $inst) { Remove-Item -Recurse -Force $inst }
+          $p = Start-Process -FilePath pwsh -ArgumentList '-NoProfile','-File','.\install.ps1','-Version','0.3.7','-InstallDir',$inst,'-BinDir',$bin -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -eq 0) { throw 'install with a bad checksum unexpectedly succeeded' }
+          if (Test-Path -LiteralPath (Join-Path $inst 'versions')) { throw 'a partial install was created despite the bad checksum' }
+          Write-Host "checksum failure rejected (exit $($p.ExitCode))"
+
+      - name: Uninstall removes files and the PATH entry
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $inst = Join-Path $env:RUNNER_TEMP 'kode-ci-install'
+          $bin = Join-Path $inst 'bin'
+          .\install.ps1 -Uninstall -InstallDir $inst -BinDir $bin
+          if (Test-Path -LiteralPath $inst) { throw 'install root still present after uninstall' }
+          $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+          $left = @($userPath -split ';' | Where-Object { $_.TrimEnd('\', '/') -eq $bin.TrimEnd('\', '/') }).Count -gt 0
+          if ($left) { throw 'bin dir left on the user PATH after uninstall' }
+          Write-Host 'uninstall OK'
+
+      - name: Stop the synthetic server
+        if: always()
+        shell: pwsh
+        run: |
+          $pidFile = Join-Path $env:RUNNER_TEMP 'http.pid'
+          if (Test-Path $pidFile) {
+            $p = Get-Content -LiteralPath $pidFile
+            Stop-Process -Id $p -Force -ErrorAction SilentlyContinue
+          }

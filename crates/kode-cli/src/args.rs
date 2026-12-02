@@ -19,6 +19,8 @@ USAGE:
     kode mir <file.kode>              print the MIR (debugging)
     kode lsp                          language server on stdio (for editors)
     kode doctor                       check the compiler, linker and package setup
+    kode self-update [--apply]         check for a newer release; --apply installs it
+    kode completions <shell>          print a shell completion script (bash|zsh|fish|powershell)
     kode target list                  which platforms this installation builds for
     kode target add <dir>             install a target pack (checked, atomic)
     kode target remove <name>         remove an installed target pack
@@ -64,6 +66,7 @@ pub struct Options {
     pub path: Option<String>,
     pub target: Option<String>,
     pub program_args: Vec<String>,
+    pub apply: bool,
 }
 
 impl Options {
@@ -99,6 +102,7 @@ where
             }
             "--check" => opts.check = true,
             "--force" => opts.force = true,
+            "--apply" => opts.apply = true,
             "--stdio" => {}
             "-o" => opts.output = Some(args.next().ok_or("`-o` needs a file name")?),
             "--path" => opts.path = Some(args.next().ok_or("`--path` needs a folder")?),
