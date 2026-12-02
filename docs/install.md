@@ -99,7 +99,9 @@ curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s
 This removes the command, the version directory and the marked PATH block. It
 does not touch your programs, packages or shell history. If you installed with a
 custom prefix, pass the same `--prefix`/`--bin-dir` so the right files are
-removed.
+removed. Both installers refuse to remove a system location — `/`, `/home`, a
+drive root, `%LOCALAPPDATA%` or your home directory — so a mistyped prefix
+cannot delete anything but Kode.
 
 ## Checksums
 

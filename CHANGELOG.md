@@ -36,8 +36,10 @@ language: a patch release fixes bugs, a minor release may add syntax.
   custom `--prefix`/`--bin-dir`, `--uninstall`, and a clean second uninstall.
   Checksum mismatch, a 404 tag, and an unreachable host each exit 1 without
   installing anything, and report which of the three happened. The Windows
-  script was reviewed but **not executed**: no Windows machine or PowerShell
-  was available in this pass.
+  script was parsed and executed under PowerShell 7 on macOS against a
+  synthetic served release (install, checksum mismatch, missing tag, `-Update`,
+  `-Uninstall`); its user-`PATH` write, which PowerShell only implements on
+  Windows, and its behaviour on a real Windows machine are **not** verified.
 
 - **The conformance suite can run against a packaged SDK.** `KODE_TEST_BIN`
   overrides the compiler both harnesses drive, so the shipped pipeline (bundled
@@ -1011,6 +1013,25 @@ language: a patch release fixes bugs, a minor release may add syntax.
   stage0|stage1|stage2|compare` dumps the whole corpus through them, checks
   Stage 0 against itself first, records wall clock and peak RSS, and refuses to
   compare against a Stage 1 that does not exist yet.
+
+### Fixed
+
+- **Both installers were hardened after a review pass.** In `install.ps1`, a
+  `Fail '...' + $Repo` expression passed its tail as extra arguments, so the
+  missing-`tar.exe` message lost the source-build URL; the install root was
+  resolved before the error handler could run, so a failure there printed a raw
+  binding error; `-Uninstall -InstallDir <drive root>` could recursively delete
+  the drive; `-Update` was accepted and ignored; and `exit 1` under
+  `irm ... | iex` closed the caller's window. It now refuses a drive root, `/`,
+  `%LOCALAPPDATA%` or `%USERPROFILE%` as the directory to remove, rejects
+  `-Update -Version` together, normalises a tag that arrives without its `v`,
+  and stops without exiting when it runs inside a session. In `install.sh`, a
+  renamed `--from` archive could not be verified even with `--version`, because
+  the manifest was searched for the local file name rather than the release's;
+  a CRLF `SHA256SUMS.txt` was rejected; profile paths were split on spaces in
+  `HOME`; `--prefix /home` would have been removed by `--uninstall`; and
+  leading punctuation was accepted as a tag. All of these were reproduced
+  before the fix, and the reviewed behaviour above was re-run after it.
 
 ### Changed
 

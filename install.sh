@@ -86,7 +86,7 @@ EOF
 while [ $# -gt 0 ]; do
     case "$1" in
         --version)
-            [ $# -ge 2 ] || die "--version needs a value"
+            [ -n "${2:-}" ] || die "--version needs a value"
             VERSION="$2"
             shift 2
             ;;
@@ -103,31 +103,33 @@ while [ $# -gt 0 ]; do
             shift
             ;;
         --prefix)
-            [ $# -ge 2 ] || die "--prefix needs a directory"
+            [ -n "${2:-}" ] || die "--prefix needs a directory"
             INSTALL_ROOT="$2"
             shift 2
             ;;
         --bin-dir)
-            [ $# -ge 2 ] || die "--bin-dir needs a directory"
+            [ -n "${2:-}" ] || die "--bin-dir needs a directory"
             BIN_DIR="$2"
             shift 2
             ;;
         --from)
-            [ $# -ge 2 ] || die "--from needs an archive path"
+            [ -n "${2:-}" ] || die "--from needs an archive path"
             FROM="$2"
             shift 2
             ;;
         --from=*)
             FROM="${1#--from=}"
+            [ -n "$FROM" ] || die "--from needs an archive path"
             shift
             ;;
         --sums)
-            [ $# -ge 2 ] || die "--sums needs a file path"
+            [ -n "${2:-}" ] || die "--sums needs a file path"
             SUMS="$2"
             shift 2
             ;;
         --sums=*)
             SUMS="${1#--sums=}"
+            [ -n "$SUMS" ] || die "--sums needs a file path"
             shift
             ;;
         --dry-run | -n)
@@ -295,7 +297,7 @@ normalize_tag() {
     tag=$1
     tag=${tag#v}
     case "$tag" in
-        "" | *[!A-Za-z0-9._-]*)
+        "" | [!A-Za-z0-9]* | *[!A-Za-z0-9._-]*)
             die "\`$1' is not a valid release version"
             ;;
     esac
@@ -304,7 +306,10 @@ normalize_tag() {
 
 # The checksum recorded for $1 in the manifest $2.
 expected_sha() {
-    want=$(awk -v f="$1" '{ n = $2; sub(/^\*/, "", n); if (n == f) { print $1; exit } }' "$2")
+    want=$(awk -v f="$1" '{
+        name = $2; sub(/\r$/, "", name); sub(/^\*/, "", name)
+        if (name == f) { hash = $1; sub(/\r$/, "", hash); print hash; exit }
+    }' "$2")
     case "$want" in
         "") die "SHA256SUMS.txt does not list $1; this release is incomplete" ;;
         *[!0-9a-f]*) die "SHA256SUMS.txt has a malformed checksum for $1" ;;
@@ -342,8 +347,13 @@ add_to_path() {
         *":${BIN_DIR}:"*) say "  ${BIN_DIR} is already on PATH"; return 0 ;;
     esac
 
+    # Candidates go through a file: a HOME with a space must not turn one
+    # profile path into two words.
+    candidates="${temp_dir}/profiles"
+    profile_candidates >"$candidates"
+
     added=
-    for profile in $(profile_candidates); do
+    while IFS= read -r profile; do
         if grep -qF "$MARK_BEGIN" "$profile" 2>/dev/null; then
             say "  PATH entry already in ${profile}"
             added=yes
@@ -359,23 +369,28 @@ add_to_path() {
         } >>"$profile"
         say "  added ${BIN_DIR} to PATH in ${profile}"
         added=yes
-    done
+    done <"$candidates"
 
     if [ -z "$added" ]; then
         say "  add this to your shell profile: export PATH=\"${BIN_DIR}:\$PATH\""
     else
-        say "  open a new terminal, or run: . $(profile_candidates | head -n 1)"
+        say "  open a new terminal, or run: . $(head -n 1 "$candidates")"
     fi
 }
 
 # Every profile that carries the installer's block, whether or not it is the
 # login shell's profile today.
 profiles_with_mark() {
-    for profile in $(profile_candidates) "${HOME}/.profile" "${HOME}/.bashrc" "${HOME}/.bash_profile" "${HOME}/.zshrc"; do
+    candidates="${temp_dir}/profiles-all"
+    {
+        profile_candidates
+        printf '%s\n' "${HOME:-}/.profile" "${HOME:-}/.bashrc" "${HOME:-}/.bash_profile" "${HOME:-}/.zshrc"
+    } >"$candidates"
+    while IFS= read -r profile; do
         [ -f "$profile" ] || continue
         grep -qF "$MARK_BEGIN" "$profile" 2>/dev/null || continue
         printf '%s\n' "$profile"
-    done | awk '!seen[$0]++'
+    done <"$candidates" | awk '!seen[$0]++'
 }
 
 # What add_to_path would do, without doing it.
@@ -386,15 +401,17 @@ plan_path() {
             return 0
             ;;
     esac
+    candidates="${temp_dir}/profiles"
+    profile_candidates >"$candidates"
     planned=
-    for profile in $(profile_candidates); do
+    while IFS= read -r profile; do
         if grep -qF "$MARK_BEGIN" "$profile" 2>/dev/null; then
             say "  PATH       entry already in ${profile}"
         else
             say "  PATH       would add ${BIN_DIR} to ${profile}"
         fi
         planned=yes
-    done
+    done <"$candidates"
     if [ -z "$planned" ]; then
         say "  PATH       no shell profile found; would print the export line"
     fi
@@ -402,7 +419,9 @@ plan_path() {
 }
 
 remove_from_path() {
-    for profile in $(profiles_with_mark); do
+    marked="${temp_dir}/profiles-marked"
+    profiles_with_mark >"$marked"
+    while IFS= read -r profile; do
         tmp="${profile}.kode.$$"
         awk -v b="$MARK_BEGIN" -v e="$MARK_END" '
             $0 == b { skip = 1; next }
@@ -410,15 +429,21 @@ remove_from_path() {
             !skip { print }
         ' "$profile" >"$tmp" && mv "$tmp" "$profile"
         say "  removed the PATH entry from ${profile}"
-    done
+    done <"$marked"
 }
 
 # ---- actions -------------------------------------------------------------
 
 uninstall() {
-    case "$INSTALL_ROOT" in
-        "" | / | "${HOME:-/nonexistent}" | "$HOME") die "refusing to remove \`${INSTALL_ROOT}': not an installation directory" ;;
+    root=$(printf '%s\n' "$INSTALL_ROOT" | sed 's:/*$::')
+    case "$root" in
+        "" | / | "${HOME:-/nonexistent}") die "refusing to remove \`${INSTALL_ROOT}': not an installation directory" ;;
     esac
+    # /home, /usr and the like belong to the system; an installation root has a
+    # parent of its own.
+    if [ "$(dirname "$root")" = / ]; then
+        die "refusing to remove \`${INSTALL_ROOT}': not an installation directory"
+    fi
 
     if [ -n "$DRY_RUN" ]; then
         say "Dry run: nothing was changed."
@@ -427,17 +452,18 @@ uninstall() {
         else
             say "  nothing at ${BIN_DIR}/kode"
         fi
-        if [ -d "$INSTALL_ROOT" ]; then
-            say "  would remove ${INSTALL_ROOT}"
+        if [ -d "$root" ]; then
+            say "  would remove ${root}"
         else
-            say "  nothing installed at ${INSTALL_ROOT}"
+            say "  nothing installed at ${root}"
         fi
-        found=
-        for profile in $(profiles_with_mark); do
-            say "  would remove the PATH entry from ${profile}"
-            found=yes
-        done
-        if [ -z "$found" ]; then
+        marked="${temp_dir}/profiles-marked"
+        profiles_with_mark >"$marked"
+        if [ -s "$marked" ]; then
+            while IFS= read -r profile; do
+                say "  would remove the PATH entry from ${profile}"
+            done <"$marked"
+        else
             say "  no PATH entry to remove"
         fi
         return 0
@@ -447,11 +473,11 @@ uninstall() {
         rm -f "${BIN_DIR}/kode"
         say "removed ${BIN_DIR}/kode"
     fi
-    if [ -d "$INSTALL_ROOT" ]; then
-        rm -rf "$INSTALL_ROOT"
-        say "removed ${INSTALL_ROOT}"
+    if [ -d "$root" ]; then
+        rm -rf "$root"
+        say "removed ${root}"
     else
-        say "nothing installed at ${INSTALL_ROOT}"
+        say "nothing installed at ${root}"
     fi
     remove_from_path
     say "Kode uninstalled."
@@ -502,6 +528,10 @@ local_archive() {
         die "cannot read a release version from \`${stem}.tar.gz'
 Releases are named kode-v<version>-<platform>.tar.gz; pass --version <tag> for a renamed file."
     fi
+
+    # The manifest names the release's own file, so a renamed archive is still
+    # looked up under the name the release gave it rather than the local one.
+    asset="kode-${tag}-${PLATFORM}.tar.gz"
 }
 
 install() {
@@ -632,7 +662,6 @@ The archive is corrupt or has been tampered with; nothing was installed."
     esac
 
     mkdir -p "${INSTALL_ROOT}/versions" "$BIN_DIR"
-    dest="${INSTALL_ROOT}/versions/${tag}"
     staged="${dest}.new.$$"
     rm -rf "$staged"
     mkdir -p "$staged"
@@ -642,7 +671,6 @@ The archive is corrupt or has been tampered with; nothing was installed."
     mv "$staged" "$dest"
     printf '%s\n' "$tag" >"${INSTALL_ROOT}/current"
 
-    link="${BIN_DIR}/kode"
     if ! ln -sfn "${dest}/${exe}" "$link" 2>/dev/null; then
         # Filesystems without symlinks (some Windows shells) get a copy.
         cp "${dest}/${exe}" "$link" || die "cannot write ${link}"

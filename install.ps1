@@ -38,9 +38,6 @@ $ApiLatest = if ($env:KODE_API_URL) {
     "https://api.github.com/repos/$Repo/releases/latest"
 }
 
-$Root = if ($InstallDir) { $InstallDir } elseif ($env:KODE_INSTALL_DIR) { $env:KODE_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Kode' }
-$Bin = if ($BinDir) { $BinDir } elseif ($env:KODE_BIN_DIR) { $env:KODE_BIN_DIR } else { Join-Path $Root 'bin' }
-$Versions = Join-Path $Root 'versions'
 
 function Write-Step([string]$Message) { Write-Host $Message }
 function Fail([string]$Message) { throw "kode: $Message" }
@@ -53,9 +50,8 @@ try {
 }
 
 function Get-AssetArch {
-    $arch = [Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITECTURE')
-    $real = [Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITEW6432')
-    if ($real) { $arch = $real }
+    $arch = [Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITEW6432')
+    if (-not $arch) { $arch = [Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITECTURE') }
     if (-not $arch) { Fail 'cannot determine the Windows architecture' }
     switch ($arch.ToUpperInvariant()) {
         'AMD64' { return 'x86_64' }
@@ -74,17 +70,18 @@ function Get-LatestTag {
             'Accept'     = 'application/vnd.github+json'
             'User-Agent' = 'kode-install'
         } -TimeoutSec 20
-        if ($release.tag_name) { return [string]$release.tag_name }
     } catch {
         Fail "cannot find the latest Kode release: $($_.Exception.Message). Pass -Version <tag>, or check your network connection."
     }
-    Fail 'the release list did not name a tag; pass -Version <tag>'
+    $tag = [string]$release.tag_name
+    if (-not $tag) { Fail 'the release list did not name a tag; pass -Version <tag>' }
+    return Resolve-Tag $tag
 }
 
 function Resolve-Tag([string]$Value) {
     $tag = $Value.Trim()
     if ($tag -in @('latest', 'LATEST', 'stable')) { return Get-LatestTag }
-    if ($tag.StartsWith('v')) { $tag = $tag.Substring(1) }
+    $tag = $tag -replace '^v', ''
     if ($tag -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') {
         Fail "'$Value' is not a valid release version"
     }
@@ -96,9 +93,10 @@ function Save-File([string]$Uri, [string]$Path, [string]$What) {
         Invoke-WebRequest -Uri $Uri -OutFile $Path -UseBasicParsing -TimeoutSec 120 `
             -Headers @{ 'User-Agent' = 'kode-install' }
     } catch {
-        $response = $_.Exception.Response
-        if ($response -and [int]$response.StatusCode -eq 404) {
-            Fail "$What is not published: $Uri`nThis platform may not be built for that release. Files are listed at https://github.com/$Repo/releases/tag/$script:Tag"
+        $status = 0
+        if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }
+        if ($status -eq 404) {
+            Fail "$What is not published: $Uri`nFiles are listed at https://github.com/$Repo/releases"
         }
         Fail "could not download $What from $Uri`n$($_.Exception.Message)"
     }
@@ -115,17 +113,33 @@ function Get-ExpectedHash([string]$ManifestPath, [string]$Asset) {
     Fail "SHA256SUMS.txt does not list $Asset; the release is incomplete"
 }
 
+# A recursive delete is the one irreversible thing in this script, so refuse a
+# path that is a drive root, a bare directory name, or one of the user's own
+# folders before touching it.
+function Assert-Removable([string]$Path) {
+    $full = $Path.TrimEnd('\', '/')
+    $parent = if ($full) { Split-Path -Parent $full } else { $null }
+    $dangerous = (-not $full) -or (-not $parent) -or ($full -match '^[A-Za-z]:$') -or ($full -eq '/')
+    if (-not $dangerous) {
+        foreach ($guard in @($env:LOCALAPPDATA, $env:USERPROFILE, $env:SystemDrive)) {
+            if ($guard -and ($full -eq $guard.TrimEnd('\', '/'))) { $dangerous = $true }
+        }
+    }
+    if ($dangerous) { Fail "refusing to remove '$Path': not an installation directory" }
+}
+
 function Install-Kode([string]$Tag) {
     $arch = Get-AssetArch
-    $version = $Tag.Substring(1)
+    $version = $Tag -replace '^v', ''
     $asset = "kode-$Tag-windows-$arch.tar.gz"
 
     Write-Step "Installing Kode $version (windows-$arch)"
 
     $tar = Get-Command tar.exe -ErrorAction SilentlyContinue
     if (-not $tar) {
-        Fail 'tar.exe is required to unpack the release and was not found. It ships with Windows 10 1803 and later; on an older system, build from source: https://github.com/' + $Repo + '#install'
+        Fail "tar.exe is required to unpack the release and was not found. It ships with Windows 10 1803 and later; on an older system, build from source: https://github.com/$Repo#install"
     }
+    $tarPath = if ($tar.Source) { $tar.Source } else { $tar.Definition }
 
     $temp = Join-Path ([IO.Path]::GetTempPath()) ("kode-install-" + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $temp | Out-Null
@@ -144,7 +158,7 @@ function Install-Kode([string]$Tag) {
 
         $unpack = Join-Path $temp 'unpack'
         New-Item -ItemType Directory -Path $unpack | Out-Null
-        & $tar.Source -xzf $archive -C $unpack
+        & $tarPath -xzf $archive -C $unpack
         if ($LASTEXITCODE -ne 0) { Fail "cannot extract $asset" }
 
         $exe = Join-Path $unpack 'kode.exe'
@@ -153,8 +167,8 @@ function Install-Kode([string]$Tag) {
         }
 
         $reported = & $exe --version 2>$null
-        if ($LASTEXITCODE -ne 0 -or "$reported" -notmatch "^kode $([regex]::Escape($version))") {
-            Fail "the downloaded compiler did not run correctly (it reported '$reported'). Nothing was installed."
+        if ($LASTEXITCODE -ne 0 -or -not ("$reported" -match "^kode $([regex]::Escape($version))")) {
+            Fail "the compiler in $asset did not run correctly (it reported '$reported'). Nothing was installed."
         }
 
         New-Item -ItemType Directory -Path $Versions -Force | Out-Null
@@ -164,56 +178,64 @@ function Install-Kode([string]$Tag) {
         Copy-Item -Path (Join-Path $unpack '*') -Destination $dest -Recurse -Force
 
         New-Item -ItemType Directory -Path $Bin -Force | Out-Null
-        Copy-Item -LiteralPath (Join-Path $dest 'kode.exe') -Destination (Join-Path $Bin 'kode.exe') -Force
+        $installed = Join-Path $Bin 'kode.exe'
+        Copy-Item -LiteralPath (Join-Path $dest 'kode.exe') -Destination $installed -Force
         Set-Content -LiteralPath (Join-Path $Root 'current') -Value $Tag -Encoding ASCII
+        Write-Step "  installed $installed"
 
-        if (-not $NoPath) {
-            Add-UserPath $Bin
-        }
+        if (-not $NoPath) { Add-UserPath $Bin }
 
         Write-Step ''
         Write-Step "Kode $version is installed."
-        Write-Step "  kode --version"
-        Write-Step "  kode run hello.kode"
+        Write-Step '  kode --version'
+        Write-Step '  kode run hello.kode'
     } finally {
         Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
 
 function Add-UserPath([string]$Directory) {
+    $Directory = $Directory.TrimEnd('\', '/')
     $current = [Environment]::GetEnvironmentVariable('Path', 'User')
     $parts = @()
-    if ($current) { $parts = $current -split ';' | Where-Object { $_ } }
-    if ($parts -contains $Directory) {
+    if ($current) { $parts = @($current -split ';' | Where-Object { $_ }) }
+
+    $present = @($parts | Where-Object { $_.TrimEnd('\', '/') -eq $Directory }).Count -gt 0
+    if ($present) {
         Write-Step "  $Directory is already on the user PATH"
     } else {
         $updated = (@($parts) + $Directory) -join ';'
         [Environment]::SetEnvironmentVariable('Path', $updated, 'User')
         Write-Step "  added $Directory to the user PATH"
+        Write-Step '  open a new terminal for the PATH change to reach other programs'
     }
-    if (($env:Path -split ';') -notcontains $Directory) {
+
+    if (($env:Path -split ';' | Where-Object { $_ -and $_.TrimEnd('\', '/') -eq $Directory }).Count -eq 0) {
         $env:Path = "$env:Path;$Directory"
     }
-    Write-Step '  open a new terminal for the PATH change to reach other programs'
 }
 
 function Remove-UserPath([string]$Directory) {
+    $Directory = $Directory.TrimEnd('\', '/')
     $current = [Environment]::GetEnvironmentVariable('Path', 'User')
     if (-not $current) { return }
-    $parts = $current -split ';' | Where-Object { $_ -and $_ -ne $Directory }
-    [Environment]::SetEnvironmentVariable('Path', ($parts -join ';'), 'User')
+    $parts = @($current -split ';' | Where-Object { $_ -and ($_.TrimEnd('\', '/') -ne $Directory) })
+    # Leaving an empty variable behind is worse than removing it.
+    if ($parts.Count -eq 0) {
+        [Environment]::SetEnvironmentVariable('Path', $null, 'User')
+    } else {
+        [Environment]::SetEnvironmentVariable('Path', ($parts -join ';'), 'User')
+    }
 }
 
 function Uninstall-Kode {
+    Assert-Removable $Root
     $exe = Join-Path $Bin 'kode.exe'
     if (Test-Path -LiteralPath $exe) {
         Remove-Item -LiteralPath $exe -Force
         Write-Step "removed $exe"
     }
     if (Test-Path -LiteralPath $Root) {
-        if ($Root -eq $env:LOCALAPPDATA -or $Root.TrimEnd('\') -eq 'C:') {
-            Fail "refusing to remove '$Root': not an installation directory"
-        }
         Remove-Item -LiteralPath $Root -Recurse -Force
         Write-Step "removed $Root"
     } else {
@@ -224,30 +246,41 @@ function Uninstall-Kode {
 }
 
 try {
+    $Root = if ($InstallDir) { $InstallDir } elseif ($env:KODE_INSTALL_DIR) { $env:KODE_INSTALL_DIR } elseif ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'Kode' } else { Fail 'LOCALAPPDATA is not set; pass -InstallDir <directory>' }
+    $Bin = if ($BinDir) { $BinDir } elseif ($env:KODE_BIN_DIR) { $env:KODE_BIN_DIR } else { Join-Path $Root 'bin' }
+    $Versions = Join-Path $Root 'versions'
+
     if ($Uninstall) {
         Uninstall-Kode
-        exit 0
+        return
+    }
+
+    if ($Update -and $Version) {
+        Fail '-Update installs the latest release; use -Version or -Update, not both.'
     }
 
     if ($Version) {
-        $script:Tag = Resolve-Tag $Version
+        $tag = Resolve-Tag $Version
     } else {
         Write-Step 'Finding the latest Kode release...'
-        $script:Tag = Get-LatestTag
+        $tag = Get-LatestTag
     }
 
     $previous = $null
     $currentFile = Join-Path $Root 'current'
     if (Test-Path -LiteralPath $currentFile) {
-        $previous = (Get-Content -LiteralPath $currentFile -Raw).Trim()
+        $previous = ([string](Get-Content -LiteralPath $currentFile -Raw)).Trim()
+        if (-not $previous) { $previous = $null }
     }
 
-    Install-Kode $script:Tag
+    Install-Kode $tag
 
-    if ($previous -and $previous -ne $script:Tag) {
+    if ($previous -and $previous -ne $tag) {
         Write-Step "  replaced $previous"
     }
 } catch {
     Write-Host $_.Exception.Message -ForegroundColor Red
-    exit 1
+    if ($PSCommandPath) { exit 1 }
+    # `irm | iex` runs in the caller's session: exit would close the window.
+    return
 }
