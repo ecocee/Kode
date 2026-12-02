@@ -46,7 +46,7 @@ pub fn run(opts: &Options) -> Result<u8, String> {
     #[cfg(windows)]
     {
         let _ = opts;
-        return Err("self-update --apply is not yet supported on Windows; run install.ps1 -Update".into());
+        Err("self-update --apply is not yet supported on Windows; run install.ps1 -Update".into())
     }
     #[cfg(not(any(unix, windows)))]
     {
