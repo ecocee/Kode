@@ -16,6 +16,11 @@ on:
         required: false
         type: boolean
         default: false
+      dry_run:
+        description: "Build and verify release artifacts without publishing"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -78,6 +83,8 @@ jobs:
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1 (stable)
+        with:
+          toolchain: stable
 
       - name: Install clang
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang
@@ -179,6 +186,8 @@ jobs:
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1 (stable)
+        with:
+          toolchain: stable
 
       - name: Cache dependencies
         uses: Swatinem/rust-cache@fafe35bd7b46907e1a505c7ffb19825b64754f4e # v2.3.0
@@ -252,6 +261,7 @@ jobs:
       - name: Install Rust (GNU toolchain)
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1 (stable)
         with:
+          toolchain: stable
           toolchain: stable-x86_64-pc-windows-gnu
           targets: x86_64-pc-windows-gnu
 
