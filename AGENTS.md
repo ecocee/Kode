@@ -1,6 +1,6 @@
 # Instructions for AI agents working on Kode
 
-Kode is a statically typed language compiled to small native binaries. The compiler is written in Rust and uses Cranelift. Memory is reference counted. Each program is one self-contained binary with only the runtime functions it uses. Read `README.md`, then `docs/PLAN-v1.md` (the current plan), before changing anything.
+Kode is a statically typed language compiled to small native binaries. The compiler is written in Rust and emits textual LLVM IR (Cranelift was removed; `--backend=cranelift` is refused). Memory is reference counted. Each program is one self-contained binary with only the runtime functions it uses. Read `README.md`, then `docs/PLAN-v1.md` (the current plan), before changing anything.
 
 The maintainer works under 10 hours a week alone. Keep every change small, tested and reviewable.
 
@@ -47,6 +47,7 @@ Paths below were true when this file was last checked. If one is wrong, fix this
 | runtime functions | `crates/kode-rt/src/` (object, string, list, map, error, io, and others); register new ones in `kode-mir/src/ir.rs` (`RtFn`) and `crates/kode-llvm/src/lower.rs` (`RT`) |
 | benchmarks and measurements | `benchmarks/`, `benchmarks/report.md` |
 | third-party notices in a release | `scripts/third-party-notices.py` (the generator), `THIRD-PARTY-NOTICES.md` (generated — regenerate, never hand-edit; CI checks it) |
+| the one-line installers | `install.sh` (macOS/Linux), `install.ps1` (Windows); they consume the release layout in `.github/workflows/release.yml` — `docs/install.md` and `docs/releasing.md` describe the same contract, change them together |
 | licensing, trademark and community docs | `LICENSE` (unmodified Apache-2.0 — do not fill in the appendix), `TRADEMARKS.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` |
 
 ## Rules

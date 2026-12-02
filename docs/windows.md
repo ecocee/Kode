@@ -64,15 +64,27 @@ dump.
 
 ## Releases on Windows
 
-**Windows artifacts are planned, not built.** `.github/workflows/release.yml`
-builds Linux x86-64 and macOS arm64, so a release currently contains no Windows
-file. The planned shape is:
+The release workflow builds `kode-<tag>-windows-x86_64.tar.gz` on
+`windows-latest` with the GNU toolchain and MinGW-w64, and publishes it beside
+the Linux and macOS archives. The archive holds `kode.exe` plus README,
+CHANGELOG and LICENSE at its root. It is a single statically linked MinGW-w64
+binary needing no C runtime beside it.
 
-- `kode-<version>-windows-x86_64.zip` — the `kode.exe` binary plus README,
-  CHANGELOG, the two editor docs.
-- `kode-<version>-windows-x86_64.exe` — the `kode.exe` binary by itself, so it
-  can be downloaded and dropped in a folder without unzipping.
+Install it with the PowerShell installer, which verifies the release checksum,
+unpacks with the `tar.exe` included in Windows 10 1803 and later, and adds the
+program to the user `PATH`:
 
-The binary would be a single MinGW-w64 build, statically linked by default,
-needing no C runtime beside it. `dist/` in the repository holds an old 0.3.0
-build from before this was automated; it is not a release artifact.
+```powershell
+irm https://raw.githubusercontent.com/ecocee/Kode/main/install.ps1 | iex
+```
+
+`-Version`, `-Update` and `-Uninstall` work as in `docs/install.md`. The binary
+is not code-signed, so SmartScreen may ask once.
+
+**The published Windows artifact has not been run by hand on a Windows
+machine.** It is produced and smoke-tested by CI on `windows-latest` (the
+workflow runs `kode doctor`, `--version`, and a hello-world build before
+packaging), but that is not the same as a person installing it from the release
+and compiling a real program. Treat Windows as a preview until that check is
+recorded here. `dist/` in the repository holds an old 0.3.0 build from before
+this was automated; it is not a release artifact.

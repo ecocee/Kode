@@ -1,0 +1,198 @@
+# Installing Kode
+
+## One line
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh
+```
+
+```powershell
+irm https://raw.githubusercontent.com/ecocee/Kode/main/install.ps1 | iex
+```
+
+The installer downloads one archive from [GitHub
+Releases](https://github.com/ecocee/Kode/releases), checks it against the
+release's `SHA256SUMS.txt`, and installs the compiler. The installer itself
+needs only `curl` and `tar`; the compiler embeds the runtime archive, so there
+is no separate runtime to install.
+
+Compiling a program is a separate requirement: the released `kode` asks the
+machine for `clang` 15 or newer and a C linker (`cc`). The installer runs
+`kode doctor` at the end and warns, without failing, when they are missing. See
+[Requirements](../README.md#install).
+
+```bash
+kode --version
+kode run examples/hello.kode    # from a source checkout
+printf 'print("hello")\n' > hello.kode && kode run hello.kode
+```
+
+## Where it installs
+
+| | Unix (`install.sh`) | Windows (`install.ps1`) |
+|---|---|---|
+| Compiler | `~/.local/share/kode/versions/<tag>/kode` | `%LOCALAPPDATA%\Kode\versions\<tag>\kode.exe` |
+| Command | `~/.local/bin/kode` (symlink) | `%LOCALAPPDATA%\Kode\bin\kode.exe` (copy) |
+| Docs | beside the binary: `README.md`, `CHANGELOG.md`, `LICENSE` | same |
+
+`KODE_INSTALL_DIR` and `KODE_BIN_DIR` override the two directories; the script
+flags `--prefix` and `--bin-dir` (`-InstallDir`, `-BinDir`) do the same.
+Existing versions stay under `versions/`, so changing version never destroys the
+one that was working.
+
+### PATH
+
+If the bin directory is not already on `PATH`, the installer appends one marked
+block to the profile your login shell reads:
+
+| Shell | File |
+|---|---|
+| zsh (the macOS default) | `~/.zshrc` |
+| bash on Linux | `~/.bashrc` |
+| bash on macOS | `~/.bash_profile` |
+| fish | `~/.config/fish/config.fish` (only if the directory exists) |
+| anything else | `~/.profile` |
+
+The block is delimited by `# >>> kode installer >>>` and
+`# <<< kode installer <<<`, is written once no matter how many times you
+install, and is removed by `--uninstall`. A shell that is already open keeps its
+old `PATH`; open a new terminal or source the file. Windows writes the user
+`Path` variable (not the system one) and updates the current session.
+
+## Versions
+
+```bash
+# latest stable release
+curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh
+
+# a specific tag, with or without the leading v
+curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s -- --version 0.3.6
+
+# upgrade whatever is installed to the latest release
+curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s -- --update
+```
+
+```powershell
+.\install.ps1 -Version 0.3.6
+.\install.ps1 -Update
+```
+
+`--update` is the same download and verification as an install; it is named
+separately because that is the operation you mean. `KODE_VERSION` sets the same
+value as `--version` for scripted installs.
+
+"Latest" comes from the GitHub API. If the API is rate-limited or blocked, the
+installer follows the `/releases/latest` redirect instead; if neither works it
+stops and asks for `--version`.
+
+## Uninstall
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s -- --uninstall
+```
+
+```powershell
+.\install.ps1 -Uninstall
+```
+
+This removes the command, the version directory and the marked PATH block. It
+does not touch your programs, packages or shell history. If you installed with a
+custom prefix, pass the same `--prefix`/`--bin-dir` so the right files are
+removed.
+
+## Checksums
+
+Every release carries `SHA256SUMS.txt` listing every asset:
+
+```
+ad59729f9aaa07672568730b3f47a02c050be42eafdcce4b79d327359be568db  kode-v0.3.6-linux-x86_64.tar.gz
+82cee5731724441c26c4a4a930c8df2f9b46de11be9e428aafe81cd49f5cbfd2  kode-v0.3.6-macos-arm64.tar.gz
+805a99787e694bf89b585d15f461988479b75c3ea34d4454aca798b33932bf8a *kode-v0.3.6-windows-x86_64.tar.gz
+```
+
+The installer refuses to proceed when the archive is missing from the manifest,
+when the recorded digest is malformed, or when the download does not match. It
+verifies before extracting anything, and it checks that the extracted compiler
+runs and reports the requested version before linking it into `PATH`; a failed
+check leaves the previous installation untouched.
+
+To verify by hand:
+
+```bash
+curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.6/kode-v0.3.6-macos-arm64.tar.gz
+curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.6/SHA256SUMS.txt
+grep macos-arm64 SHA256SUMS.txt | shasum -a 256 -c -     # or sha256sum -c -
+```
+
+## Supported platforms
+
+Release assets follow one pattern: `kode-v<version>-<os>-<arch>.tar.gz`, with
+`<arch>` spelled `arm64` on macOS and `aarch64` on Linux (both use `x86_64`).
+
+| Platform | Asset | Published |
+|---|---|---|
+| macOS arm64 | `kode-v<version>-macos-arm64.tar.gz` | yes |
+| Linux x86-64 (glibc) | `kode-v<version>-linux-x86_64.tar.gz` | yes |
+| Windows x86-64 | `kode-v<version>-windows-x86_64.tar.gz` (contains `kode.exe`) | yes, preview |
+| Debian/Ubuntu x86-64 | `kode-v<version>-linux-x86_64.deb` | yes |
+| Linux arm64 | `kode-v<version>-linux-aarch64.tar.gz` | not built; build from source |
+| macOS x86-64 | `kode-v<version>-macos-x86_64.tar.gz` | not built; build from source |
+
+The installer maps the machine it is on to one of those asset names. On a
+platform with no published asset it stops and names the release page instead of
+downloading something that cannot run.
+
+Linux archives are built on Ubuntu 24.04 and need a glibc-based distribution. On
+musl (Alpine) the installer refuses with an explanation, because the binary
+would fail at the loader.
+
+A release is cut from a tagged commit, so the installer delivers that tree, not
+the tip of `main`. When the two differ, `kode --version` still reports the tag;
+build from source if you need a change that has not been released yet.
+
+`sh install.sh --print-platform` prints the asset platform the script detected,
+which is the fastest way to report a detection bug.
+
+## Windows notes
+
+`install.ps1` uses `tar.exe`, which is part of Windows 10 1803 and later, so no
+extra tool is required. It requires PowerShell 5.1 or newer. The binary is not
+code-signed; SmartScreen may ask for confirmation the first time it runs. The
+Windows build is produced by CI and has not been exercised by hand on a Windows
+machine — see `docs/windows.md`.
+
+## When the installer cannot help
+
+- **No asset for your platform.** Build from source:
+
+  ```bash
+  git clone https://github.com/ecocee/Kode.git
+  cd Kode
+  cargo build --release -p kode-cli
+  export PATH="$PWD/target/release:$PATH"
+  kode doctor
+  ```
+
+- **A version that does not exist.** The installer prints the release URL it
+  tried. Tags are listed at
+  <https://github.com/ecocee/Kode/releases>.
+- **A checksum mismatch.** Nothing was installed. Retry; if it persists, do not
+  run the archive and report it as a security issue per `SECURITY.md`.
+- **A proxy or mirror.** `KODE_RELEASES_URL` replaces
+  `https://github.com/<repo>/releases/download` and `KODE_API_URL` replaces the
+  API root; both must serve the same layout.
+
+## Release asset contract
+
+`.github/workflows/release.yml` publishes exactly:
+
+- `kode-v<tag>-linux-x86_64.tar.gz` and `.deb`
+- `kode-v<tag>-macos-arm64.tar.gz`
+- `kode-v<tag>-windows-x86_64.tar.gz`
+- `SHA256SUMS.txt`, one line per asset, `<sha256>  <name>` (a `*` before the
+  name is accepted, as `sha256sum` writes in binary mode)
+
+Each tarball contains `kode` (or `kode.exe`), `README.md`, `CHANGELOG.md` and
+`LICENSE` at its root, so extraction is the whole install. `docs/releasing.md`
+is the same contract from the release side; changing either one requires the
+other.

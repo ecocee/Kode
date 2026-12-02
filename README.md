@@ -6,7 +6,7 @@ counting explicit, and emits textual LLVM IR. The object is linked against a
 small C-ABI runtime, producing one native executable: no virtual machine, no
 garbage collector, and no runtime to install.
 
-- Current release: **0.3.6**, runtime ABI **0006**
+- Source version: **0.3.6**, runtime ABI **0006**
 - Development target: **0.4.0-alpha**
 - License: Apache-2.0
 
@@ -48,10 +48,28 @@ the linker keeps only what the program references.
 
 ## Install
 
-Prebuilt archives for macOS arm64 and Linux x86-64 are on the
-[releases page](https://github.com/ecocee/Kode/releases). Windows is a preview:
-it builds and passes the conformance suite on CI, but no Windows release artifact
-is published from this tree yet.
+```bash
+curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh
+```
+
+```powershell
+irm https://raw.githubusercontent.com/ecocee/Kode/main/install.ps1 | iex
+```
+
+The installer downloads the archive for this machine from GitHub Releases,
+verifies it against the release's `SHA256SUMS.txt`, installs under
+`~/.local/share/kode` (`%LOCALAPPDATA%\Kode` on Windows), and puts `kode` on
+`PATH`. `--version <tag>`, `--update` and `--uninstall` cover the rest; see
+[docs/install.md](docs/install.md) for layouts, checksum verification and
+platform support.
+
+```bash
+kode --version
+kode run hello.kode
+```
+
+Published: macOS arm64, Linux x86-64 (glibc, also a `.deb`), and Windows x86-64
+as a preview. Linux arm64 and macOS Intel build from source.
 
 From source:
 

@@ -25,9 +25,9 @@ binaries plus notes. Nothing is installed at run time.
    |---|---|---|
    | Linux x86-64 | `kode-<version>-linux-x86_64.tar.gz`, `kode-<version>-linux-x86_64.deb` | **built by CI** |
    | macOS Apple silicon (arm64) | `kode-<version>-macos-arm64.tar.gz` | **built by CI** |
-   | Linux aarch64 | `kode-<version>-linux-aarch64.tar.gz`, `kode-<version>-linux-aarch64.deb` | planned |
-   | macOS Intel | `kode-<version>-macos-x86_64.tar.gz`, `kode-<version>-macos-x86_64.dmg` | planned |
-   | Windows x86-64 | `kode-<version>-windows-x86_64.zip`, `kode-<version>-windows-x86_64.exe` | planned, unverified |
+   | Windows x86-64 | `kode-<version>-windows-x86_64.tar.gz` (contains `kode.exe`) | **built by CI**, never run by hand |
+   | Linux aarch64 | `kode-<version>-linux-aarch64.tar.gz`, `.deb` | planned |
+   | macOS Intel | `kode-<version>-macos-x86_64.tar.gz` | planned |
 
    Every published binary is smoke-tested **before** it is packaged, on the
    machine that built it: `kode doctor`, a `--version` that matches the tag, and
@@ -51,17 +51,33 @@ its operating system and architecture. That is the same trade the Go and Zig
 toolchains make: no VM, no shared runtime, nothing to install alongside it.
 
 Installers are the same shape other native toolchains ship: a tarball you unpack,
-a `.deb` you install on Linux, a `.dmg` you drop into `/Applications` on macOS, and
-a `.zip` plus a standalone `.exe` on Windows. Only the Linux shapes are produced
-by the workflow today; the others are planned and are listed as such above.
+a `.deb` you install on Linux, and a `.tar.gz` of `kode.exe` on Windows. The
+one-line scripts automate exactly that, and the `.dmg`/standalone `.exe` shapes
+remain planned.
 
-## Checksums
+## Checksums and the installer contract
 
 Each build machine writes `SHA256SUMS-<platform>.txt` for the files it produced
 (`sha256sum` on Linux, `shasum -a 256` on macOS), and the publish job merges
 them into one `SHA256SUMS.txt` for the release. Find a specific file with
 `grep kode-<version>-<platform> SHA256SUMS.txt`, then verify with
 `shasum -a 256 -c SHA256SUMS.txt` on macOS or `sha256sum -c` on Linux.
+
+The one-line installers (`install.sh`, `install.ps1`) are a consumer of this
+layout, not a second convention. They require, for every release:
+
+- the tag to contain `kode-<tag>-<os>-<arch>.tar.gz` for each published
+  platform, with the tag including its leading `v` (`kode-v0.3.6-...`);
+- `SHA256SUMS.txt` at the release root, listing every asset by file name;
+- the archive root to hold `kode` (or `kode.exe`) plus `README.md`,
+  `CHANGELOG.md` and `LICENSE`.
+
+The installers accept both `hash  name` and `hash *name` manifest lines, verify
+before extracting, and check that the extracted compiler reports the tag's
+version before putting it on `PATH`. A release that renames an asset, drops it
+from the manifest, or nests the binary in a directory breaks the installers;
+`docs/install.md` documents the same contract from the user's side, so change
+the two together.
 
 ## What a release does not include
 

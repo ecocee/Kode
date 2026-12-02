@@ -7,6 +7,30 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ### Added
 
+- **Kode installs with one line.** `install.sh` (macOS/Linux) and `install.ps1`
+  (Windows) fetch the archive for the machine from GitHub Releases, verify it
+  against the release's `SHA256SUMS.txt`, confirm that the extracted compiler
+  reports the requested version, and only then install it and put `kode` on
+  `PATH`. `--version`/`-Version` pins a tag, `--update`/`-Update` upgrades, and
+  `--uninstall`/`-Uninstall` removes the binary, the version directory and the
+  marked PATH block. No compiler, runtime or system package is installed
+  beside it: the released `kode` embeds the runtime archive.
+
+  The release layout is now a documented contract rather than a convention:
+  `kode-v<tag>-<os>-<arch>.tar.gz` plus `SHA256SUMS.txt`, with the binary at
+  the archive root. `docs/install.md` documents it from the user's side and
+  `docs/releasing.md` from the publisher's. The installers accept the
+  `hash  name` and `hash *name` forms the three build machines produce.
+
+  Verified on macOS 27.2 arm64 against the published `v0.3.6` release:
+  install, `kode --version`, and `kode run hello.kode` on a fresh `HOME`; a
+  second install (PATH block not duplicated), `--update`, `--print-platform`,
+  custom `--prefix`/`--bin-dir`, `--uninstall`, and a clean second uninstall.
+  Checksum mismatch, a 404 tag, and an unreachable host each exit 1 without
+  installing anything, and report which of the three happened. The Windows
+  script was reviewed but **not executed**: no Windows machine or PowerShell
+  was available in this pass.
+
 - **The conformance suite can run against a packaged SDK.** `KODE_TEST_BIN`
   overrides the compiler both harnesses drive, so the shipped pipeline (bundled
   code generator, LLVM, bundled LLD, embedded runtime) is what gets tested, not
