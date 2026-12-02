@@ -396,7 +396,7 @@ jobs:
     env:
       KODE_RELEASES_URL: http://127.0.0.1:8765
       KODE_API_URL: http://127.0.0.1:8765/api
-      TAG: v0.3.6
+      TAG: v0.3.7
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
 
@@ -462,7 +462,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sh install.sh --version 0.3.6 --dry-run
+          sh install.sh --version 0.3.7 --dry-run
 
       - name: Install
         shell: bash
@@ -470,9 +470,9 @@ jobs:
           set -euo pipefail
           export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME"
           rm -rf "$RUNNER_TEMP/kodeinst"
-          KODE_INSTALL_DIR="$RUNNER_TEMP/kodeinst/root" KODE_BIN_DIR="$RUNNER_TEMP/kodeinst/bin" sh install.sh --version 0.3.6
+          KODE_INSTALL_DIR="$RUNNER_TEMP/kodeinst/root" KODE_BIN_DIR="$RUNNER_TEMP/kodeinst/bin" sh install.sh --version 0.3.7
           test -x "$RUNNER_TEMP/kodeinst/bin/kode"
-          "$RUNNER_TEMP/kodeinst/bin/kode" --version | grep -q 'kode 0.3.6'
+          "$RUNNER_TEMP/kodeinst/bin/kode" --version | grep -q 'kode 0.3.7'
 
       - name: Checksum failure is rejected
         shell: bash
@@ -542,8 +542,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $tag = 'v0.3.6'
-          $version = '0.3.6'
+          $tag = 'v0.3.7'
+          $version = '0.3.7'
           $root = Join-Path $env:RUNNER_TEMP 'synthrel'
           if (Test-Path $root) { Remove-Item -Recurse -Force $root }
           New-Item -ItemType Directory -Path $root | Out-Null
@@ -552,7 +552,7 @@ jobs:
 
           # A minimal kode.exe that reports the version install.ps1 expects.
           $src = Join-Path $env:RUNNER_TEMP 'kode.cs'
-          [IO.File]::WriteAllText($src, [Text.Encoding]::ASCII.GetString([Convert]::FromBase64String('dXNpbmcgU3lzdGVtOwpjbGFzcyBQcm9ncmFtIHsKICAgIHN0YXRpYyBpbnQgTWFpbihzdHJpbmdbXSBhcmdzKSB7CiAgICAgICAgaWYgKGFyZ3MuTGVuZ3RoID4gMCAmJiBhcmdzWzBdID09ICItLXZlcnNpb24iKSB7CiAgICAgICAgICAgIENvbnNvbGUuV3JpdGVMaW5lKCJrb2RlIDAuMy42Iik7CiAgICAgICAgfQogICAgICAgIHJldHVybiAwOwogICAgfQp9Cg==')))
+          [IO.File]::WriteAllText($src, [Text.Encoding]::ASCII.GetString([Convert]::FromBase64String('dXNpbmcgU3lzdGVtOwpjbGFzcyBQcm9ncmFtIHsKICAgIHN0YXRpYyBpbnQgTWFpbihzdHJpbmdbXSBhcmdzKSB7CiAgICAgICAgaWYgKGFyZ3MuTGVuZ3RoID4gMCAmJiBhcmdzWzBdID09ICItLXZlcnNpb24iKSB7CiAgICAgICAgICAgIENvbnNvbGUuV3JpdGVMaW5lKCJrb2RlIDAuMy43Iik7CiAgICAgICAgfQogICAgICAgIHJldHVybiAwOwogICAgfQp9Cg==')))
           $csc = (Get-ChildItem 'C:\Windows\Microsoft.NET\Framework*\v*\csc.exe' -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
           if (-not $csc) { $csc = (Get-Command csc.exe -ErrorAction SilentlyContinue).Source }
           if (-not $csc) { throw 'csc.exe not found' }
@@ -576,7 +576,7 @@ jobs:
           # Fake GitHub releases/latest endpoint for -Update / default installs.
           $apiDir = Join-Path $root 'api'
           New-Item -ItemType Directory -Path $apiDir | Out-Null
-          '{"tag_name":"v0.3.6"}' | Set-Content -LiteralPath (Join-Path $apiDir 'latest') -Encoding ASCII
+          '{"tag_name":"v0.3.7"}' | Set-Content -LiteralPath (Join-Path $apiDir 'latest') -Encoding ASCII
 
           # A second release whose manifest hash does not match its archive.
           $badTag = 'v0.3.7'
@@ -621,12 +621,12 @@ jobs:
             }
           }
 
-          .\install.ps1 -Version 0.3.6 -InstallDir $inst -BinDir $bin
+          .\install.ps1 -Version 0.3.7 -InstallDir $inst -BinDir $bin
 
           $exe = Join-Path $bin 'kode.exe'
           if (-not (Test-Path -LiteralPath $exe)) { throw 'kode.exe missing after install' }
           $reported = & $exe --version
-          if ("$reported" -ne 'kode 0.3.6') { throw "unexpected version output: '$reported'" }
+          if ("$reported" -ne 'kode 0.3.7') { throw "unexpected version output: '$reported'" }
 
           $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
           $onPath = @($userPath -split ';' | Where-Object { $_.TrimEnd('\', '/') -eq $bin.TrimEnd('\', '/') }).Count -gt 0
@@ -640,7 +640,7 @@ jobs:
           $inst = Join-Path $env:RUNNER_TEMP 'kode-ci-dryrun'
           $bin = Join-Path $inst 'bin'
           if (Test-Path $inst) { Remove-Item -Recurse -Force $inst }
-          .\install.ps1 -Version 0.3.6 -DryRun -InstallDir $inst -BinDir $bin
+          .\install.ps1 -Version 0.3.7 -DryRun -InstallDir $inst -BinDir $bin
           if (Test-Path $inst) { throw 'dry run created files' }
           Write-Host 'dry run OK'
 
@@ -651,9 +651,9 @@ jobs:
           $inst = Join-Path $env:RUNNER_TEMP 'kode-ci-offline'
           $bin = Join-Path $inst 'bin'
           if (Test-Path $inst) { Remove-Item -Recurse -Force $inst }
-          $archive = Join-Path $env:RUNNER_TEMP 'kode-v0.3.6-windows-x86_64.tar.gz'
-          Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'synthrel\v0.3.6\kode-v0.3.6-windows-x86_64.tar.gz') -Destination $archive -Force
-          Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'synthrel\v0.3.6\SHA256SUMS.txt') -Destination (Join-Path $env:RUNNER_TEMP 'SHA256SUMS.txt') -Force
+          $archive = Join-Path $env:RUNNER_TEMP 'kode-v0.3.7-windows-x86_64.tar.gz'
+          Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'synthrel\v0.3.7\kode-v0.3.7-windows-x86_64.tar.gz') -Destination $archive -Force
+          Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'synthrel\v0.3.7\SHA256SUMS.txt') -Destination (Join-Path $env:RUNNER_TEMP 'SHA256SUMS.txt') -Force
           .\install.ps1 -From $archive -InstallDir $inst -BinDir $bin
           if (-not (Test-Path -LiteralPath (Join-Path $bin 'kode.exe'))) { throw 'offline install missing binary' }
           Write-Host 'offline install OK'

@@ -16,7 +16,7 @@ describes.
 <!-- generated:facts:begin -->
 | Measure | Value |
 | --- | --- |
-| Version | 0.3.6 |
+| Version | 0.3.7 |
 | Rust | 130 files, 38715 lines |
 | Kode in the port | 64 files, 13252 lines |
 | Kode in the port, examples and tests | 17016 lines |
