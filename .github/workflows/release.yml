@@ -339,6 +339,36 @@ jobs:
           rm SHA256SUMS-linux.txt SHA256SUMS-macos.txt SHA256SUMS-windows.txt
           cat SHA256SUMS.txt
 
+      # install.sh and install.ps1 derive the file name from the platform, so a
+      # renamed archive, a missing manifest line or a binary moved into a
+      # subdirectory breaks every one-line install. Fail the release here
+      # instead of after users hit it.
+      - name: Check the layout the installers expect
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd artifacts
+          status=0
+          for osarch in linux-x86_64 macos-arm64 windows-x86_64; do
+            asset=$(ls kode-*-${osarch}.tar.gz 2>/dev/null | head -n 1 || true)
+            if [ -z "$asset" ]; then
+              echo "::error::no archive for ${osarch} (installers look for kode-<tag>-${osarch}.tar.gz)"
+              status=1
+              continue
+            fi
+            if ! grep -qE "[[:space:]]\*?${asset}$" SHA256SUMS.txt; then
+              echo "::error::${asset} is missing from SHA256SUMS.txt"
+              status=1
+            fi
+            want=kode
+            [ "$osarch" = windows-x86_64 ] && want=kode.exe
+            if ! tar -tzf "$asset" | grep -qx "./${want}"; then
+              echo "::error::${asset} does not have ./${want} at its root"
+              status=1
+            fi
+          done
+          exit $status
+
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:

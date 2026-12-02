@@ -339,3 +339,53 @@ jobs:
             target/selfhost/stage0.txt
             target/selfhost/stage1.txt
           if-no-files-found: error
+
+  # The one-line installers are the first thing a new user runs, and a broken
+  # one is invisible until somebody tries it. Check that the POSIX script parses
+  # and that detection maps each runner to the asset name the release workflow
+  # publishes for that same platform.
+  installer:
+    name: installer (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            runner: ubuntu-latest
+          - platform: macos-arm64
+            runner: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install.sh parses and detects ${{ matrix.platform }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh -n install.sh
+          got=$(sh install.sh --print-platform)
+          echo "detected: $got"
+          test "$got" = "${{ matrix.platform }}"
+
+  # Parsing the PowerShell script catches syntax and encoding errors on the
+  # platform that runs it. It is not installed here: that needs a published
+  # release, which is a release check rather than a per-commit one.
+  installer-powershell:
+    name: installer (Windows PowerShell parse)
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install.ps1 parses
+        shell: pwsh
+        run: |
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD 'install.ps1'), [ref]$null, [ref]$errors)
+          if ($errors) {
+            $errors | ForEach-Object { Write-Host "::error::$_" }
+            exit 1
+          }
+          Write-Host 'install.ps1 parses'
