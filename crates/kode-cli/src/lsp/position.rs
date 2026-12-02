@@ -80,9 +80,8 @@ pub fn path_from_uri(uri: &str) -> Option<PathBuf> {
     Some(PathBuf::from(path))
 }
 
-/// Path -> `file://` URI. Kept for features that need to name another file
-/// (go-to-definition), and covered by the tests below.
-#[allow(dead_code)]
+/// Path -> `file://` URI, for the locations of another file (diagnostics,
+/// go-to-definition).
 pub fn uri_from_path(path: &std::path::Path) -> String {
     let text = path
         .canonicalize()

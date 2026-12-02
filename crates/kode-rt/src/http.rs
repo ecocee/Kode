@@ -12,10 +12,6 @@ use crate::http_wire::{checked_port, event_loop, tls_event_loop, Request};
 use crate::object::{kode_release, Header};
 use crate::string::{bytes, from_bytes, from_external};
 
-// `router.rs` and tests import it from here.
-#[allow(unused_imports)]
-pub(crate) use crate::http_wire::status_text;
-
 type Handler = extern "C" fn(*mut Header, *mut Header, *mut Header) -> *mut Header;
 
 fn call_handler(handler: Handler, req: &Request) -> (i64, Vec<u8>, Vec<u8>) {

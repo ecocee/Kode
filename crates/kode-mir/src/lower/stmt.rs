@@ -740,6 +740,3 @@ impl<'a> Lowerer<'a> {
         self.switch(join);
     }
 }
-
-#[allow(dead_code)]
-fn _unused(_: &ExprKind) {}
