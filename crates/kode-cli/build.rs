@@ -250,7 +250,7 @@ fn build_runtime(workspace: &Path, triple: &str, profile: &str) -> Result<PathBu
 
         for part in rest[..end].split(',') {
             let name = part.trim().trim_matches('"');
-            if name.ends_with(".a") {
+            if name.ends_with(".a") || name.ends_with(".lib") {
                 found.push(PathBuf::from(name));
             }
         }

@@ -21,8 +21,8 @@ set -eu
 targets="${KODE_PACK_TARGETS:-linux-x86_64 linux-aarch64 linux-x86_64-musl linux-aarch64-musl}"
 out="${KODE_PACKS_OUT:-/tmp/kode-packs}"
 zig="${KODE_ZIG:-/tmp/k4-zig/zig}"
-cargo="${CARGO_HOME:-/tmp/k4-cargo}"
-rustup="${RUSTUP_HOME:-/tmp/k4-rustup}"
+cargo="${CARGO_HOME:-$HOME/.cargo}"
+rustup="${RUSTUP_HOME:-$HOME/.rustup}"
 # The compiler's runtime record. package.sh cross-checks every pack against the
 # SDK's own VERSION line, so a pack built from another ABI cannot ship.
 abi="${KODE_RUNTIME_ABI:-0006}"

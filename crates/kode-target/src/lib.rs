@@ -420,6 +420,8 @@ mod tests {
     #[test]
     fn a_pack_makes_a_foreign_target_buildable() {
         let mut spec = *TargetSpec::by_name("linux-arm64").unwrap_or(&LINUX_AARCH64);
+        // Keep the target foreign on every host so the assertion is stable.
+        spec.triple = "kode-test-foreign-triple";
         assert!(!spec.is_host(), "this test needs a foreign target");
         spec.pack = Some("linux-aarch64-gnu");
         assert_eq!(
@@ -506,10 +508,13 @@ mod tests {
 
     #[test]
     fn a_foreign_target_is_refused_with_an_actionable_message() {
-        let err = TargetSpec::by_name("linux-x86_64")
-            .unwrap()
-            .check()
-            .unwrap_err();
+        // Force the target to be foreign on every host: a host triple never
+        // matches this sentinel, and no pack is attached, so it has no runtime
+        // archive and `check()` must refuse it with an actionable message.
+        let mut spec = *TargetSpec::by_name("linux-x86_64").unwrap();
+        spec.triple = "kode-test-foreign-triple";
+        spec.pack = None;
+        let err = spec.check().unwrap_err();
         assert!(err.contains("cross-compiling"), "{err}");
         assert!(err.contains("runtime archive"), "{err}");
     }
