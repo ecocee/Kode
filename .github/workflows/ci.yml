@@ -611,6 +611,16 @@ jobs:
             [Environment]::SetEnvironmentVariable('Path', ($parts -join ';'), 'User')
           }
 
+          # Ensure the synthetic release server is still serving (it can be
+          # reaped between steps on the Windows runner).
+          $root = Join-Path $env:RUNNER_TEMP 'synthrel'
+          try { Invoke-WebRequest -Uri 'http://127.0.0.1:8765/' -UseBasicParsing -TimeoutSec 2 | Out-Null } catch {
+            $proc = Start-Process -FilePath python -ArgumentList '-m','http.server','8765','--directory',$root -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $env:RUNNER_TEMP 'http.log') -RedirectStandardError (Join-Path $env:RUNNER_TEMP 'http.err')
+            for ($i = 0; $i -lt 20; $i++) {
+              try { Invoke-WebRequest -Uri 'http://127.0.0.1:8765/' -UseBasicParsing -TimeoutSec 2 | Out-Null; break } catch { Start-Sleep -Milliseconds 500 }
+            }
+          }
+
           .\install.ps1 -Version 0.3.6 -InstallDir $inst -BinDir $bin
 
           $exe = Join-Path $bin 'kode.exe'
@@ -641,6 +651,11 @@ jobs:
           $inst = Join-Path $env:RUNNER_TEMP 'kode-ci-offline'
           $bin = Join-Path $inst 'bin'
           if (Test-Path $inst) { Remove-Item -Recurse -Force $inst }
+          $root = Join-Path $env:RUNNER_TEMP 'synthrel'
+          try { Invoke-WebRequest -Uri 'http://127.0.0.1:8765/' -UseBasicParsing -TimeoutSec 2 | Out-Null } catch {
+            $proc = Start-Process -FilePath python -ArgumentList '-m','http.server','8765','--directory',$root -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $env:RUNNER_TEMP 'http.log') -RedirectStandardError (Join-Path $env:RUNNER_TEMP 'http.err')
+            for ($i = 0; $i -lt 20; $i++) { try { Invoke-WebRequest -Uri 'http://127.0.0.1:8765/' -UseBasicParsing -TimeoutSec 2 | Out-Null; break } catch { Start-Sleep -Milliseconds 500 } }
+          }
           $archive = Join-Path $env:RUNNER_TEMP 'kode-v0.3.6-windows-x86_64.tar.gz'
           Invoke-WebRequest -Uri 'http://127.0.0.1:8765/v0.3.6/kode-v0.3.6-windows-x86_64.tar.gz' -OutFile $archive -UseBasicParsing
           Invoke-WebRequest -Uri 'http://127.0.0.1:8765/v0.3.6/SHA256SUMS.txt' -OutFile (Join-Path $env:RUNNER_TEMP 'SHA256SUMS.txt') -UseBasicParsing
