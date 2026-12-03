@@ -36,6 +36,11 @@ path as the last argument to put it elsewhere.
 tools/sdk/build.sh --packs /tmp/k4-packs /tmp/kode-sdk
 ```
 
+`--jobs` limits both the LLVM build and cargo; without it they use every core.
+`tools/sdk/build.sh --jobs 1` keeps a laptop quiet, at the cost of a much slower
+LLVM build (a full build on one core takes hours, so point `--llvm` at an existing
+tree when you only need the code generator, compiler and packaging).
+
 The same work, step by step, when a piece needs to be built or inspected on its
 own:
 

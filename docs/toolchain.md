@@ -118,6 +118,11 @@ tools/sdk/build.sh /tmp/kode-sdk   # somewhere else
 tools/sdk/build.sh --llvm /tmp/llvm-build --kode target/release/kode /tmp/kode-sdk
 ```
 
+`--jobs N` limits both the LLVM build and cargo. `--jobs 1` keeps the machine
+quiet, but a full LLVM build on one core takes hours; prefer an existing LLVM tree
+for `--llvm` when only the code generator, compiler and packaging need to run. For
+a direct `cargo build`, `-j 1` or `CARGO_BUILD_JOBS=1` does the same.
+
 The same work happens step by step, when a piece needs to be built or inspected on
 its own. Nothing is installed system-wide and nothing touches a global Rust, Clang,
 Zig, LLVM or package installation. The LLVM source archive is verified against the

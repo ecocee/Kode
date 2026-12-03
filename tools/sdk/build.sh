@@ -39,7 +39,9 @@ tools/sdk/build.sh [--llvm <build>] [--packs <dir>] [--kode <bin>] [--jobs N] [o
            (default: $KODE_LLVM_BUILD, then $KODE_LLVM_WORK/build)
   --packs  optional directory of built runtime packs
   --kode   release `kode` binary (default: build it with cargo)
-  --jobs   parallel LLVM build jobs when LLVM has to be built
+  --jobs   parallel jobs for the LLVM and cargo builds (default: every core).
+           Use `--jobs 1` on a laptop that should stay quiet; a full LLVM
+           build on one core can take hours, so reuse a built tree when you can.
   output   optional; default ./kode-sdk
 USAGE
 }
@@ -145,7 +147,13 @@ echo "sdk/build: building kode-codegen against $llvm"
 
 if [ -z "$kode" ]; then
   echo "sdk/build: building the release compiler"
-  ( cd "$repo_root" && cargo build --release -p kode-cli )
+  # cargo defaults to every logical core. --jobs applies here too, so a
+  # `--jobs 1` build does not go from one compiler process to ten.
+  if [ -n "$jobs" ]; then
+    ( cd "$repo_root" && cargo build --release -p kode-cli -j "$jobs" )
+  else
+    ( cd "$repo_root" && cargo build --release -p kode-cli )
+  fi
   kode="$repo_root/target/release/kode"
 fi
 [ -f "$kode" ] || { echo "sdk/build: $kode is not a kode binary" >&2; exit 1; }
