@@ -1,0 +1,40 @@
+// A worker that returns before sending a result must not hang the collector.
+// The collector waits for the worker, closes the channel and stops on the
+// close, so it collects whatever the worker actually sent.
+fn worker(jobs: Channel<int>, out: Channel<string>, count: int) {
+    for i in 0..count {
+        n = recv(jobs)
+        if n == 2 {
+            return
+        }
+        send(out, "job ${n}")
+    }
+}
+
+jobs: Channel<int> = channel()
+out: Channel<string> = channel()
+
+w = spawn worker(jobs, out, 3)
+
+for n in 1..=3 {
+    send(jobs, n)
+}
+close(jobs)
+
+await w
+close(out)
+
+results: [string] = []
+while true {
+    try {
+        results.add(recv(out))
+    } catch e {
+        break
+    }
+}
+results.sort()
+
+print("collected ${results.len()}")
+for line in results {
+    print(line)
+}

@@ -1016,3 +1016,11 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 - Windows SDK tool names now resolve without external tools.
 - Release metadata identifies the source version as 0.3.8.
+
+### Fixed
+
+- **The pipeline example no longer assumes every worker sends its full share.**
+  It now waits for the workers, closes the results channel and collects until
+  `recv` reports the close, so a worker that exits early ends the collector
+  instead of leaving it blocked on `recv` forever. A run-pass test
+  (`tests/run-pass/channel_early_exit`) covers the early-exit case.

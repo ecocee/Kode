@@ -2,6 +2,11 @@
 // Run it with: kode run examples/pipeline.kode
 //
 // Tasks share state only through channels: there are no data races.
+//
+// The collector does not assume that each worker sends a fixed number of
+// results. Workers finish first, the results channel is closed, and `recv`
+// reports the close as a catchable error; a worker that exits early therefore
+// ends the loop instead of leaving the collector waiting forever.
 fn worker(jobs: Channel<int>, out: Channel<string>, count: int) {
     for i in 0..count {
         n = recv(jobs)
@@ -22,19 +27,27 @@ w3 = spawn worker(jobs, out, JOBS / WORKERS)
 for n in 1..=JOBS {
     send(jobs, n)
 }
+close(jobs)
 
-// Collect first, then sort, so the output does not depend on thread timing.
-results: [string] = []
-for i in 0..JOBS {
-    results.add(recv(out))
-}
-results.sort()
-
+// Wait for every worker, then close the results channel. No worker can send
+// after this point, so closing here cannot race with a send.
 await w1
 await w2
 await w3
-close(jobs)
 close(out)
+
+// Collect first, then sort, so the output does not depend on thread timing.
+results: [string] = []
+while true {
+    try {
+        results.add(recv(out))
+    } catch e {
+        // A closed, empty channel is how a collector learns there is no more
+        // work, even when a worker took fewer jobs than it was offered.
+        break
+    }
+}
+results.sort()
 
 print("results from ${WORKERS} workers:")
 for line in results {
