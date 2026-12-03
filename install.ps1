@@ -238,9 +238,16 @@ function Install-Kode([string]$Tag) {
         & $tarPath -xzf $archive -C $unpack
         if ($LASTEXITCODE -ne 0) { Fail "cannot extract $asset" }
 
-        $exe = Join-Path $unpack 'kode.exe'
+        # Two layouts: the managed SDK (bin\kode.exe beside bin\kode-codegen.exe
+        # and lib\) or the older single-binary archive (kode.exe at the root).
+        $sdkExe = Join-Path $unpack 'bin\kode.exe'
+        if (Test-Path -LiteralPath $sdkExe) {
+            $exe = $sdkExe
+        } else {
+            $exe = Join-Path $unpack 'kode.exe'
+        }
         if (-not (Test-Path -LiteralPath $exe)) {
-            Fail "$asset does not contain kode.exe; nothing was installed"
+            Fail "$asset does not contain kode.exe (at the root or under bin\); nothing was installed"
         }
 
         $reported = & $exe --version 2>$null
@@ -256,7 +263,12 @@ function Install-Kode([string]$Tag) {
 
         New-Item -ItemType Directory -Path $Bin -Force | Out-Null
         $installed = Join-Path $Bin 'kode.exe'
-        Copy-Item -LiteralPath (Join-Path $dest 'kode.exe') -Destination $installed -Force
+        $destExe = if (Test-Path -LiteralPath (Join-Path $dest 'bin\kode.exe')) {
+            Join-Path $dest 'bin\kode.exe'
+        } else {
+            Join-Path $dest 'kode.exe'
+        }
+        Copy-Item -LiteralPath $destExe -Destination $installed -Force
         Set-Content -LiteralPath (Join-Path $Root 'current') -Value $Tag -Encoding ASCII
         Write-Step "  installed $installed"
 

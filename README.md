@@ -80,7 +80,9 @@ irm https://raw.githubusercontent.com/ecocee/Kode/main/install.ps1 | iex
 The installer downloads the archive for this machine from GitHub Releases,
 verifies it against the release's `SHA256SUMS.txt`, installs under
 `~/.local/share/kode` (`%LOCALAPPDATA%\Kode` on Windows), and puts `kode` on
-`PATH`. `--version <tag>`, `--update` and `--uninstall` cover the rest; see
+`PATH`. It accepts both release layouts: the single binary, and the
+self-contained SDK (`bin/kode` beside `bin/kode-codegen`, the LLD flavour and
+`lib/libLLVM.*`), where the compiler needs no clang or LLVM installation. `--version <tag>`, `--update` and `--uninstall` cover the rest; see
 [docs/install.md](docs/install.md) for layouts, checksum verification and
 platform support.
 

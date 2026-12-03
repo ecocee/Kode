@@ -1021,6 +1021,11 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ### Changed
 
+- **Both installers accept a self-contained SDK archive.** When the archive
+  holds `bin/kode` beside `bin/kode-codegen`, LLD and `lib/libLLVM.*`, the
+  installer links that `bin/kode` and the compiler uses the bundled backend and
+  linker instead of asking for clang. The single-binary layout still installs as
+  before.
 - Windows SDK tool names now resolve without external tools.
 - Release metadata identifies the source version as 0.3.8.
 

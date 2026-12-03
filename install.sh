@@ -647,8 +647,18 @@ The archive is corrupt or has been tampered with; nothing was installed."
     mkdir -p "$unpack"
     tar -xzf "$archive" -C "$unpack" || die "cannot extract ${asset}"
 
-    binary="${unpack}/${exe}"
-    [ -f "$binary" ] || die "${asset} does not contain ${exe}; nothing was installed"
+    # Two archive layouts are accepted: the managed SDK (`bin/kode` beside
+    # `bin/kode-codegen` and `lib/`) and the older single-binary archive
+    # (`kode` at the root). The SDK form is preferred because the compiler then
+    # finds its bundled backend instead of asking the machine for clang.
+    if [ -f "${unpack}/bin/${exe}" ]; then
+        binary="${unpack}/bin/${exe}"
+        dest_exe="${dest}/bin/${exe}"
+    else
+        binary="${unpack}/${exe}"
+        dest_exe="${dest}/${exe}"
+    fi
+    [ -f "$binary" ] || die "${asset} does not contain ${exe} (at the root or under bin/); nothing was installed"
     chmod 755 "$binary" 2>/dev/null || true
 
     # A binary for the wrong architecture, or one linked against a newer libc,
@@ -665,26 +675,28 @@ The archive is corrupt or has been tampered with; nothing was installed."
     staged="${dest}.new.$$"
     rm -rf "$staged"
     mkdir -p "$staged"
-    # The archive's contents are kode, README.md, CHANGELOG.md and LICENSE.
+    # The archive holds either the SDK (bin/, lib/, VERSION) or the older
+    # single binary plus README.md, CHANGELOG.md and LICENSE. Both are copied
+    # whole: the bundled tools must stay beside the compiler.
     cp -R "${unpack}/." "${staged}/" || die "cannot move the extracted files into ${staged}"
     rm -rf "$dest"
     mv "$staged" "$dest"
     printf '%s\n' "$tag" >"${INSTALL_ROOT}/current"
 
-    if ! ln -sfn "${dest}/${exe}" "$link" 2>/dev/null; then
+    if ! ln -sfn "$dest_exe" "$link" 2>/dev/null; then
         # Filesystems without symlinks (some Windows shells) get a copy.
-        cp "${dest}/${exe}" "$link" || die "cannot write ${link}"
+        cp "$dest_exe" "$link" || die "cannot write ${link}"
     fi
-    say "  installed ${dest}/${exe}"
+    say "  installed ${dest_exe}"
 
     add_to_path
 
     # Installing the compiler and being able to compile are two different
     # things: the released binary still asks the machine for clang and a C
     # linker. Say so once, without failing an install that worked.
-    if ! "${dest}/${exe}" doctor >/dev/null 2>&1; then
+    if ! "$dest_exe" doctor >/dev/null 2>&1; then
         warn "Kode is installed, but this machine is not ready to compile programs."
-        warn "Run \`kode doctor\` to see the missing piece; \`kode run\` needs clang 15+ and a C linker."
+        warn "Run \`kode doctor\` to see the missing piece; the SDK archive bundles a backend, a single-binary archive needs clang 15+ and a C linker."
     fi
 
     say ""

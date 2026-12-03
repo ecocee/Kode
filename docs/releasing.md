@@ -87,8 +87,10 @@ layout, not a second convention. They require, for every release:
 - the tag to contain `kode-<tag>-<os>-<arch>.tar.gz` for each published
   platform, with the tag including its leading `v` (`kode-v0.3.8-...`);
 - `SHA256SUMS.txt` at the release root, listing every asset by file name;
-- the archive root to hold `kode` (or `kode.exe`) plus `README.md`,
-  `CHANGELOG.md` and `LICENSE`.
+- the archive root to hold either the single binary (`kode` / `kode.exe`) plus
+  `README.md`, `CHANGELOG.md` and `LICENSE`, or the self-contained SDK layout
+  (`bin/kode` beside `bin/kode-codegen`, the platform's LLD flavour and
+  `lib/libLLVM.*`). The installers accept both and link `bin/kode` when present.
 
 The installers accept both `hash  name` and `hash *name` manifest lines, verify
 before extracting, and check that the extracted compiler reports the tag's
@@ -102,5 +104,9 @@ the two together.
 - A package registry. Dependencies are `path` dependencies today; see
   `docs/adr/0025-git-dependencies.md` for the order of work.
 - A cross-compilation sysroot. Build on the platform you ship, as the matrix does.
-- Windows binaries built with MSVC. MinGW-w64 is the supported path
-  (`docs/windows.md`).
+- **A self-contained SDK archive published automatically.** `tools/sdk/build.sh`
+  produces one from a checkout, and both installers can install it, but the
+  release matrix still publishes the single-binary layout: a Linux SDK needs a
+  glibc sysroot pack, Windows needs a working `windows-x86_64` runtime pack
+  (`aws-lc`), and macOS still links against the machine's SDK. Until those are
+  solved, the released compiler keeps needing clang 15+ and a C linker.

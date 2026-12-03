@@ -40,6 +40,18 @@ flags `--prefix` and `--bin-dir` (`-InstallDir`, `-BinDir`) do the same.
 Existing versions stay under `versions/`, so changing version never destroys the
 one that was working.
 
+When the release archive is the self-contained SDK, the install directory also
+holds `bin/kode-codegen`, the LLD flavour and `lib/libLLVM.*`, and `kode` uses
+them instead of asking the machine for clang. To install such an SDK from a
+checkout today, build it and install the archive:
+
+```sh
+tools/sdk/build.sh /tmp/kode-sdk          # or --jobs 1 on a laptop
+tar -czf kode-v0.3.8-macos-arm64.tar.gz -C /tmp/kode-sdk .
+(cd /tmp && shasum -a 256 kode-v0.3.8-macos-arm64.tar.gz > SHA256SUMS.txt)
+sh install.sh --from /tmp/kode-v0.3.8-macos-arm64.tar.gz --sums /tmp/SHA256SUMS.txt
+```
+
 ### PATH
 
 If the bin directory is not already on `PATH`, the installer appends one marked
@@ -305,7 +317,16 @@ write.
 - `SHA256SUMS.txt`, one line per asset, `<sha256>  <name>` (a `*` before the
   name is accepted, as `sha256sum` writes in binary mode)
 
-Each tarball contains `kode` (or `kode.exe`), `README.md`, `CHANGELOG.md` and
-`LICENSE` at its root, so extraction is the whole install. `docs/releasing.md`
-is the same contract from the release side; changing either one requires the
-other.
+A tarball uses one of two layouts, and both installers accept either:
+
+- **Self-contained SDK:** `bin/kode` (or `bin/kode.exe`) beside `bin/kode-codegen`,
+  the LLD flavour for the platform, `lib/libLLVM.*`, `VERSION` and `README.md`,
+  `CHANGELOG.md`, `LICENSE`. The compiler finds its bundled backend and linker
+  from its own location, so it does not need clang or an LLVM installation.
+- **Single binary:** `kode` (or `kode.exe`) at the root with the three documents.
+  The released compiler then asks the machine for clang 15+ and a C linker.
+
+The installer links `bin/kode` when it exists and `kode` otherwise, and copies
+the whole archive either way, so the bundled tools stay beside the compiler.
+`docs/releasing.md` is the same contract from the release side; changing either
+one requires the other.
