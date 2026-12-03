@@ -12,11 +12,32 @@ modifies a global Rust, Clang, Zig, LLVM or package installation.
 | `tools/llvm/pins.env` | the pinned LLVM version and the SHA-256 of its source archive, verified on every build |
 | `tools/kode-codegen/kode-codegen.c` | the linker's object generator, written in C against the LLVM C API (no clang, no C frontend) |
 | `tools/kode-codegen/build.sh` | builds `kode-codegen` against a built LLVM |
+| `tools/sdk/build.sh` | one command: builds `kode-codegen` and the release compiler, then packages the managed SDK (building LLVM first when it is missing) |
 | `tools/sdk/package.sh` | assembles a managed installation from a built LLVM, the built `kode` and optional packs |
 | `tools/packs/build-packs.sh` | cross-builds `kode-rt` into a pack directory for each target, with a `pack.toml` and a SHA-256 digest |
 | `crates/kode-toolchain/` | resolves bundles vs system tools at run time, so the same `kode` binary works in either mode (see `crates/kode-toolchain/src/lib.rs`) |
 
 ## How a checkout reproduces the toolchain
+
+One command builds the code generator, the release compiler and the SDK:
+
+```sh
+tools/sdk/build.sh
+```
+
+It reuses a complete LLVM tree from `$KODE_LLVM_BUILD` or
+`${KODE_LLVM_WORK:-$HOME/.cache/kode/llvm}/build`; when neither exists it runs
+`tools/llvm/build.sh` first (about 35 minutes). A copied build tree that has
+`libLLVM` and `lld` but no generated headers has just the headers rebuilt, so an
+existing library is not thrown away. The output defaults to `./kode-sdk`; pass a
+path as the last argument to put it elsewhere.
+
+```sh
+tools/sdk/build.sh --packs /tmp/k4-packs /tmp/kode-sdk
+```
+
+The same work, step by step, when a piece needs to be built or inspected on its
+own:
 
 ```sh
 # 1. Pinned LLVM + LLD, verified against the digest in pins.env.

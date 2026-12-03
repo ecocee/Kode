@@ -1012,6 +1012,13 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ## 0.3.8 — 2026-12-03
 
+### Added
+
+- **One command builds the native toolchain.** `tools/sdk/build.sh` reuses or
+  builds LLVM, builds `kode-codegen` and the release compiler, packages the SDK
+  and verifies it with `tools/sdk/verify.sh`. A copied LLVM build tree without
+  generated headers has only the headers rebuilt, so an existing `libLLVM` is kept.
+
 ### Changed
 
 - Windows SDK tool names now resolve without external tools.

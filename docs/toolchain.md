@@ -104,10 +104,24 @@ with it.
 
 ## Reproducing the toolchain
 
-A clean checkout plus `tools/llvm/build.sh` then `tools/sdk/package.sh` builds the
-whole thing. Nothing is installed system-wide and nothing touches a global Rust,
-Clang, Zig, LLVM or package installation. The LLVM source archive is verified against
-the SHA-256 pinned in `tools/llvm/pins.env` before it is extracted.
+A clean checkout plus `tools/sdk/build.sh` builds the whole thing in one command.
+It builds `kode-codegen` and the release compiler, then packages the SDK, running
+`tools/llvm/build.sh` first when there is no complete LLVM build tree to reuse
+(`$KODE_LLVM_BUILD`, then
+`${KODE_LLVM_WORK:-$HOME/.cache/kode/llvm}/build`). A build tree that has
+`libLLVM` and `lld` but no generated headers has only the headers rebuilt, so an
+existing library is not thrown away.
+
+```sh
+tools/sdk/build.sh                 # ./kode-sdk
+tools/sdk/build.sh /tmp/kode-sdk   # somewhere else
+tools/sdk/build.sh --llvm /tmp/llvm-build --kode target/release/kode /tmp/kode-sdk
+```
+
+The same work happens step by step, when a piece needs to be built or inspected on
+its own. Nothing is installed system-wide and nothing touches a global Rust, Clang,
+Zig, LLVM or package installation. The LLVM source archive is verified against the
+SHA-256 pinned in `tools/llvm/pins.env` before it is extracted.
 
 ```sh
 tools/llvm/build.sh
