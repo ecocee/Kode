@@ -66,14 +66,14 @@ old `PATH`; open a new terminal or source the file. Windows writes the user
 curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh
 
 # a specific tag, with or without the leading v
-curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s -- --version 0.3.7
+curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s -- --version 0.3.8
 
 # upgrade whatever is installed to the latest release
 curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s -- --update
 ```
 
 ```powershell
-.\install.ps1 -Version 0.3.7
+.\install.ps1 -Version 0.3.8
 .\install.ps1 -Update
 ```
 
@@ -186,13 +186,13 @@ pin both the script and the release:
 
 ```bash
 # Unix: a specific installer revision plus a specific release tag
-curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/<commit>/install.sh | sh -s -- --version 0.3.7
+curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/<commit>/install.sh | sh -s -- --version 0.3.8
 ```
 
 ```powershell
 # Windows
 $script = Invoke-RestMethod https://raw.githubusercontent.com/ecocee/Kode/<commit>/install.ps1
-& ([scriptblock]::Create($script)) -Version 0.3.7
+& ([scriptblock]::Create($script)) -Version 0.3.8
 ```
 
 Every release also carries its own copy of both installers as release assets, so

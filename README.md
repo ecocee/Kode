@@ -6,7 +6,7 @@ counting explicit, and emits textual LLVM IR. The object is linked against a
 small C-ABI runtime, producing one native executable: no virtual machine, no
 garbage collector, and no runtime to install.
 
-- Source version: **0.3.7**, runtime ABI **0006**
+- Source version: **0.3.8**, runtime ABI **0006**
 - Development target: **0.4.0-alpha**
 - License: Apache-2.0
 
