@@ -61,14 +61,14 @@ impl Codegen {
             };
         }
         if let Some(root) = root() {
-            if let Some(path) = bundled(&root, "bin/kode-codegen") {
+            if let Some(path) = bundled(&root, &format!("bin/{}", bundled_executable_name("kode-codegen"))) {
                 return Codegen {
                     kind: CodegenKind::Kode,
                     program: path,
                     origin: Origin::Bundled(root),
                 };
             }
-            if let Some(path) = bundled(&root, "bin/clang") {
+            if let Some(path) = bundled(&root, &format!("bin/{}", bundled_executable_name("clang"))) {
                 return Codegen {
                     kind: CodegenKind::Clang,
                     program: path,
@@ -177,6 +177,22 @@ fn first_env(names: &[&str]) -> Option<PathBuf> {
     None
 }
 
+fn bundled_executable_name(name: &str) -> &'static str {
+    if cfg!(target_os = "windows") {
+        match name {
+            "kode-codegen" => "kode-codegen.exe",
+            "clang" => "clang.exe",
+            _ => "",
+        }
+    } else {
+        match name {
+            "kode-codegen" => "kode-codegen",
+            "clang" => "clang",
+            _ => "",
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -221,5 +237,10 @@ mod tests {
         assert!(text.contains(&"-c".to_string()), "{text:?}");
         assert!(text.contains(&"-O3".to_string()), "{text:?}");
         assert_eq!(text.last().unwrap(), "a.o");
+    }
+
+    #[test]
+    fn bundled_windows_tools_use_exe_names() {
+        assert_eq!(bundled_executable_name("kode-codegen"), if cfg!(target_os = "windows") { "kode-codegen.exe" } else { "kode-codegen" });
     }
 }

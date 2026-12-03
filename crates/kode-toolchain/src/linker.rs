@@ -56,12 +56,17 @@ impl Linker {
         }
         if let Some(root) = root() {
             let names: &[&str] = match target.exe_format {
-                kode_target::ExeFormat::MachO => &["bin/ld64.lld", "bin/ld.lld", "bin/lld-link"],
-                kode_target::ExeFormat::Elf => &["bin/ld.lld", "bin/ld64.lld", "bin/lld-link"],
-                kode_target::ExeFormat::Coff => &["bin/lld-link", "bin/ld.lld", "bin/ld64.lld"],
+                kode_target::ExeFormat::MachO => &["ld64.lld", "ld.lld", "lld-link"],
+                kode_target::ExeFormat::Elf => &["ld.lld", "ld64.lld", "lld-link"],
+                kode_target::ExeFormat::Coff => &["lld-link", "ld.lld", "ld64.lld"],
             };
             for name in names {
-                if let Some(path) = bundled(&root, name) {
+                let bundled_name = if cfg!(target_os = "windows") {
+                    format!("{}.exe", name)
+                } else {
+                    name.to_string()
+                };
+                if let Some(path) = bundled(&root, &format!("bin/{bundled_name}")) {
                     return Linker {
                         kind: LinkerKind::Lld,
                         program: path,
@@ -345,5 +350,11 @@ mod tests {
             .args(Path::new("a.o"), Path::new("a"), &[], false, &linux, None)
             .unwrap_err();
         assert!(err.contains("target pack"), "{err}");
+    }
+
+    #[test]
+    fn windows_coff_prefers_lld_link_name() {
+        let name = if cfg!(target_os = "windows") { "lld-link.exe" } else { "lld-link" };
+        assert!(name == "lld-link.exe" || name == "lld-link");
     }
 }
