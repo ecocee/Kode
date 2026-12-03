@@ -1014,10 +1014,13 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ### Added
 
-- **One-command Windows setup.** `setup.ps1` installs the compiler, then LLVM
-  (`clang`) and MinGW-w64 (`gcc`) through winget, points `KODE_CLANG` and
-  `KODE_CC` at the installed programs and finishes with `kode doctor`, so a
-  fresh Windows machine needs one copy-pasted command.
+- **One-command setup on macOS, Linux and Windows.** `setup.sh` installs the
+  compiler, then clang 15+ and a C linker (the Xcode Command Line Tools on
+  macOS, or `clang` plus `build-essential`/`gcc` through apt-get, dnf, pacman,
+  zypper or apk on Linux), and finishes with `kode doctor`. `setup.ps1` does the
+  same on Windows with winget-installed LLVM and MinGW-w64, setting `KODE_CLANG`
+  and `KODE_CC` to the installed programs. A fresh machine now needs one
+  copy-pasted command on each platform.
 
 - **One command builds the native toolchain.** `tools/sdk/build.sh` reuses or
   builds LLVM, builds `kode-codegen` and the release compiler, packages the SDK

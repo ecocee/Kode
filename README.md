@@ -70,8 +70,15 @@ the linker keeps only what the program references.
 ## Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/setup.sh | sh
 ```
+
+On macOS and Linux, `setup.sh` is the one command: it installs Kode, then
+clang 15+ and a C linker (the Xcode Command Line Tools on macOS, or
+`clang`/`build-essential` through the system package manager on Linux), and
+ends with `kode doctor`. On macOS, click Install when Apple's Command Line
+Tools window appears. `install.sh` remains the compiler-only installer when
+the toolchain is already present.
 
 ```powershell
 irm https://raw.githubusercontent.com/ecocee/Kode/main/setup.ps1 | iex

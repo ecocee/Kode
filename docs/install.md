@@ -3,8 +3,15 @@
 ## One line
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/setup.sh | sh
 ```
+
+On macOS and Linux that is the whole setup: `setup.sh` installs the compiler,
+then clang 15+ and a C linker (the Xcode Command Line Tools on macOS, or
+`clang` and `build-essential`/`gcc` through apt-get, dnf, pacman, zypper or apk
+on Linux), and runs `kode doctor`. Apple opens its own installer window on
+macOS; click Install. Use `install.sh` instead when the toolchain is already
+installed and only the compiler is wanted.
 
 ```powershell
 irm https://raw.githubusercontent.com/ecocee/Kode/main/setup.ps1 | iex
@@ -198,9 +205,9 @@ it does not use the network at all. Use it to check a custom `--prefix` or
 
 ## Version-pinned installer URLs
 
-The one-liners above always fetch `install.sh`/`install.ps1` from `main`, so a
-fresh install tracks the tip of the default branch. For a reproducible setup,
-pin both the script and the release:
+The one-liners above always fetch `setup.sh`/`setup.ps1` (and the installer
+they call) from `main`, so a fresh install tracks the tip of the default branch.
+For a reproducible setup, pin both the script and the release:
 
 ```bash
 # Unix: a specific installer revision plus a specific release tag
