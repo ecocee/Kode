@@ -37,3 +37,6 @@ logs/
 *.bak
 *.swp
 *.swo
+
+# Native toolchain built by tools/sdk/package.sh
+/kode-sdk/
