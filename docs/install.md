@@ -7,8 +7,14 @@ curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh
 ```
 
 ```powershell
-irm https://raw.githubusercontent.com/ecocee/Kode/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/ecocee/Kode/main/setup.ps1 | iex
 ```
+
+On Windows that is the whole setup: `setup.ps1` installs the compiler, then
+LLVM (`clang`) and MinGW-w64 (`gcc`) through winget, sets `KODE_CLANG` and
+`KODE_CC` to them, and runs `kode doctor`. Windows shows its normal permission
+prompt for the machine-wide LLVM package. Use `install.ps1` instead when the
+toolchain is already installed and only the compiler is wanted.
 
 The installer downloads one archive from [GitHub
 Releases](https://github.com/ecocee/Kode/releases), checks it against the

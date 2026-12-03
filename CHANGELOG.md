@@ -1014,6 +1014,11 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ### Added
 
+- **One-command Windows setup.** `setup.ps1` installs the compiler, then LLVM
+  (`clang`) and MinGW-w64 (`gcc`) through winget, points `KODE_CLANG` and
+  `KODE_CC` at the installed programs and finishes with `kode doctor`, so a
+  fresh Windows machine needs one copy-pasted command.
+
 - **One command builds the native toolchain.** `tools/sdk/build.sh` reuses or
   builds LLVM, builds `kode-codegen` and the release compiler, packages the SDK
   and verifies it with `tools/sdk/verify.sh`. A copied LLVM build tree without

@@ -25,7 +25,20 @@ KODE_CC=C:\msys64\mingw64\bin\gcc.exe kode build hello.kode
 `kode doctor` prints which driver it will use and its version, so a broken
 setup is visible before the first build.
 
-## Setting up MinGW-w64
+## One command
+
+On a fresh Windows machine, this installs Kode, LLVM (`clang`) and MinGW-w64
+(`gcc`), points `KODE_CLANG` and `KODE_CC` at them, and verifies the result with
+`kode doctor`:
+
+```powershell
+irm https://raw.githubusercontent.com/ecocee/Kode/main/setup.ps1 | iex
+```
+
+It uses winget, so Windows shows its normal permission prompt for the
+machine-wide LLVM package. Pass `-SkipToolchain` to install only the compiler.
+
+## Setting up MinGW-w64 by hand
 
 1. Install one of:
    - `winget install BrechtSanders.WinLibs.POSIX.UCRT` (standalone, no MSYS),
