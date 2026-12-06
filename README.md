@@ -216,6 +216,7 @@ once before clang sees it. Like-for-like unoptimised runs
   module system are what they are
 - [Status](docs/STATUS.md) — what works, what does not, and the measured baseline
 - [Platforms](docs/platforms.md) and [Windows](docs/windows.md)
+- [LLVM distribution and Windows DX audit](docs/LLVM_DISTRIBUTION_AND_WINDOWS_DX.md)
 - [Error index](docs/errors/index.md)
 - [Examples](examples/README.md) — CLI tools, an HTTP service, PostgreSQL, tasks
 - [Self-hosting plan](docs/PLAN-self-hosting.md) — the compiler port in Kode
