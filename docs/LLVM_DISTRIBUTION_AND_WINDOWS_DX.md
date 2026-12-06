@@ -402,6 +402,65 @@ No Rust source, Cargo manifest, or workflow file was changed.
 
 ---
 
+## 9b. Phase 2 investigation — Windows COFF sysroot (not implemented)
+
+Status: investigated on macOS only; no pack built or linked. Requires a Windows or
+MinGW cross environment to validate. Do not treat as complete.
+
+### What a COFF pack needs
+
+From `crates/kode-toolchain/src/linker.rs` (the `ExeFormat::Coff` branch), an LLD
+link on Windows needs:
+
+- A `pack/sysroot/` (or `pack/`) directory whose `lib/` holds the C runtime and
+  import libraries. The code does `pack.join("lib")` as `/libpath`.
+- The system libraries named by `WINDOWS_LIBS` in `crates/kode-target/src/lib.rs`:
+  `ws2_32, synchronization, bcrypt, userenv, ntdll, advapi32, m` (passed as bare
+  names, lld-link resolves `lib<name>.a`/`<name>.lib`).
+- The MinGW C runtime: `libmsvcrt.a` (or the UCRT equivalents) and `libgcc.a`/`
+  libmingw32.a`, plus startup objects `crt2.o` (console) / `dllcrt2.o`.
+
+### Sources evaluated
+
+1. **MinGW-w64 (MSYS2 `mingw-w64-x86_64-gcc`)** — the same toolchain `setup.ps1`
+   already installs. Its `x86_64-w64-mingw32/lib/` ships `libmsvcrt.a`,
+   `libkernel32.a`, `libws2_32.a`, … and `lib/crt2.o`. This is the provenance
+   `setup.ps1` already trusts, so it is the lowest-risk source. Cost: ~50–100 MB
+   of install, but only the ~a few MB of libs/objects are copied into the pack.
+2. **Zig's bundled Windows sysroot** — `zig cc -target x86_64-windows-gnu` can
+   compile and link PE programs with no external MinGW, so Zig must carry a
+   sysroot. Using it keeps the pack build hermetic (Zig is already the cross
+   compiler in `tools/packs/build-packs.sh`) and avoids depending on a separate
+   MinGW install on the build machine. Cost: sysroot layout and licensing of the
+   bundled MinGW headers/libs need a review before redistribution.
+
+### Proposed implementation (not applied)
+
+- In `tools/packs/build-packs.sh`, for `windows-x86_64`, populate
+  `$out_dir/sysroot/lib/` from the chosen source (MinGW `x86_64-w64-mingw32/lib`
+  or Zig's sysroot), copying `crt2.o`, `libmsvcrt.a`/ucrt, `libgcc.a`,
+  `libmingw32.a`, and the import libs for every name in `WINDOWS_LIBS`.
+- Set `sysroot = sysroot` in `pack.toml` (as for ELF) so `linker.rs` finds
+  `pack/lib`.
+- Run the link probe with `lld-link` (PE flavor), not `-flavor gnu`, because the
+  installed LLD selects its flavor from `argv[0]` and Kode invokes `lld-link`.
+  The current probe uses `-flavor gnu`, which does not exercise the real path.
+- Flip `links` to `yes` only when that probe passes; keep `status = unverified`
+  otherwise (the script already does this).
+- Update `crates/kode-toolchain/src/linker.rs` COFF branch to add `crt2.o` as a
+  leading input object if the pack ships it (mirroring the ELF branch's
+  `crt1.o`/`crti.o`), so a console executable has its entry point. This needs a
+  test on Windows before merging.
+
+### Blockers preventing me from doing this now
+
+- No Windows machine, no MinGW, no Zig binary available in this environment, so
+  the pack cannot be built or the probe run. Implementing the linker.rs change
+  without a green link probe would be an unverified edit to a path that currently
+  errors cleanly (`missing_sysroot`).
+- Redistribution licensing of MinGW/Zig-bundled import libs must be confirmed
+  before shipping them in a published archive.
+
 ## 11. Conclusion
 
 Kode does not contain LLVM and does not link it. The "1–2 GB LLVM on a fresh Windows
