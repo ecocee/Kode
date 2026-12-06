@@ -239,6 +239,16 @@ SHIM
       [ -f "$mingw_lib/$f" ] && cp "$mingw_lib/$f" "$out_dir/sysroot/lib/$f"
     done
     echo "  windows sysroot: $(ls "$out_dir/sysroot/lib" | wc -l) files from $mingw_sysroot"
+    # License/attribution for the redistributed MinGW runtime.
+    src_license=""
+    for candidate in "$mingw_sysroot/../../COPYING" \
+                     "$(dirname "$(dirname "$mingw_sysroot")")/COPYING" \
+                     /opt/homebrew/opt/mingw-w64/COPYING; do
+      if [ -f "$candidate" ]; then src_license="$candidate"; break; fi
+    done
+    if [ -n "$src_license" ]; then
+      cp "$src_license" "$out_dir/sysroot/LICENSE-mingw-w64.txt"
+    fi
   fi
 
   rm -f "$shim" "$ar_shim"
