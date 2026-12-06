@@ -177,16 +177,41 @@ impl Linker {
                 }
                 kode_target::ExeFormat::Coff => {
                     let pack = target_sysroot.ok_or_else(|| missing_sysroot(target))?;
+                    let lib = pack.join("lib");
                     args.push(format!("/out:{}", output.display()).into());
+                    // crt2.o carries the PE entry point (mainCRTStartup) for a
+                    // console program; without it lld-link reports an undefined
+                    // mainCRTStartup.
+                    let crt2 = lib.join("crt2.o");
+                    if crt2.is_file() {
+                        args.push(crt2.into());
+                    }
                     args.push(object.into());
                     for runtime in runtime_libs {
                         args.push((*runtime).into());
                     }
-                    args.push(format!("/libpath:{}", pack.join("lib").display()).into());
+                    args.push(format!("/libpath:{}", lib.display()).into());
+                    // MinGW runtime + compiler support that gcc links implicitly
+                    // but lld-link needs named. Ordered the way the MinGW driver
+                    // orders them. Only added when the pack ships them.
+                    for name in [
+                        "libmingw32.a",
+                        "libmingwex.a",
+                        "libgcc.a",
+                        "libgcc_eh.a",
+                        "libmsvcrt.a",
+                        "libkernel32.a",
+                    ] {
+                        let p = lib.join(name);
+                        if p.is_file() {
+                            args.push(p.into());
+                        }
+                    }
                     for flag in target.system_libs {
-                        // `-lws2_32` is a GNU-driver spelling; lld-link wants the
-                        // library name on its own.
-                        args.push(flag.trim_start_matches("-l").into());
+                        // MinGW ships `libfoo.a`; lld-link's /libpath search
+                        // resolves the full filename, so pass it explicitly.
+                        let name = flag.trim_start_matches("-l");
+                        args.push(format!("lib{}.a", name).into());
                     }
                 }
             },

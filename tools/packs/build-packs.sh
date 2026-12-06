@@ -21,6 +21,7 @@ set -eu
 targets="${KODE_PACK_TARGETS:-linux-x86_64 linux-aarch64 linux-x86_64-musl linux-aarch64-musl}"
 out="${KODE_PACKS_OUT:-/tmp/kode-packs}"
 zig="${KODE_ZIG:-/tmp/k4-zig/zig}"
+mingw_sysroot="${KODE_MINGW_SYSROOT:-}"
 cargo="${CARGO_HOME:-$HOME/.cargo}"
 rustup="${RUSTUP_HOME:-$HOME/.rustup}"
 # The compiler's runtime record. package.sh cross-checks every pack against the
@@ -34,12 +35,14 @@ lld="${KODE_LLD:-}"
 usage() {
   cat <<'USAGE'
 tools/packs/build-packs.sh [--targets "linux-x86_64 linux-aarch64 ..."]
-                           [--out <dir>] [--zig <zig>]
+                           [--out <dir>] [--zig <zig>] [--mingw-sysroot <dir>]
 
-  --targets  space-separated target names (aliases accepted)
-  --out      pack output directory, default /tmp/kode-packs
-  --zig      zig binary used as the cross C compiler
-  --lld      lld used for the link probe; without it no pack is verified
+  --targets         space-separated target names (aliases accepted)
+  --out             pack output directory, default /tmp/kode-packs
+  --zig             zig binary used as the cross C compiler
+  --mingw-sysroot   MinGW-w64 sysroot (x86_64-w64-mingw32 dir) used to build
+                    the Windows COFF sysroot; required for a verified windows pack
+  --lld             lld used for the link probe; without it no pack is verified
 USAGE
 }
 
@@ -51,6 +54,8 @@ while [ $# -gt 0 ]; do
     --out=*) out="${1#--out=}" ;;
     --zig) shift; zig="${1:?--zig needs a path}" ;;
     --zig=*) zig="${1#--zig=}" ;;
+    --mingw-sysroot) shift; mingw_sysroot="${1:?--mingw-sysroot needs a path}" ;;
+    --mingw-sysroot=*) mingw_sysroot="${1#--mingw-sysroot=}" ;;
     --lld) shift; lld="${1:?--lld needs a path}" ;;
     --lld=*) lld="${1#--lld=}" ;;
     -h|--help) usage; exit 0 ;;
@@ -79,7 +84,7 @@ describe() {
       # the runtime archive now builds for x86_64-w64-windows-gnu. What is still
       # missing is a COFF sysroot (startup objects + system/import libs) for
       # lld-link; until that is produced the pack stays unverified.
-      echo "windows-x86_64 x86_64-w64-windows-gnu x86_64-windows-gnu windows-10 no" ;;
+      echo "windows-x86_64 x86_64-w64-windows-gnu x86_64-w64-windows-gnu windows-10 no" ;;
     *)
       return 1 ;;
   esac
@@ -94,6 +99,8 @@ for t in $targets; do
   }
   set -- $line
   name=$1; triple=$2; zig_target=$3; min_os=$4; links=$5
+  # Rust's target name differs from the MinGW/Kode triple for Windows.
+  if [ "$name" = "windows-x86_64" ]; then rust_triple="x86_64-pc-windows-gnu"; else rust_triple="$triple"; fi
 
   echo "--- $name ($triple) ---"
   out_dir="$out/$name"
@@ -103,13 +110,17 @@ for t in $targets; do
   # One shim per target: cargo invokes CC_<triple> with flags the target does not
   # understand (e.g. -Wa), so they are dropped before zig sees them.
   shim="$out_dir/cc.sh"
+  includes=""
+  if [ "$name" = "windows-x86_64" ] && [ -n "$mingw_sysroot" ] && [ -d "$mingw_sysroot/include" ]; then
+    includes="-I$mingw_sysroot/include"
+  fi
   cat > "$shim" <<SHIM
 #!/bin/sh
 out=
 for a in "\$@"; do
   case "\$a" in -Wa,*|--target=*) ;; *) out="\$out \$a" ;; esac
 done
-exec "$zig" cc -target $zig_target -fno-sanitize=undefined \$out
+exec "$zig" cc -target $zig_target -fno-sanitize=undefined $includes \$out
 SHIM
   chmod +x "$shim"
   # The archiver has to be GNU-compatible. aws-lc-sys builds its C with CMake,
@@ -129,16 +140,16 @@ SHIM
 
   if ! env CARGO_HOME="$cargo" RUSTUP_HOME="$rustup" "$cc_var=$shim" "TARGET_CC=$shim" \
        "$ar_var=$ar_shim" "CMAKE_AR=$ar_shim" "CMAKE_RANLIB=$ar_shim" \
-       cargo build -p kode-rt --release --target-dir "$out_dir/cargo" --target "$triple" \
+       cargo build -p kode-rt --release --target-dir "$out_dir/cargo" --target "$rust_triple" \
        >"$out_dir/build.log" 2>&1; then
     echo "tools/packs: $name failed to build; last lines of $out_dir/build.log:" >&2
     tail -15 "$out_dir/build.log" >&2
     exit 1
   fi
 
-  archive=$(ls -t "$out_dir/cargo/$triple/release/libkode_rt.a" 2>/dev/null | head -1 || true)
+  archive=$(ls -t "$out_dir/cargo/$rust_triple/release/libkode_rt.a" 2>/dev/null | head -1 || true)
   [ -n "$archive" ] && [ -f "$archive" ] || {
-    echo "tools/packs: $name produced no libkode_rt.a under $out_dir/cargo/$triple/release" >&2
+    echo "tools/packs: $name produced no libkode_rt.a under $out_dir/cargo/$rust_triple/release" >&2
     exit 1
   }
   cp "$archive" "$out_dir/libkode_rt.a"
@@ -201,6 +212,35 @@ SHIM
     done
   fi
 
+  # Windows COFF sysroot from a MinGW-w64 installation. The files live under
+  # <mingw>/x86_64-w64-mingw32/lib (startup objects + import libs) and the
+  # GCC lib dir (libgcc). Copy only what the linker needs.
+  if [ "$name" = "windows-x86_64" ] && [ -n "$mingw_sysroot" ] && [ -d "$mingw_sysroot" ]; then
+    mingw_lib="$mingw_sysroot/lib"
+    gcc_lib=$(ls -d "$mingw_sysroot"/../lib/gcc/x86_64-w64-mingw32/*/ 2>/dev/null | head -1)
+    [ -d "$mingw_lib" ] || { echo "tools/packs: no lib dir in $mingw_sysroot" >&2; exit 1; }
+    mkdir -p "$out_dir/sysroot/lib"
+    # startup object carrying the PE entry point
+    for f in crt2.o; do
+      [ -f "$mingw_lib/$f" ] && cp "$mingw_lib/$f" "$out_dir/sysroot/lib/$f"
+    done
+    # MinGW + GCC runtime support
+    for f in libmsvcrt.a libmingw32.a libmingwex.a libm.a libpthread.a; do
+      [ -f "$mingw_lib/$f" ] && cp "$mingw_lib/$f" "$out_dir/sysroot/lib/$f"
+    done
+    if [ -n "$gcc_lib" ] && [ -d "$gcc_lib" ]; then
+      for f in libgcc.a libgcc_eh.a; do
+        [ -f "$gcc_lib/$f" ] && cp "$gcc_lib/$f" "$out_dir/sysroot/lib/$f"
+      done
+    fi
+    # import libraries for the Windows APIs Kode's runtime uses
+    for f in libkernel32.a libuser32.a libws2_32.a libadvapi32.a libbcrypt.a \
+             libntdll.a libsynchronization.a libuserenv.a; do
+      [ -f "$mingw_lib/$f" ] && cp "$mingw_lib/$f" "$out_dir/sysroot/lib/$f"
+    done
+    echo "  windows sysroot: $(ls "$out_dir/sysroot/lib" | wc -l) files from $mingw_sysroot"
+  fi
+
   rm -f "$shim" "$ar_shim"
   rm -rf "$out_dir/cargo" "$out_dir/build.log"
 
@@ -222,19 +262,36 @@ SHIM
     mkdir -p "$probe_dir"
     printf 'int main(void){return 0;}\n' > "$probe_dir/probe.c"
     if "$zig" cc -target "$zig_target" -c "$probe_dir/probe.c" -o "$probe_dir/probe.o" 2>/dev/null; then
-      lib="$out_dir/sysroot/usr/lib"
-      crt_pre=""
-      for c in crt1.o crti.o; do [ -f "$lib/$c" ] && crt_pre="$crt_pre $lib/$c"; done
-      crt_post=""
-      for c in crtn.o; do [ -f "$lib/$c" ] && crt_post="$lib/$c"; done
-      # shellcheck disable=SC2086
-      if "$lld" -flavor gnu -o "$probe_dir/probe.out" $crt_pre "$probe_dir/probe.o" \
-           --whole-archive "$out_dir/libkode_rt.a" --no-whole-archive $crt_post \
-           -static -L "$lib" -lunwind -lm -lpthread -lc > "$probe_dir/link.log" 2>&1; then
-        links=yes
+      lib="$out_dir/sysroot/lib"
+      if [ "$name" = "windows-x86_64" ]; then
+        # PE/COFF probe using lld-link (flavor from argv[0]).
+        if "$lld" /out:"$probe_dir/probe.exe" "$lib/crt2.o" "$probe_dir/probe.o" \
+             "$out_dir/libkode_rt.a" /libpath:"$lib" \
+             libmingw32.a libmingwex.a libgcc.a libgcc_eh.a libmsvcrt.a \
+             libkernel32.a libws2_32.a libadvapi32.a libbcrypt.a libntdll.a \
+             libsynchronization.a libuserenv.a libm.a \
+             > "$probe_dir/link.log" 2>&1; then
+          links=yes
+        else
+          echo "  link probe failed for $name; first lines:" >&2
+          sed -n '1,6p' "$probe_dir/link.log" | sed 's/^/    /' >&2
+        fi
       else
-        echo "  link probe failed for $name; first lines:" >&2
-        sed -n '1,4p' "$probe_dir/link.log" | sed 's/^/    /' >&2
+        syslib="$out_dir/sysroot/usr/lib"
+        [ -d "$syslib" ] || syslib="$lib"
+        crt_pre=""
+        for c in crt1.o crti.o; do [ -f "$syslib/$c" ] && crt_pre="$crt_pre $syslib/$c"; done
+        crt_post=""
+        for c in crtn.o; do [ -f "$syslib/$c" ] && crt_post="$syslib/$c"; done
+        # shellcheck disable=SC2086
+        if "$lld" -flavor gnu -o "$probe_dir/probe.out" $crt_pre "$probe_dir/probe.o" \
+             --whole-archive "$out_dir/libkode_rt.a" --no-whole-archive $crt_post \
+             -static -L "$syslib" -lunwind -lm -lpthread -lc > "$probe_dir/link.log" 2>&1; then
+          links=yes
+        else
+          echo "  link probe failed for $name; first lines:" >&2
+          sed -n '1,4p' "$probe_dir/link.log" | sed 's/^/    /' >&2
+        fi
       fi
     fi
     rm -rf "$probe_dir"
