@@ -198,9 +198,11 @@ headers are a build-time input to `kode-codegen` and are never shipped.
    install "just clang".
 3. **The managed SDK exists but is not published**, because of one remaining
    blocker (the aws-lc one is resolved, see §2.4):
-   - The COFF sysroot pack (MinGW startup objects + system libs) needed by
-     `lld-link` for Windows host linking is not produced; `missing_sysroot` in
-     `crates/kode-toolchain/src/linker.rs` refuses to link without it.
+   - (Resolved, Phase A/B, commit 0cad594) The COFF sysroot pack is now produced
+     by `tools/packs/build-packs.sh --mingw-sysroot <mingw>` and the COFF linker
+     branch in `crates/kode-toolchain/src/linker.rs` adds `crt2.o`, the MinGW
+     runtime libs and `libfoo.a`-named system libs; cross-link probe passes on
+     macOS (PE32+ output). Remaining: real Windows runtime validation (Phase G).
    - (Resolved in Phase 1) Windows runtime pack `windows-x86_64` is now buildable:
      `kode-rt` switched from `aws-lc-rs` to `ring`, which builds on MinGW.
 4. **macOS SDK linking depends on the user's own SDK** (`.tbd` stubs are not
@@ -402,10 +404,13 @@ No Rust source, Cargo manifest, or workflow file was changed.
 
 ---
 
-## 9b. Phase 2 investigation — Windows COFF sysroot (not implemented)
+## 9b. Phase 2 — Windows COFF sysroot (Phase A/B implemented)
 
-Status: investigated on macOS only; no pack built or linked. Requires a Windows or
-MinGW cross environment to validate. Do not treat as complete.
+Status: Phase A (sysroot pack generation) and Phase B (COFF linker + probe)
+implemented and verified via cross-link on macOS (commit 0cad594). Pack builds
+reproducibly from a MinGW-w64 sysroot and is marked `status = verified` when the
+`lld-link` PE probe passes. Real Windows runtime validation (Phase G) remains
+BLOCKED — no Windows machine available.
 
 ### What a COFF pack needs
 
