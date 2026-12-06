@@ -42,10 +42,11 @@ The LLVM package this installs is the **full** LLVM distribution (~356 MB
 download, ~1–2 GB installed: Clang, LLDB, MLIR, Polly, BOLT, every target,
 headers, tools). Kode uses only the IR parser, verifier, pass manager and
 X86/AArch64 object emitter from it. A managed SDK that ships only those pieces
-(~89 MB installed, ~20–31 MB compressed, no external LLVM) is implemented in
-`tools/sdk/` and documented in `docs/toolchain.md`, but is not yet published
-because the Windows runtime pack is unverified (see
-`docs/LLVM_DISTRIBUTION_AND_WINDOWS_DX.md`).
+(~74 MB installed, ~28 MB compressed, no external LLVM) is implemented in
+`tools/sdk/` and documented in `docs/toolchain.md`. Its TLS runtime blocker
+(`aws-lc`) was resolved in Phase 1 by switching `kode-rt` to `ring`; the only
+remaining blocker is the Windows COFF sysroot pack for `lld-link`. See
+`docs/LLVM_DISTRIBUTION_AND_WINDOWS_DX.md`.
 
 ## Setting up MinGW-w64 by hand
 

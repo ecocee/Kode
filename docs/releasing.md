@@ -107,8 +107,8 @@ the two together.
 - **A self-contained SDK archive published automatically.** `tools/sdk/build.sh`
   produces one from a checkout, and both installers can install it, but the
   release matrix still publishes the single-binary layout: a Linux SDK needs a
-  glibc sysroot pack, Windows needs a working `windows-x86_64` runtime pack
-  (`aws-lc`) and a COFF sysroot pack, and macOS still links against the
-  machine's SDK. Until those are solved, the released compiler keeps needing
-  clang 15+ and a C linker. The full audit, measurements and plan are in
-  `docs/LLVM_DISTRIBUTION_AND_WINDOWS_DX.md`.
+  glibc sysroot pack, Windows needs a COFF sysroot pack for `lld-link` (the
+  `aws-lc` blocker is resolved — `kode-rt` now uses `ring`), and macOS still
+  links against the machine's SDK. Until those are solved, the released
+  compiler keeps needing clang 15+ and a C linker. The full audit, measurements
+  and plan are in `docs/LLVM_DISTRIBUTION_AND_WINDOWS_DX.md`.

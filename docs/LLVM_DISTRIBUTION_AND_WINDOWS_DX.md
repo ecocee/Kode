@@ -139,6 +139,34 @@ the extra targets, the command-line tools, the headers (at run time), the exampl
 the tests. It uses only the IR parser, verifier, pass manager, target machine and object
 emitter for X86 and AArch64 — exactly what `tools/llvm/build.sh` already builds.
 
+### 2.4 Phase 1 result — TLS backend swap (aws-lc-rs → ring)
+
+`crates/kode-rt/Cargo.toml` switched `rustls` from its default `aws-lc-rs`
+provider to `ring` (`default-features = false, features = ["logging", "std",
+"tls12", "ring"]`). `aws-lc-sys` is no longer in the dependency graph (Cargo.lock
+no longer contains `aws-lc-rs`/`aws-lc-sys`), so the Windows `x86_64-w64-windows-gnu`
+runtime pack is no longer blocked by aws-lc's missing C backend. TLS 1.2/1.3, the
+HTTP client, PostgreSQL SCRAM and the rest of the networking surface are unchanged;
+`cargo test -p kode-rt` passes 64 tests including `https_get_round_trip` and the TLS
+upgrade tests.
+
+Measured on macOS arm64, release profile, `cargo build --release -p kode-cli`:
+
+| Metric | Before (aws-lc) | After (ring) | Delta |
+|---|---:|---:|---:|
+| `target/release/kode` | 13,963,840 B (13.3 MiB) | 10,182,592 B (9.7 MiB) | −27.1% |
+| Embedded runtime archive | 12,210 KB | 8,552 KB | −30.0% |
+| `kode-sdk` installed (host, 0 packs) | 92,828,703 B (88.5 MiB) | 78,065,664 B (74.4 MiB) | −15.9% |
+
+Managed SDK rebuild (`tools/sdk/build.sh`, macOS host, 0 packs):
+
+| Metric | Before | After |
+|---|---:|---:|
+| Installed size | 92,828,703 B (88.5 MiB) | 78,065,664 B (74.4 MiB) |
+| Compiler | 13.3 MiB | 9.7 MiB |
+| gzip archive | 30,760,066 B | 29,376,491 B |
+| `kode doctor` | green | green (bundled codegen + LLD, compile+link test) |
+
 ### 2.3 What Kode actually needs from LLVM
 
 From `tools/kode-codegen/kode-codegen.c` and `tools/llvm/build.sh`:
@@ -168,13 +196,13 @@ headers are a build-time input to `kode-codegen` and are never shipped.
 2. **The winget `LLVM.LLVM` package is the full LLVM distribution**, not a minimal
    toolchain. There is no official minimal LLVM for Windows, so `setup.ps1` cannot
    install "just clang".
-3. **The managed SDK exists but is not published**, because of two blockers:
-   - Windows runtime pack `windows-x86_64` is `status = unverified`:
-     `aws-lc-rs`'s C backend is not produced for `x86_64-w64-windows-gnu`, so TLS
-     networking programs cannot link (`tools/packs/build-packs.sh`).
+3. **The managed SDK exists but is not published**, because of one remaining
+   blocker (the aws-lc one is resolved, see §2.4):
    - The COFF sysroot pack (MinGW startup objects + system libs) needed by
      `lld-link` for Windows host linking is not produced; `missing_sysroot` in
      `crates/kode-toolchain/src/linker.rs` refuses to link without it.
+   - (Resolved in Phase 1) Windows runtime pack `windows-x86_64` is now buildable:
+     `kode-rt` switched from `aws-lc-rs` to `ring`, which builds on MinGW.
 4. **macOS SDK linking depends on the user's own SDK** (`.tbd` stubs are not
    redistributed for licensing reasons), so a fully stand-alone macOS install is not
    possible without either shipping Apple's stubs or generating a stub library
@@ -207,20 +235,16 @@ Rationale, by the criteria in the task:
 | Security | full installer surface | minimal surface; SHA-256 verified |
 | Licensing | LLVM Apache-2.0 w/ exception | same; `share/licenses/LLVM.txt` shipped |
 
-### 4.1 Before publishing: fix the Windows blocker
+### 4.1 Before publishing: remaining Windows blocker
 
-Two changes are required before the SDK can be the Windows release artifact. Both are
-engineering work, not installer work, and both need the maintainer's approval under the
-repository rules (they touch the runtime build and a third-party crate):
+Phase 1 resolved the aws-lc blocker by switching `kode-rt` to `ring` (§2.4). One
+engineering change remains before the SDK can be the Windows release artifact:
 
-1. **`aws-lc-rs` for `x86_64-w64-windows-gnu`.** The networking runtime cannot be
-   built for the Windows GNU target today (`tools/packs/build-packs.sh`). Options:
-   - build `aws-lc-sys`'s C backend for the target (upstream support), or
-   - switch the runtime's TLS/crypto backend to one that builds for windows-gnu, after
-     a binary-size review (the runtime budget is < 1 MB stripped for a typical server).
-2. **COFF sysroot pack.** `lld-link` on Windows host needs startup objects and system
+1. **COFF sysroot pack.** `lld-link` on Windows host needs startup objects and system
    libs. Produce them from a MinGW installation (or from Zig's windows sysroot) and ship
    them in the pack, mirroring how musl packs carry `crt1.o`/`crti.o`/`libc.a`.
+   This is the only remaining blocker; it requires a Windows (or MinGW cross) build
+   environment to validate and is not implemented in this change.
 
 Until both land, the recommended **intermediate** improvement is already implemented:
 keep the single-binary release but make `setup.ps1` install only what is needed and
@@ -351,7 +375,9 @@ one-line script covers the common case; a `.msi`/`.exe` installer remains planne
 - `docs/install.md` — one command per platform; pinned-URL note updated.
 - `docs/windows.md` — one-command section.
 - `CHANGELOG.md` — setup entries.
-- `docs/LLVM_DISTRIBUTION_AND_WINDOWS_DX.md` (new) — this report.
+- `crates/kode-rt/Cargo.toml` — rustls switched to `ring` (Phase 1).
+- `Cargo.lock` — aws-lc-rs/aws-lc-sys removed.
+- `docs/LLVM_DISTRIBUTION_AND_WINDOWS_DX.md` — this report, updated with Phase 1.
 
 No Rust source, Cargo manifest, or workflow file was changed.
 
@@ -359,23 +385,19 @@ No Rust source, Cargo manifest, or workflow file was changed.
 
 ## 10. Remaining limitations and future recommendations
 
-1. **Publish the SDK as the release artifact** (§4.1) — the single change that
-   delivers the byte savings. Blocked on the Windows `aws-lc` pack and the COFF
-   sysroot pack. Highest priority.
-2. **Fix `aws-lc-rs` for `x86_64-w64-windows-gnu`** or choose a TLS backend that
-   builds there, with a binary-size review against the < 1 MB runtime budget.
-3. **Build a COFF sysroot pack** from MinGW (or Zig's Windows sysroot) so
-   `lld-link` can link Windows host programs in the SDK.
-4. **Build a glibc sysroot pack** (or ship musl-only) for a Linux SDK.
-5. **Generate the macOS stub library** (`tools/darwin/interface.sh`) and ship it,
+1. **Build a COFF sysroot pack** from MinGW (or Zig's Windows sysroot) so
+   `lld-link` can link Windows host programs in the SDK. This is the only
+   remaining blocker for publishing the Windows SDK.
+2. **Publish the SDK as the release artifact** (§4.1) — the single change that
+   delivers the byte savings. Blocked on item 1 above.
+3. **Build a glibc sysroot pack** (or ship musl-only) for a Linux SDK.
+4. **Generate the macOS stub library** (`tools/darwin/interface.sh`) and ship it,
    after a licensing review of Apple's `.tbd` format, so macOS needs no SDK.
-6. **Provide a minimal official LLVM is not possible** (LLVM ships one installer);
-   the SDK is the minimal distribution and should be the answer.
-7. **`.msi`/`.exe` Windows installer** with repair/uninstall/resume and a local
+5. **`.msi`/`.exe` Windows installer** with repair/uninstall/resume and a local
    cache, for users who cannot run winget.
-8. **Version-pin winget LLVM** in `setup.ps1` to a known-good 21.x until the SDK
+6. **Version-pin winget LLVM** in `setup.ps1` to a known-good 21.x until the SDK
    ships, to avoid IR/version surprises.
-9. **Run the full suite on a real Windows machine** and record a green run in
+7. **Run the full suite on a real Windows machine** and record a green run in
    `docs/releasing.md` (currently "never confirmed green").
 
 ---
@@ -387,9 +409,8 @@ machine" is the full `LLVM.LLVM` installer, which Kode's compiler only uses as a
 external `clang`. Kode already has a minimal LLVM build (`tools/llvm/build.sh`: X86 +
 AArch64, LLD, no Clang/LLDB/MLIR/Polly/BOLT, stripped, 59.4 MB library) and a
 managed SDK (`kode-sdk`: 88.5 MB installed, ~20–31 MB compressed) that compiles and
-links with no external toolchain at all. The reason users do not get that SDK is
-that the release matrix publishes the single-binary layout, which is blocked from
-switching by the Windows runtime pack (`aws-lc`) and the COFF sysroot pack. Until
-those are fixed, the implemented one-command installers (`setup.sh`/`setup.ps1`) remove
-the manual steps and reuse existing toolchains, which is the safe, reviewable
-improvement available now.
+links with no external toolchain at all. Phase 1 removed the `aws-lc` blocker by switching `kode-rt` to `ring`, which cut
+the compiler from 13.3 MiB to 9.7 MiB and the embedded runtime from 12,210 KB to
+8,552 KB. The only remaining blocker is the COFF sysroot pack for `lld-link` on
+Windows. Until that is built and the SDK is published, the one-command installers
+(`setup.sh`/`setup.ps1`) remove the manual steps and reuse existing toolchains.

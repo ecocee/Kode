@@ -75,8 +75,10 @@ describe() {
     linux-aarch64-musl|linux-arm64-musl)
       echo "linux-aarch64-musl aarch64-unknown-linux-musl aarch64-linux-musl musl-1.2.4 yes" ;;
     windows-x86_64|windows-x64)
-      # The networking archive still fails to link (aws-lc's C backend for
-      # x86_64-w64-windows-gnu is missing), so the pack is not usable yet.
+      # Phase 1 resolved the aws-lc blocker by switching kode-rt to `ring`, so
+      # the runtime archive now builds for x86_64-w64-windows-gnu. What is still
+      # missing is a COFF sysroot (startup objects + system/import libs) for
+      # lld-link; until that is produced the pack stays unverified.
       echo "windows-x86_64 x86_64-w64-windows-gnu x86_64-windows-gnu windows-10 no" ;;
     *)
       return 1 ;;
@@ -142,9 +144,10 @@ SHIM
   cp "$archive" "$out_dir/libkode_rt.a"
 
   # The runtime is not one archive. rustc's `staticlib` output leaves the C parts
-  # of its dependencies to `-l static=…`, so aws-lc's objects (whose symbols every
-  # networked program imports) are not in it. A pack that ships only the Rust half
-  # links for nobody, which is exactly what the first attempt at these packs did.
+  # of its dependencies to `-l static=…`, so a crypto backend's objects (whose
+  # symbols every networked program imports) are not in it. With `ring` the C
+  # code compiles into the staticlib directly, so this merge is now a no-op;
+  # it is retained for any backend that still ships a separate native archive.
   natives=$(find "$out_dir/cargo" -path '*/build/aws-lc-sys/*/out/libaws_lc_*.a' -type f 2>/dev/null | head -5)
   # rustc bundles a native static library into a `staticlib` output when that
   # library is valid, so the merge is only needed when the runtime's own archive

@@ -3,6 +3,17 @@
 Release notes for the `kode` compiler. Versions follow the binary, not the
 language: a patch release fixes bugs, a minor release may add syntax.
 
+## Unreleased
+
+### Changed
+
+- **TLS runtime: `aws-lc-rs` → `ring`.** `kode-rt` now builds rustls on `ring`
+  instead of `aws-lc-rs`, which does not build its C backend for
+  `x86_64-w64-windows-gnu`. This unblocks the Windows managed SDK runtime pack
+  and cuts the compiler from 13.3 MiB to 9.7 MiB and the embedded runtime from
+  12,210 KB to 8,552 KB. TLS 1.2/1.3, HTTP client/server, PostgreSQL SCRAM and
+  all networking tests are unchanged.
+
 ## 0.3.7 — 2026-12-02
 
 ### Added

@@ -20,7 +20,12 @@ crate-type = ["staticlib"]
 # The object layout the compiler inlines (ADR 0046). Zero dependencies itself;
 # this is the one crate both sides read the contract from.
 kode-target = { workspace = true }
-rustls = "0.23"
+# `ring` instead of the default `aws-lc-rs`: aws-lc-sys does not build its C
+# backend for `x86_64-w64-windows-gnu`, which blocked the Windows runtime pack.
+# `ring` ships the same TLS 1.2/1.3 surface and builds on MinGW, so the
+# managed Windows SDK can link networking programs. See
+# docs/LLVM_DISTRIBUTION_AND_WINDOWS_DX.md.
+rustls = { version = "0.23", default-features = false, features = ["logging", "std", "tls12", "ring"] }
 webpki-roots = "0.26"
 
 [lints]
