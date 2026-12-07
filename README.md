@@ -46,6 +46,9 @@ specific release, `--update` to upgrade and `--uninstall` to remove it.
 Paths, checksums, offline installs and supported platforms are in
 [docs/install.md](docs/install.md).
 
+Every version, with its checksums and the Windows installer, is on the
+[releases page](https://github.com/ecocee/Kode/releases).
+
 ## Hello, Kode
 
 Create a file called `hello.kode`:
