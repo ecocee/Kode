@@ -16,7 +16,12 @@ use stages::Pipeline;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+// CI passes the release tag so the download URL follows the release even if the
+// crate version is not bumped; local builds fall back to the crate version.
+const VERSION: &str = match option_env!("KODE_VERSION") {
+    Some(v) => v,
+    None => env!("CARGO_PKG_VERSION"),
+};
 
 fn main() {
     if let Err(e) = run() {

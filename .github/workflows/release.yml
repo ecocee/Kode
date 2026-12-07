@@ -320,8 +320,11 @@ jobs:
       # upgrades to the managed SDK automatically once that asset exists.
       - name: Build Kode-Setup.exe
         shell: bash
+        env:
+          KODE_VERSION: ${{ env.TAG }}
         run: |
           set -euo pipefail
+          export KODE_VERSION="${KODE_VERSION#v}"
           ( cd tools/installer && cargo build --release --target x86_64-pc-windows-gnu )
           cp tools/installer/target/x86_64-pc-windows-gnu/release/Kode-Setup.exe Kode-Setup.exe
           sha256sum Kode-Setup.exe > SHA256SUMS-windows-installer.txt
