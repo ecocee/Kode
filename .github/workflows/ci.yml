@@ -396,7 +396,6 @@ jobs:
     env:
       KODE_RELEASES_URL: http://127.0.0.1:8765
       KODE_API_URL: http://127.0.0.1:8765/api
-      TAG: v0.3.7
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
 
@@ -418,6 +417,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # The synthetic release must carry the version this tree builds, because
+          # install.sh checks that the installed compiler reports the requested
+          # version. A hard-coded tag breaks after the next version bump.
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
+          [ -n "$version" ] || { echo 'no version line in Cargo.toml'; exit 1; }
+          TAG="v${version}"
+          # The bad-checksum release needs a tag of its own: writing it under TAG
+          # would copy the good archive onto itself.
+          BAD_TAG="v0.0.0"
+          export TAG BAD_TAG
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "BAD_TAG=$BAD_TAG" >> "$GITHUB_ENV"
           root="$RUNNER_TEMP/synthrel"
           rm -rf "$root"
           mkdir -p "$root/$TAG"
@@ -435,10 +446,11 @@ jobs:
             hash=$(shasum -a 256 "$root/$TAG/$asset" | awk '{print $1}')
           fi
           printf '%s  %s\n' "$hash" "$asset" > "$root/$TAG/SHA256SUMS.txt"
-          # bad-checksum release
-          mkdir -p "$root/v0.3.7"
-          cp "$root/$TAG/$asset" "$root/v0.3.7/kode-v0.3.7-${{ matrix.platform }}.tar.gz"
-          printf '0000000000000000000000000000000000000000000000000000000000000000  kode-v0.3.7-${{ matrix.platform }}.tar.gz\n' > "$root/v0.3.7/SHA256SUMS.txt"
+          # bad-checksum release, under its own tag
+          bad_asset="kode-${BAD_TAG}-${{ matrix.platform }}.tar.gz"
+          mkdir -p "$root/$BAD_TAG"
+          cp "$root/$TAG/$asset" "$root/$BAD_TAG/$bad_asset"
+          printf '0000000000000000000000000000000000000000000000000000000000000000  %s\n' "$bad_asset" > "$root/$BAD_TAG/SHA256SUMS.txt"
           mkdir -p "$root/api"
           printf '{"tag_name":"%s"}\n' "$TAG" > "$root/api/latest"
           python3 -m http.server 8765 --directory "$root" >"$RUNNER_TEMP/http.log" 2>&1 &
@@ -462,7 +474,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sh install.sh --version 0.3.7 --dry-run
+          sh install.sh --version "${TAG#v}" --dry-run
 
       - name: Install
         shell: bash
@@ -470,9 +482,9 @@ jobs:
           set -euo pipefail
           export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME"
           rm -rf "$RUNNER_TEMP/kodeinst"
-          KODE_INSTALL_DIR="$RUNNER_TEMP/kodeinst/root" KODE_BIN_DIR="$RUNNER_TEMP/kodeinst/bin" sh install.sh --version 0.3.7
+          KODE_INSTALL_DIR="$RUNNER_TEMP/kodeinst/root" KODE_BIN_DIR="$RUNNER_TEMP/kodeinst/bin" sh install.sh --version "${TAG#v}"
           test -x "$RUNNER_TEMP/kodeinst/bin/kode"
-          "$RUNNER_TEMP/kodeinst/bin/kode" --version | grep -q 'kode 0.3.7'
+          "$RUNNER_TEMP/kodeinst/bin/kode" --version | grep -q "kode ${TAG#v}"
 
       - name: Checksum failure is rejected
         shell: bash
@@ -480,7 +492,7 @@ jobs:
           set -euo pipefail
           export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME"
           rm -rf "$RUNNER_TEMP/kodebad"
-          if KODE_INSTALL_DIR="$RUNNER_TEMP/kodebad/root" KODE_BIN_DIR="$RUNNER_TEMP/kodebad/bin" sh install.sh --version 0.3.7; then
+          if KODE_INSTALL_DIR="$RUNNER_TEMP/kodebad/root" KODE_BIN_DIR="$RUNNER_TEMP/kodebad/bin" sh install.sh --version "${BAD_TAG#v}"; then
             echo 'expected failure'; exit 1
           fi
           test ! -d "$RUNNER_TEMP/kodebad/root/versions"
@@ -523,6 +535,9 @@ jobs:
     env:
       KODE_RELEASES_URL: http://127.0.0.1:8765
       KODE_API_URL: http://127.0.0.1:8765/api
+      # The bad-checksum release needs a tag of its own: writing it under the
+      # good tag creates the directory twice.
+      BAD_TAG: v0.3.6
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
 
@@ -579,7 +594,7 @@ jobs:
           '{"tag_name":"v0.3.7"}' | Set-Content -LiteralPath (Join-Path $apiDir 'latest') -Encoding ASCII
 
           # A second release whose manifest hash does not match its archive.
-          $badTag = 'v0.3.7'
+          $badTag = $env:BAD_TAG
           $badDir = Join-Path $root $badTag
           New-Item -ItemType Directory -Path $badDir | Out-Null
           $badAsset = "kode-$badTag-windows-x86_64.tar.gz"
@@ -665,7 +680,8 @@ jobs:
           $inst = Join-Path $env:RUNNER_TEMP 'kode-ci-install-bad'
           $bin = Join-Path $inst 'bin'
           if (Test-Path $inst) { Remove-Item -Recurse -Force $inst }
-          $p = Start-Process -FilePath pwsh -ArgumentList '-NoProfile','-File','.\install.ps1','-Version','0.3.7','-InstallDir',$inst,'-BinDir',$bin -Wait -PassThru -NoNewWindow
+          $badVersion = $env:BAD_TAG.TrimStart('v')
+          $p = Start-Process -FilePath pwsh -ArgumentList '-NoProfile','-File','.\install.ps1','-Version',$badVersion,'-InstallDir',$inst,'-BinDir',$bin -Wait -PassThru -NoNewWindow
           if ($p.ExitCode -eq 0) { throw 'install with a bad checksum unexpectedly succeeded' }
           if (Test-Path -LiteralPath (Join-Path $inst 'versions')) { throw 'a partial install was created despite the bad checksum' }
           Write-Host "checksum failure rejected (exit $($p.ExitCode))"
