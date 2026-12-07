@@ -39,6 +39,7 @@ binaries plus notes. Nothing is installed at run time.
    | Linux x86-64 | `kode-<version>-linux-x86_64.tar.gz`, `kode-<version>-linux-x86_64.deb` | **built by CI** |
    | macOS Apple silicon (arm64) | `kode-<version>-macos-arm64.tar.gz` (ad-hoc signed) | **built by CI** |
    | Windows x86-64 | `kode-<version>-windows-x86_64.tar.gz` (contains `kode.exe`) | **built by CI**, never run by hand |
+   | Windows x86-64 SDK | `kode-<version>-windows-x86_64-sdk.zip` | **gated** on `KODE_SDK_READY` |
    | Windows x86-64 installer | `Kode-Setup.exe` | **gated** on `KODE_SDK_READY` (see below) |
    | Linux aarch64 | `kode-<version>-linux-aarch64.tar.gz`, `.deb` | planned |
    | macOS Intel | `kode-<version>-macos-x86_64.tar.gz` | planned |
@@ -74,12 +75,16 @@ so Apple Silicon executes it.
 
 On Windows the same free path applies: the `.tar.gz` plus the one-line
 `install.ps1` (Invoke-WebRequest) sets no Mark-of-the-Web, so `kode.exe` runs
-without a SmartScreen prompt. `Kode-Setup.exe` (the native Rust installer in
-`tools/installer/`) is built by the Windows job but published only when the
-managed Windows SDK is release-ready: set the repository variable
-`KODE_SDK_READY=true` to include it. Until then it runs in local test mode
-(`KODE_SDK_ARCHIVE`), and publishing it would hand users a downloader with
-nothing verified to download.
+without a SmartScreen prompt.
+
+The managed SDK (`kode-<version>-windows-x86_64-sdk.zip`: `bin/kode.exe`,
+`bin/kode-codegen.exe`, `bin/lld-link.exe`, the LLVM DLLs, the
+`windows-x86_64` runtime pack with its COFF sysroot, `VERSION` and
+`SHA256SUMS`) and `Kode-Setup.exe` are built by the `windows-sdk` job only when
+the repository variable `KODE_SDK_READY=true` is set. The installer downloads
+that zip and verifies it against the release's `SHA256SUMS.txt`. Until the
+variable is set, neither artifact is published; the installer's local test mode
+(`KODE_SDK_ARCHIVE`) still exercises the pipeline.
 
 ## Checksums and the installer contract
 

@@ -5,6 +5,22 @@ use std::io::{Read, Write};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+/// Fetch a small text file (for example the release's `SHA256SUMS.txt`).
+pub fn fetch_text(url: &str) -> Result<String, InstallerError> {
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|e| InstallerError::Network(e.to_string()))?;
+    let resp = client
+        .get(url)
+        .send()
+        .map_err(|e| InstallerError::Network(e.to_string()))?
+        .error_for_status()
+        .map_err(|e| InstallerError::Network(e.to_string()))?;
+    resp.text()
+        .map_err(|e| InstallerError::Network(e.to_string()))
+}
+
 pub fn download(url: &str, dest: &Path) -> Result<(), InstallerError> {
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(300))

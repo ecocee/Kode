@@ -134,11 +134,14 @@ fn install_recommended() -> Result<()> {
         return Err(anyhow::anyhow!("No SDK source available"));
     };
 
-    // Stage 4: verify
+    // Stage 4: verify. A local archive may carry its own hash; a release
+    // download is verified against the release's SHA256SUMS.txt.
     pipeline.set(4, stages::StageStatus::Running, None);
-    if let Some(expected) = &source.sha256 {
-        verify::verify(&archive_path, expected)?;
-    }
+    let expected = match &source.sha256 {
+        Some(h) => h.clone(),
+        None => sdk::expected_sha256(&source.version)?,
+    };
+    verify::verify(&archive_path, &expected)?;
     pipeline.set(4, stages::StageStatus::Done, None);
 
     // Stage 5: extract

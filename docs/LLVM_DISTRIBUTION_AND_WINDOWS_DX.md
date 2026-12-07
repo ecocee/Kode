@@ -409,8 +409,27 @@ No Rust source, Cargo manifest, or workflow file was changed.
 Status: Phase A (sysroot pack generation) and Phase B (COFF linker + probe)
 implemented and verified via cross-link on macOS (commit 0cad594). Pack builds
 reproducibly from a MinGW-w64 sysroot and is marked `status = verified` when the
-`lld-link` PE probe passes. Real Windows runtime validation (Phase G) remains
-BLOCKED — no Windows machine available.
+`lld-link` PE probe passes.
+
+Phase C (runtime pack): `tools/packs/build-packs.sh` builds the
+`windows-x86_64` pack with `ring`; a `--native` mode lets a Windows host build it
+without Zig. Verified on macOS via cross-link, not run on Windows.
+
+Phase D (full SDK): `tools/sdk/package-windows.sh` assembles
+`kode-<version>-windows-x86_64-sdk.zip` (compiler, `kode-codegen.exe`,
+`lld-link.exe`, LLVM DLLs, runtime pack + COFF sysroot, `VERSION`,
+`SHA256SUMS`). The Windows LLVM/LLD build is `tools/llvm/build-windows.sh`, with
+`tools/kode-codegen/build-windows.sh`. The packaging script is tested on macOS
+with synthetic inputs; the LLVM Windows build and the real archive are
+UNVALIDATED here (no Windows host).
+
+Phase E (release): the `windows-sdk` job builds the SDK and `Kode-Setup.exe`,
+gated behind the repository variable `KODE_SDK_READY`. Phase F (installer):
+`Kode-Setup.exe` downloads the release SDK asset and verifies it against
+`SHA256SUMS.txt`.
+
+Real Windows runtime validation (Phase G) remains BLOCKED — no Windows machine
+available.
 
 ### What a COFF pack needs
 
