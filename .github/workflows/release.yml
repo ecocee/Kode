@@ -316,11 +316,9 @@ jobs:
           done
           tar -czf "kode-${VERSION}-windows-x86_64.tar.gz" -C dist .
 
-      # The installer is shipped only once the managed Windows SDK is
-      # release-ready. Set the repository variable KODE_SDK_READY=true to
-      # include it. Until then it is built locally and never published.
+      # The installer works today by installing the published tarball and
+      # upgrades to the managed SDK automatically once that asset exists.
       - name: Build Kode-Setup.exe
-        if: ${{ vars.KODE_SDK_READY == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -348,109 +346,9 @@ jobs:
             SHA256SUMS-windows-installer.txt
             SHA256SUMS-windows.txt
 
-  # The managed Windows SDK: compiler + kode-codegen + minimal LLVM + LLD +
-  # windows-x86_64 runtime pack + COFF sysroot, zipped for Kode-Setup.exe.
-  # Set the repository variable KODE_SDK_READY=true to build and publish it.
-  # The job always runs so `publish` is not skipped; its steps are gated.
-  windows-sdk:
-    needs: verify
-    name: Build Windows managed SDK
-    runs-on: windows-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
-        with:
-          ref: ${{ env.TAG }}
-          fetch-depth: 0
-
-      - name: Skip when KODE_SDK_READY is not set
-        if: ${{ vars.KODE_SDK_READY != 'true' }}
-        shell: bash
-        run: echo "KODE_SDK_READY is not true; skipping the managed SDK build."
-
-      - name: Install Rust (GNU toolchain)
-        if: ${{ vars.KODE_SDK_READY == 'true' }}
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1 (stable)
-        with:
-          toolchain: stable-x86_64-pc-windows-gnu
-          targets: x86_64-pc-windows-gnu
-
-      - name: Cache dependencies
-        if: ${{ vars.KODE_SDK_READY == 'true' }}
-        uses: Swatinem/rust-cache@fafe35bd7b46907e1a505c7ffb19825b64754f4e # v2.3.0
-
-      - name: Install MinGW-w64 (GCC for Windows)
-        if: ${{ vars.KODE_SDK_READY == 'true' }}
-        uses: msys2/setup-msys2@fb197b72ce45fb24f17bf3f807a388985654d1f2 # v2.29.0
-        with:
-          msystem: UCRT64
-          update: true
-          install: mingw-w64-ucrt-x86_64-gcc
-
-      - name: Build the compiler
-        if: ${{ vars.KODE_SDK_READY == 'true' }}
-        shell: bash
-        run: cargo build --release -p kode-cli
-
-      - name: Build LLVM and LLD for Windows
-        if: ${{ vars.KODE_SDK_READY == 'true' }}
-        shell: bash
-        run: sh tools/llvm/build-windows.sh .kode-llvm 4
-
-      - name: Build kode-codegen.exe
-        if: ${{ vars.KODE_SDK_READY == 'true' }}
-        shell: bash
-        run: sh tools/kode-codegen/build-windows.sh .kode-llvm/build-win
-
-      - name: Build the windows-x86_64 runtime pack
-        if: ${{ vars.KODE_SDK_READY == 'true' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          sysroot="$(dirname "$(dirname "$(command -v gcc)")")/x86_64-w64-mingw32"
-          sh tools/packs/build-packs.sh --native --cc gcc --ar ar \
-            --targets windows-x86_64 --out packs \
-            --mingw-sysroot "$sysroot" \
-            --lld .kode-llvm/build-win/bin/lld-link.exe
-
-      - name: Assemble the SDK archive
-        if: ${{ vars.KODE_SDK_READY == 'true' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          sh tools/sdk/package-windows.sh \
-            --kode target/release/kode.exe \
-            --codegen tools/kode-codegen/kode-codegen.exe \
-            --llvm .kode-llvm/build-win \
-            --lld .kode-llvm/build-win/bin \
-            --packs packs \
-            --version "$TAG" \
-            "kode-${TAG}-windows-x86_64-sdk.zip"
-          sha256sum "kode-${TAG}-windows-x86_64-sdk.zip" > SHA256SUMS-windows-sdk.txt
-          cat SHA256SUMS-windows-sdk.txt
-
-      - name: Smoke-test the SDK
-        if: ${{ vars.KODE_SDK_READY == 'true' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p sdk-test
-          ( cd sdk-test && 7z x ../"kode-${TAG}-windows-x86_64-sdk.zip" >/dev/null )
-          KODE_HOME="$PWD/sdk-test" ./sdk-test/bin/kode.exe doctor
-
-      - name: Upload the SDK
-        if: ${{ vars.KODE_SDK_READY == 'true' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: windows-sdk
-          if-no-files-found: error
-          path: |
-            kode-*-windows-x86_64-sdk.zip
-            SHA256SUMS-windows-sdk.txt
-
   publish:
     name: Publish GitHub Release
-    needs: [linux, macos, windows, windows-sdk]
+    needs: [linux, macos, windows]
     runs-on: ubuntu-latest
     steps:
       - name: Download builds
@@ -465,10 +363,10 @@ jobs:
           set -euo pipefail
           cd artifacts
           ls -l
-          for f in SHA256SUMS-linux.txt SHA256SUMS-macos.txt SHA256SUMS-windows.txt SHA256SUMS-windows-sdk.txt SHA256SUMS-windows-installer.txt; do
+          for f in SHA256SUMS-linux.txt SHA256SUMS-macos.txt SHA256SUMS-windows.txt SHA256SUMS-windows-installer.txt; do
             if [ -f "$f" ]; then cat "$f"; fi
           done | sort -k 2 > SHA256SUMS.txt
-          rm -f SHA256SUMS-linux.txt SHA256SUMS-macos.txt SHA256SUMS-windows.txt SHA256SUMS-windows-sdk.txt SHA256SUMS-windows-installer.txt
+          rm -f SHA256SUMS-linux.txt SHA256SUMS-macos.txt SHA256SUMS-windows.txt SHA256SUMS-windows-installer.txt
           cat SHA256SUMS.txt
 
       # install.sh and install.ps1 derive the file name from the platform, so a
@@ -517,7 +415,6 @@ jobs:
             artifacts/kode-*-linux-x86_64.deb
             artifacts/kode-*-macos-arm64.tar.gz
             artifacts/kode-*-windows-x86_64.tar.gz
-            artifacts/kode-*-windows-x86_64-sdk.zip
             artifacts/Kode-Setup.exe
             artifacts/SHA256SUMS.txt
         env:
@@ -534,12 +431,11 @@ jobs:
             artifacts/kode-*-linux-x86_64.deb
             artifacts/kode-*-macos-arm64.tar.gz
             artifacts/kode-*-windows-x86_64.tar.gz
-            artifacts/kode-*-windows-x86_64-sdk.zip
             artifacts/SHA256SUMS.txt
 
       # Provenance for the installer, only when it is actually published.
       - name: Attest the installer
-        if: ${{ !inputs.dry_run && vars.KODE_SDK_READY == 'true' }}
+        if: ${{ !inputs.dry_run }}
         uses: actions/attest-build-provenance@ef244123eb79f2f7a7e75d99086184180e6d0018 # v1.4.4
         with:
           subject-path: artifacts/Kode-Setup.exe

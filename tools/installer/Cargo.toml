@@ -2,7 +2,7 @@
 
 [package]
 name = "kode-installer"
-version = "0.4.0"
+version = "0.3.8"
 edition = "2021"
 description = "Native Windows installer for the Kode programming language"
 license = "Apache-2.0"
@@ -20,6 +20,8 @@ indicatif = "0.17"
 reqwest = { version = "0.12", features = ["blocking", "rustls-tls"] }
 sha2 = "0.10"
 zip = "2"
+flate2 = "1"
+tar = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 hex = "0.4"

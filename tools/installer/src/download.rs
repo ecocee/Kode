@@ -21,16 +21,22 @@ pub fn fetch_text(url: &str) -> Result<String, InstallerError> {
         .map_err(|e| InstallerError::Network(e.to_string()))
 }
 
-pub fn download(url: &str, dest: &Path) -> Result<(), InstallerError> {
+/// Download `url` to `dest`. Returns `Ok(false)` when the asset is not
+/// published (HTTP 404) so the caller can fall back to another archive.
+pub fn download_optional(url: &str, dest: &Path) -> Result<bool, InstallerError> {
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(300))
         .build()
         .map_err(|e| InstallerError::Network(e.to_string()))?;
 
-    let mut resp = client
+    let resp = client
         .get(url)
         .send()
-        .map_err(|e| InstallerError::Network(e.to_string()))?
+        .map_err(|e| InstallerError::Network(e.to_string()))?;
+    if resp.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(false);
+    }
+    let mut resp = resp
         .error_for_status()
         .map_err(|e| InstallerError::Network(e.to_string()))?;
 
@@ -47,12 +53,13 @@ pub fn download(url: &str, dest: &Path) -> Result<(), InstallerError> {
     let mut file = fs::File::create(dest)?;
     let mut buf = [0u8; 64 * 1024];
     let mut downloaded: u64 = 0;
-    let start = Instant::now();
     let mut last = Instant::now();
     let mut speed_bytes: u64 = 0;
 
     loop {
-        let n = resp.read(&mut buf).map_err(|e| InstallerError::Network(e.to_string()))?;
+        let n = resp
+            .read(&mut buf)
+            .map_err(|e| InstallerError::Network(e.to_string()))?;
         if n == 0 {
             break;
         }
@@ -69,6 +76,13 @@ pub fn download(url: &str, dest: &Path) -> Result<(), InstallerError> {
         }
     }
     pb.finish_with_message("done");
-    let _ = start;
-    Ok(())
+    Ok(true)
+}
+
+pub fn download(url: &str, dest: &Path) -> Result<(), InstallerError> {
+    if download_optional(url, dest)? {
+        Ok(())
+    } else {
+        Err(InstallerError::Network(format!("not published: {url}")))
+    }
 }

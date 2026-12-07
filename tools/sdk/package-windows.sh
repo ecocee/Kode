@@ -17,8 +17,8 @@
 #   VERSION, SHA256SUMS       version and integrity metadata
 #
 # This script only assembles and zips; it does not build LLVM. Produce the
-# pieces with tools/llvm/build-windows.sh, tools/kode-codegen/build.sh and
-# tools/packs/build-packs.sh first.
+# pieces from a Windows LLVM/LLD build (not scripted here yet),
+# tools/kode-codegen/build.sh and tools/packs/build-packs.sh first.
 set -eu
 
 usage() {

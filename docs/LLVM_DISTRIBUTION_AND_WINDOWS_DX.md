@@ -415,18 +415,22 @@ Phase C (runtime pack): `tools/packs/build-packs.sh` builds the
 `windows-x86_64` pack with `ring`; a `--native` mode lets a Windows host build it
 without Zig. Verified on macOS via cross-link, not run on Windows.
 
-Phase D (full SDK): `tools/sdk/package-windows.sh` assembles
+Phase D (full SDK packaging): `tools/sdk/package-windows.sh` assembles
 `kode-<version>-windows-x86_64-sdk.zip` (compiler, `kode-codegen.exe`,
 `lld-link.exe`, LLVM DLLs, runtime pack + COFF sysroot, `VERSION`,
-`SHA256SUMS`). The Windows LLVM/LLD build is `tools/llvm/build-windows.sh`, with
-`tools/kode-codegen/build-windows.sh`. The packaging script is tested on macOS
-with synthetic inputs; the LLVM Windows build and the real archive are
-UNVALIDATED here (no Windows host).
+`SHA256SUMS`). The packaging script is tested on macOS with synthetic inputs.
+The speculative Windows LLVM/LLD build scripts (`tools/llvm/build-windows.sh`,
+`tools/kode-codegen/build-windows.sh`) were **removed**: they were never run on
+Windows and their flags (`LLVM_BUILD_LLVM_C_DYLIB`, `LLVM_LINK_LLVM_DYLIB`,
+`-lLLVM-C`) were guesses. Rebuilding the SDK needs a real Windows host.
 
-Phase E (release): the `windows-sdk` job builds the SDK and `Kode-Setup.exe`,
-gated behind the repository variable `KODE_SDK_READY`. Phase F (installer):
-`Kode-Setup.exe` downloads the release SDK asset and verifies it against
-`SHA256SUMS.txt`.
+Phase E/F (release + installer): `Kode-Setup.exe` is built and published with
+every release and installs the already-published
+`kode-<version>-windows-x86_64.tar.gz`, verified against `SHA256SUMS.txt`. It
+prefers a managed SDK archive if one is ever published and falls back to the
+tarball; with the tarball it verifies `kode --version` instead of `kode doctor`.
+The `windows-sdk` job and its `KODE_SDK_READY` gate were removed until the SDK
+build can be validated.
 
 Real Windows runtime validation (Phase G) remains BLOCKED — no Windows machine
 available.

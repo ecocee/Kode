@@ -3,10 +3,47 @@ use std::fs;
 use std::io;
 use std::path::{Component, Path};
 
+/// Extract a `.tar.gz` archive into `dest`, refusing path-traversal entries.
+pub fn extract_tar_gz(archive: &Path, dest: &Path) -> Result<(), InstallerError> {
+    let file = fs::File::open(archive)?;
+    let gz = flate2::read::GzDecoder::new(file);
+    let mut ar = tar::Archive::new(gz);
+    fs::create_dir_all(dest)?;
+
+    for entry in ar
+        .entries()
+        .map_err(|e| InstallerError::Extraction(e.to_string()))?
+    {
+        let mut entry = entry.map_err(|e| InstallerError::Extraction(e.to_string()))?;
+        let path = entry
+            .path()
+            .map_err(|e| InstallerError::Extraction(e.to_string()))?
+            .to_path_buf();
+        if path.is_absolute()
+            || path.components().any(|c| {
+                matches!(
+                    c,
+                    Component::ParentDir | Component::RootDir | Component::Prefix(_)
+                )
+            })
+        {
+            return Err(InstallerError::PathTraversal(path.display().to_string()));
+        }
+        let unpacked = entry
+            .unpack_in(dest)
+            .map_err(|e| InstallerError::Extraction(e.to_string()))?;
+        if !unpacked {
+            return Err(InstallerError::PathTraversal(path.display().to_string()));
+        }
+    }
+    Ok(())
+}
+
 /// Extract a zip archive into `dest`, refusing path-traversal entries.
 pub fn extract_zip(archive: &Path, dest: &Path) -> Result<(), InstallerError> {
     let file = fs::File::open(archive)?;
-    let mut zip = zip::ZipArchive::new(file).map_err(|e| InstallerError::Extraction(e.to_string()))?;
+    let mut zip =
+        zip::ZipArchive::new(file).map_err(|e| InstallerError::Extraction(e.to_string()))?;
     fs::create_dir_all(dest)?;
     let dest_canonical = dest
         .canonicalize()

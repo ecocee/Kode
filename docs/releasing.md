@@ -39,8 +39,8 @@ binaries plus notes. Nothing is installed at run time.
    | Linux x86-64 | `kode-<version>-linux-x86_64.tar.gz`, `kode-<version>-linux-x86_64.deb` | **built by CI** |
    | macOS Apple silicon (arm64) | `kode-<version>-macos-arm64.tar.gz` (ad-hoc signed) | **built by CI** |
    | Windows x86-64 | `kode-<version>-windows-x86_64.tar.gz` (contains `kode.exe`) | **built by CI**, never run by hand |
-   | Windows x86-64 SDK | `kode-<version>-windows-x86_64-sdk.zip` | **gated** on `KODE_SDK_READY` |
-   | Windows x86-64 installer | `Kode-Setup.exe` | **gated** on `KODE_SDK_READY` (see below) |
+   | Windows x86-64 SDK | `kode-<version>-windows-x86_64-sdk.zip` | not published yet (build deferred) |
+   | Windows x86-64 installer | `Kode-Setup.exe` | **built by CI**, installs the Windows tarball |
    | Linux aarch64 | `kode-<version>-linux-aarch64.tar.gz`, `.deb` | planned |
    | macOS Intel | `kode-<version>-macos-x86_64.tar.gz` | planned |
 
@@ -77,14 +77,19 @@ On Windows the same free path applies: the `.tar.gz` plus the one-line
 `install.ps1` (Invoke-WebRequest) sets no Mark-of-the-Web, so `kode.exe` runs
 without a SmartScreen prompt.
 
-The managed SDK (`kode-<version>-windows-x86_64-sdk.zip`: `bin/kode.exe`,
-`bin/kode-codegen.exe`, `bin/lld-link.exe`, the LLVM DLLs, the
-`windows-x86_64` runtime pack with its COFF sysroot, `VERSION` and
-`SHA256SUMS`) and `Kode-Setup.exe` are built by the `windows-sdk` job only when
-the repository variable `KODE_SDK_READY=true` is set. The installer downloads
-that zip and verifies it against the release's `SHA256SUMS.txt`. Until the
-variable is set, neither artifact is published; the installer's local test mode
-(`KODE_SDK_ARCHIVE`) still exercises the pipeline.
+`Kode-Setup.exe` is built and published with every release. It installs the
+published `kode-<version>-windows-x86_64.tar.gz`, verifies it against the
+release's `SHA256SUMS.txt`, and places `kode.exe` in
+`%LOCALAPPDATA%\Programs\Kode\bin`. When a managed SDK asset
+(`kode-v<version>-windows-x86_64-sdk.zip`) is published, the same installer
+prefers it automatically and runs `kode doctor`; with the tarball it confirms
+`kode --version` instead, because that archive has no backend or linker.
+
+The managed SDK build is deferred until it can be validated on a Windows host.
+The speculative `tools/llvm/build-windows.sh` and
+`tools/kode-codegen/build-windows.sh` scripts and the gated `windows-sdk` job
+were removed. `KODE_SDK_ARCHIVE` (with optional `KODE_SDK_SHA256`) still
+exercises the SDK pipeline locally.
 
 ## Checksums and the installer contract
 

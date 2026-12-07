@@ -5,8 +5,21 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ## Unreleased
 
+### Added
+
+- **`Kode-Setup.exe` installs today's Windows release.** The installer now
+  downloads the published `kode-<version>-windows-x86_64.tar.gz`, verifies it
+  against `SHA256SUMS.txt`, installs `kode.exe` into
+  `%LOCALAPPDATA%\Programs\Kode\bin`, and confirms `kode --version`. It still
+  prefers the managed SDK archive when one exists, and falls back to the tarball
+  when it does not.
+
 ### Changed
 
+- **Deferred the managed Windows SDK build.** Removed the unvalidated
+  `tools/llvm/build-windows.sh` and `tools/kode-codegen/build-windows.sh`
+  scripts and the gated `windows-sdk` release job; `Kode-Setup.exe` is now
+  published with every release and installs the tarball instead.
 - **TLS runtime: `aws-lc-rs` → `ring`.** `kode-rt` now builds rustls on `ring`
   instead of `aws-lc-rs`, which does not build its C backend for
   `x86_64-w64-windows-gnu`. This unblocks the Windows managed SDK runtime pack

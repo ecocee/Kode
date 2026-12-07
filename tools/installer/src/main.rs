@@ -11,12 +11,12 @@ mod verify;
 
 use anyhow::Result;
 use detect::{default_install_dir, detect_existing_install, detect_system};
-use sdk::{SdkSource, validate_sdk_layout};
+use sdk::{validate_sdk_layout, validate_single_binary_layout, Layout, SdkSource};
 use stages::Pipeline;
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-const VERSION: &str = "0.4.0";
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn main() {
     if let Err(e) = run() {
@@ -71,35 +71,30 @@ fn prompt_choice() -> String {
 }
 
 fn install_recommended() -> Result<()> {
-    // The Windows managed SDK is not release-ready: there is no official
-    // download URL yet. Use local test mode if KODE_SDK_ARCHIVE is set.
-    let archive_env = std::env::var("KODE_SDK_ARCHIVE").ok();
-    let source = if let Some(path) = archive_env {
-        SdkSource::local(PathBuf::from(path), VERSION.to_string(), None)
-    } else {
-        match SdkSource::official(VERSION) {
-            Some(s) => s,
-            None => {
-                println!("  The official Windows managed SDK is not available yet.");
-                println!("  Set KODE_SDK_ARCHIVE to a local SDK .zip to test the pipeline.");
-                return Ok(());
-            }
-        }
-    };
-
     let install_dir = default_install_dir();
     println!("  Install directory: {}", install_dir.display());
+
+    // KODE_SDK_ARCHIVE tests a local archive. Otherwise prefer the managed SDK
+    // and fall back to the single-binary tarball every release already publishes.
+    let mut source = match std::env::var("KODE_SDK_ARCHIVE") {
+        Ok(path) => SdkSource::local(
+            PathBuf::from(path),
+            VERSION.to_string(),
+            std::env::var("KODE_SDK_SHA256").ok(),
+        ),
+        Err(_) => SdkSource::managed_sdk(VERSION),
+    };
 
     let stage_names: &'static [&'static str] = &[
         "System and architecture detection",
         "Existing installation detection",
         "Release metadata retrieval",
-        "SDK download",
+        "Download",
         "SHA-256 verification",
         "Archive extraction",
-        "SDK structure validation",
+        "Archive validation",
         "Environment and PATH configuration",
-        "kode doctor execution",
+        "Verification",
         "Final installation verification",
     ];
     let mut pipeline = Pipeline::new(stage_names);
@@ -107,7 +102,11 @@ fn install_recommended() -> Result<()> {
     // Stage 0
     pipeline.set(0, stages::StageStatus::Running, None);
     let sys = detect_system()?;
-    pipeline.set(0, stages::StageStatus::Done, Some(format!("{} {}", sys.os, sys.arch)));
+    pipeline.set(
+        0,
+        stages::StageStatus::Done,
+        Some(format!("{} {}", sys.os, sys.arch)),
+    );
 
     // Stage 1
     pipeline.set(1, stages::StageStatus::Running, None);
@@ -116,71 +115,164 @@ fn install_recommended() -> Result<()> {
 
     // Stage 2
     pipeline.set(2, stages::StageStatus::Running, None);
-    // No network metadata fetch yet (SDK not released).
-    pipeline.set(2, stages::StageStatus::Skipped, Some("no release metadata (local mode)".into()));
+    pipeline.set(
+        2,
+        stages::StageStatus::Done,
+        Some(format!("release v{}", VERSION.trim_start_matches('v'))),
+    );
 
-    // Stage 3: download or use local archive
+    // Stage 3: download or use a local archive, with a tarball fallback.
     pipeline.set(3, stages::StageStatus::Running, None);
-    let archive_path = if let Some(p) = source.archive_path.clone() {
-        pipeline.set(3, stages::StageStatus::Skipped, Some("local archive".into()));
-        p
-    } else if let Some(url) = source.release_url.clone() {
-        let dest = std::env::temp_dir().join(format!("kode-sdk-{}.zip", source.version));
-        download::download(&url, &dest)?;
-        pipeline.set(3, stages::StageStatus::Done, Some(dest.display().to_string()));
-        dest
-    } else {
-        pipeline.set(3, stages::StageStatus::Failed, Some("no SDK source".into()));
-        return Err(anyhow::anyhow!("No SDK source available"));
+    let archive_path = match source.archive_path.clone() {
+        Some(p) => {
+            pipeline.set(
+                3,
+                stages::StageStatus::Skipped,
+                Some("local archive".into()),
+            );
+            p
+        }
+        None => {
+            let sdk = source.clone();
+            let sdk_dest = std::env::temp_dir().join(sdk.asset_name());
+            let sdk_url = sdk.release_url.clone().unwrap_or_default();
+            if download::download_optional(&sdk_url, &sdk_dest)? {
+                pipeline.set(
+                    3,
+                    stages::StageStatus::Done,
+                    Some(sdk_dest.display().to_string()),
+                );
+                sdk_dest
+            } else if sdk.layout == Layout::ManagedSdk {
+                // The managed SDK is not published yet: install what is.
+                let fallback = SdkSource::tarball(VERSION);
+                let dest = std::env::temp_dir().join(fallback.asset_name());
+                let url = fallback.release_url.clone().unwrap_or_default();
+                if !download::download_optional(&url, &dest)? {
+                    pipeline.set(
+                        3,
+                        stages::StageStatus::Failed,
+                        Some("no published archive".into()),
+                    );
+                    return Err(anyhow::anyhow!(
+                        "neither the managed SDK nor the tarball is published for v{}",
+                        VERSION
+                    ));
+                }
+                println!(
+                    "  Note: the managed SDK is not published yet; installing the single-binary tarball."
+                );
+                source = fallback;
+                pipeline.set(
+                    3,
+                    stages::StageStatus::Done,
+                    Some("single-binary tarball".into()),
+                );
+                dest
+            } else {
+                pipeline.set(3, stages::StageStatus::Failed, Some("not published".into()));
+                return Err(anyhow::anyhow!("{sdk_url} is not published"));
+            }
+        }
     };
 
-    // Stage 4: verify. A local archive may carry its own hash; a release
-    // download is verified against the release's SHA256SUMS.txt.
+    // Stage 4: verify against the release's SHA256SUMS.txt.
     pipeline.set(4, stages::StageStatus::Running, None);
     let expected = match &source.sha256 {
         Some(h) => h.clone(),
-        None => sdk::expected_sha256(&source.version)?,
+        None => sdk::expected_sha256(&source.version, &source.asset_name())?,
     };
     verify::verify(&archive_path, &expected)?;
     pipeline.set(4, stages::StageStatus::Done, None);
 
-    // Stage 5: extract
+    // Stage 5: extract.
     pipeline.set(5, stages::StageStatus::Running, None);
-    let tmp_extract = std::env::temp_dir().join("kode-sdk-extract");
+    let tmp_extract = std::env::temp_dir().join("kode-extract");
     let _ = std::fs::remove_dir_all(&tmp_extract);
-    extract::extract_zip(&archive_path, &tmp_extract)?;
+    match source.layout {
+        Layout::ManagedSdk => extract::extract_zip(&archive_path, &tmp_extract)?,
+        Layout::SingleBinary => extract::extract_tar_gz(&archive_path, &tmp_extract)?,
+    }
     pipeline.set(5, stages::StageStatus::Done, None);
 
-    // Stage 6: validate
+    // Stage 6: validate the expected layout.
     pipeline.set(6, stages::StageStatus::Running, None);
-    if !validate_sdk_layout(&tmp_extract) {
-        pipeline.set(6, stages::StageStatus::Failed, Some("invalid SDK layout".into()));
-        return Err(anyhow::anyhow!("SDK layout validation failed"));
+    let valid = match source.layout {
+        Layout::ManagedSdk => validate_sdk_layout(&tmp_extract),
+        Layout::SingleBinary => validate_single_binary_layout(&tmp_extract),
+    };
+    if !valid {
+        pipeline.set(
+            6,
+            stages::StageStatus::Failed,
+            Some("invalid archive layout".into()),
+        );
+        return Err(anyhow::anyhow!("archive layout validation failed"));
     }
     pipeline.set(6, stages::StageStatus::Done, None);
 
-    // Stage 7: move into place + PATH
+    // Stage 7: install into place, then configure PATH.
     pipeline.set(7, stages::StageStatus::Running, None);
     std::fs::create_dir_all(&install_dir)?;
-    // Copy extracted contents into install_dir.
-    copy_dir_all(&tmp_extract, &install_dir)?;
+    match source.layout {
+        Layout::ManagedSdk => copy_dir_all(&tmp_extract, &install_dir)?,
+        Layout::SingleBinary => {
+            let src = if tmp_extract.join("kode.exe").exists() {
+                tmp_extract.join("kode.exe")
+            } else {
+                tmp_extract.join("kode")
+            };
+            let bin = install_dir.join("bin");
+            std::fs::create_dir_all(&bin)?;
+            let dst = bin.join(if cfg!(target_os = "windows") {
+                "kode.exe"
+            } else {
+                "kode"
+            });
+            std::fs::copy(&src, &dst)?;
+            std::fs::write(
+                install_dir.join("VERSION"),
+                format!("kode {}\n", source.version),
+            )?;
+        }
+    }
     let bin_dir = install_dir.join("bin");
     let path_change = path_config::add_to_user_path(&bin_dir)?;
     pipeline.set(7, stages::StageStatus::Done, None);
 
-    // Stage 8: doctor (roll the PATH change back if verification fails).
+    // Stage 8: verify. A managed SDK must pass `kode doctor`; a tarball has no
+    // backend yet, so report its version instead.
     pipeline.set(8, stages::StageStatus::Running, None);
-    if let Err(e) = doctor::run_doctor(&install_dir) {
+    let check = match source.layout {
+        Layout::ManagedSdk => doctor::run_doctor(&install_dir),
+        Layout::SingleBinary => doctor::verify_version(&install_dir, &source.version),
+    };
+    if let Err(e) = check {
         let _ = path_change.rollback();
         pipeline.mark_failed(8, &e);
         return Err(e.into());
     }
     pipeline.set(8, stages::StageStatus::Done, None);
 
-    // Stage 9: final
+    // Stage 9: final validation of the installed tree.
     pipeline.set(9, stages::StageStatus::Running, None);
-    if !validate_sdk_layout(&install_dir) {
-        pipeline.set(9, stages::StageStatus::Failed, Some("final validation failed".into()));
+    let final_ok = match source.layout {
+        Layout::ManagedSdk => validate_sdk_layout(&install_dir),
+        Layout::SingleBinary => {
+            let name = if cfg!(target_os = "windows") {
+                "kode.exe"
+            } else {
+                "kode"
+            };
+            install_dir.join("bin").join(name).exists()
+        }
+    };
+    if !final_ok {
+        pipeline.set(
+            9,
+            stages::StageStatus::Failed,
+            Some("final validation failed".into()),
+        );
         return Err(anyhow::anyhow!("Final validation failed"));
     }
     pipeline.set(9, stages::StageStatus::Done, None);
@@ -189,6 +281,12 @@ fn install_recommended() -> Result<()> {
     println!("  KODE INSTALLED SUCCESSFULLY");
     println!("  Version: {VERSION}");
     println!("  Installation: {}", install_dir.display());
+    if source.layout == Layout::SingleBinary {
+        println!();
+        println!("  Note: the managed SDK (LLVM backend + linker) is not published yet.");
+        println!("  This installed the compiler only; `kode build` still needs a C");
+        println!("  toolchain (clang/LLVM or MinGW) on PATH until the SDK ships.");
+    }
     println!();
     ui::print_pipeline(&pipeline);
 
@@ -232,7 +330,7 @@ fn uninstall(existing: Option<detect::ExistingInstall>) -> Result<()> {
     Ok(())
 }
 
-fn copy_dir_all(src: &PathBuf, dst: &PathBuf) -> Result<(), std::io::Error> {
+fn copy_dir_all(src: &Path, dst: &Path) -> Result<(), std::io::Error> {
     std::fs::create_dir_all(dst)?;
     for entry in std::fs::read_dir(src)? {
         let entry = entry?;
