@@ -40,3 +40,4 @@ logs/
 
 # Native toolchain built by tools/sdk/package.sh
 /kode-sdk/
+tools/installer/target/
