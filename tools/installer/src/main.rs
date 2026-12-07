@@ -6,6 +6,7 @@ mod extract;
 mod path_config;
 mod sdk;
 mod stages;
+mod toolchain;
 mod ui;
 mod verify;
 
@@ -29,6 +30,9 @@ fn main() {
         pause();
         std::process::exit(1);
     }
+    // The window is the whole UI: closing it on success hid the result and the
+    // next steps from anyone who double-clicked the installer.
+    pause_if_interactive();
 }
 
 fn run() -> Result<()> {
@@ -101,6 +105,7 @@ fn install_recommended() -> Result<()> {
         "Environment and PATH configuration",
         "Verification",
         "Final installation verification",
+        "C++ toolchain (clang and linker)",
     ];
     let mut pipeline = Pipeline::new(stage_names);
 
@@ -282,16 +287,58 @@ fn install_recommended() -> Result<()> {
     }
     pipeline.set(9, stages::StageStatus::Done, None);
 
+    // Stage 10: the tarball is the compiler alone, so offer the backend and
+    // linker now instead of leaving a compiler that cannot build anything.
+    pipeline.set(10, stages::StageStatus::Running, None);
+    let outcome = toolchain::ensure(&install_dir)?;
+    if outcome.toolchain.complete() {
+        let mut parts = Vec::new();
+        if let Some(clang) = &outcome.toolchain.clang {
+            parts.push(format!("clang: {}", clang.display()));
+        }
+        if let Some(cc) = &outcome.toolchain.cc {
+            parts.push(format!("gcc: {}", cc.display()));
+        }
+        pipeline.set(10, stages::StageStatus::Done, Some(parts.join(", ")));
+    } else {
+        pipeline.set(
+            10,
+            stages::StageStatus::Skipped,
+            Some("clang and gcc not installed".into()),
+        );
+    }
+
     println!();
     println!("  KODE INSTALLED SUCCESSFULLY");
     println!("  Version: {VERSION}");
     println!("  Installation: {}", install_dir.display());
-    if source.layout == Layout::SingleBinary {
-        println!();
-        println!("  Note: the managed SDK (LLVM backend + linker) is not published yet.");
-        println!("  This installed the compiler only; `kode build` still needs a C");
-        println!("  toolchain (clang/LLVM or MinGW) on PATH until the SDK ships.");
+    println!();
+    if outcome.toolchain.complete() {
+        if outcome.installed {
+            println!("  Installed clang and MinGW-w64 with winget.");
+        }
+        if outcome.doctor_ok {
+            println!("  `kode build` is ready: clang and gcc are configured.");
+        } else {
+            println!("  clang and gcc are configured, but `kode doctor` did not pass.");
+            println!("  Run `kode doctor` in a new terminal to see which piece is missing.");
+        }
+    } else if cfg!(target_os = "windows") {
+        println!("  The compiler is installed, but building a program still needs:");
+        println!(
+            "    winget install --id {} --exact      (clang, the backend)",
+            toolchain::CLANG_ID
+        );
+        println!(
+            "    winget install --id {} --exact    (gcc, the linker)",
+            toolchain::MINGW_ID
+        );
+        println!("  Then run `kode doctor`, or run this installer again to do it for you.");
     }
+    println!();
+    println!("  Try it:");
+    println!("    kode --version");
+    println!("    kode run hello.kode");
     println!();
     ui::print_pipeline(&pipeline);
 
@@ -356,4 +403,15 @@ fn pause() {
     let _ = io::stdout().flush();
     let mut s = String::new();
     let _ = io::stdin().read_line(&mut s);
+}
+
+/// Keep the console open after a successful install, but never block a script:
+/// CI and `KODE_NO_PAUSE` run with no terminal on stdin.
+fn pause_if_interactive() {
+    use std::io::IsTerminal;
+    if std::env::var_os("KODE_NO_PAUSE").is_some() || !io::stdin().is_terminal() {
+        return;
+    }
+    println!();
+    pause();
 }

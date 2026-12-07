@@ -3,6 +3,17 @@
 Release notes for the `kode` compiler. Versions follow the binary, not the
 language: a patch release fixes bugs, a minor release may add syntax.
 
+## Unreleased
+
+### Fixed
+
+- **`Kode-Setup.exe` installs the toolchain it needs, and stays open.** Option 1
+  now offers LLVM (`clang`) and MinGW-w64 (`gcc`) through winget when they are
+  missing, writes `KODE_CLANG` and `KODE_CC`, runs `kode doctor`, and waits for
+  Enter before closing. Before, it installed the compiler, printed a note and
+  exited, so the first `kode build` failed with "the LLVM backend needs
+  `clang`" and the window was already gone.
+
 ## 0.3.9 — 2026-12-07
 
 ### Added

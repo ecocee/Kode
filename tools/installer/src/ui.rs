@@ -1,5 +1,5 @@
-use console::style;
 use crate::stages::Pipeline;
+use console::style;
 
 pub fn banner(version: &str, platform: &str) {
     println!();
@@ -11,8 +11,8 @@ pub fn banner(version: &str, platform: &str) {
     println!();
     println!("  Welcome to Kode Setup.");
     println!();
-    println!("  This installer will install the Kode compiler,");
-    println!("  runtime, LLVM backend and required toolchain.");
+    println!("  This installer installs the Kode compiler (the runtime is");
+    println!("  embedded), then offers the clang and MinGW-w64 it needs to build.");
     println!();
 }
 
@@ -31,7 +31,13 @@ pub fn menu() -> &'static str {
 
 pub fn print_pipeline(p: &Pipeline) {
     for (i, s) in p.stages.iter().enumerate() {
-        println!("  [{}/{}] {:<32} {}", i + 1, p.stages.len(), s.name, s.status.label());
+        println!(
+            "  [{}/{}] {:<32} {}",
+            i + 1,
+            p.stages.len(),
+            s.name,
+            s.status.label()
+        );
     }
     println!();
     println!("  Overall progress: {}%", p.overall_percent());

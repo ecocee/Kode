@@ -26,6 +26,11 @@ accept the permission prompt for LLVM.
 If `clang` and a C linker are already installed and you only want the compiler,
 use `install.sh` (`install.ps1` on Windows) instead of `setup`.
 
+On Windows, **`Kode-Setup.exe`** (the download button on the repository page) is
+the same setup in a window: it installs the compiler, then offers LLVM
+(`clang`) and MinGW-w64 (`gcc`) through winget, points `KODE_CLANG` and
+`KODE_CC` at them, and runs `kode doctor` before it closes.
+
 ## Check it worked
 
 ```console

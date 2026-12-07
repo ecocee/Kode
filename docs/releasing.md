@@ -44,7 +44,7 @@ binaries plus notes. Nothing is installed at run time.
    | macOS Apple silicon (arm64) | `kode-<version>-macos-arm64.tar.gz` (ad-hoc signed) | **built by CI** |
    | Windows x86-64 | `kode-<version>-windows-x86_64.tar.gz` (contains `kode.exe`) | **built by CI**, never run by hand |
    | Windows x86-64 SDK | `kode-<version>-windows-x86_64-sdk.zip` | not published yet (build deferred) |
-   | Windows x86-64 installer | `Kode-Setup.exe` | **built by CI**, installs the Windows tarball |
+   | Windows x86-64 installer | `Kode-Setup.exe` | **built by CI**, installs the tarball, then offers clang and MinGW-w64 with winget |
    | Linux aarch64 | `kode-<version>-linux-aarch64.tar.gz`, `.deb` | planned |
    | macOS Intel | `kode-<version>-macos-x86_64.tar.gz` | planned |
 
