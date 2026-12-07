@@ -1,36 +1,42 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Kode: a small, statically typed language that compiles to one native binary">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Kode: build small, ship native">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0b1220"/>
-      <stop offset="0.55" stop-color="#111c33"/>
-      <stop offset="1" stop-color="#0b1220"/>
+      <stop offset="0" stop-color="#0a0f1f"/>
+      <stop offset="0.5" stop-color="#111a33"/>
+      <stop offset="1" stop-color="#0a0f1f"/>
     </linearGradient>
-    <linearGradient id="accent" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#60a5fa"/>
-      <stop offset="1" stop-color="#818cf8"/>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#3b82f6"/>
+      <stop offset="1" stop-color="#8b5cf6"/>
     </linearGradient>
-    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#3b82f6" stop-opacity="0.32"/>
-      <stop offset="1" stop-color="#3b82f6" stop-opacity="0"/>
+    <radialGradient id="glow" cx="0.78" cy="0.35" r="0.45">
+      <stop offset="0" stop-color="#6366f1" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#6366f1" stop-opacity="0"/>
     </radialGradient>
   </defs>
 
   <rect width="1200" height="320" rx="24" fill="url(#bg)"/>
-  <circle cx="1010" cy="30" r="300" fill="url(#glow)"/>
-  <rect x="48" y="86" width="8" height="120" rx="4" fill="url(#accent)"/>
+  <circle cx="920" cy="60" r="260" fill="url(#glow)"/>
+  <rect x="48" y="88" width="6" height="120" rx="3" fill="url(#accent)"/>
 
-  <text x="78" y="152" font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif" font-size="96" font-weight="800" letter-spacing="-3" fill="#f8fafc">Kode</text>
-  <text x="80" y="204" font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif" font-size="26" fill="#b6c6dd">One file in, one native binary out.</text>
-  <text x="80" y="242" font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif" font-size="18" fill="#64748b">No VM. No garbage collector. Nothing to install beside it.</text>
+  <text x="74" y="148" font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif" font-size="96" font-weight="800" letter-spacing="-3" fill="#f8fafc">Kode</text>
+  <text x="76" y="196" font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif" font-size="30" font-weight="600" fill="#93c5fd">Build small. Ship native.</text>
+  <text x="76" y="232" font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif" font-size="17" fill="#94a3b8">Statically typed. Reference counted. No VM, no garbage collector.</text>
 
-  <rect x="676" y="66" width="470" height="188" rx="18" fill="#0a1120" stroke="#22304a" stroke-width="1.5"/>
-  <circle cx="702" cy="90" r="5" fill="#ef4444"/>
-  <circle cx="720" cy="90" r="5" fill="#f59e0b"/>
-  <circle cx="738" cy="90" r="5" fill="#22c55e"/>
-  <g font-family="'JetBrains Mono','SFMono-Regular',Consolas,Menlo,monospace" font-size="17">
-    <text x="700" y="132" fill="#7dd3fc">$ kode run hello.kode</text>
-    <text x="700" y="164" fill="#e2e8f0">hello world</text>
-    <text x="700" y="200" fill="#7dd3fc">$ kode build hello.kode -o hello</text>
-    <text x="700" y="232" fill="#a8b8cf">built hello</text>
+  <!-- code card -->
+  <rect x="640" y="56" width="500" height="208" rx="16" fill="#0d1526" stroke="#1f2a44" stroke-width="1.5"/>
+  <rect x="640" y="56" width="500" height="34" rx="16" fill="#111c33"/>
+  <rect x="640" y="76" width="500" height="14" fill="#111c33"/>
+  <circle cx="666" cy="73" r="5" fill="#ef4444"/>
+  <circle cx="684" cy="73" r="5" fill="#f59e0b"/>
+  <circle cx="702" cy="73" r="5" fill="#22c55e"/>
+  <text x="900" y="79" font-family="'Inter',Helvetica,Arial,sans-serif" font-size="12" fill="#64748b" text-anchor="middle">hello.kode</text>
+
+  <g font-family="'JetBrains Mono','SFMono-Regular',Consolas,Menlo,monospace" font-size="17" xml:space="preserve">
+    <text x="664" y="118"><tspan fill="#c084fc">fn</tspan><tspan fill="#e2e8f0"> greet(name: </tspan><tspan fill="#fbbf24">string</tspan><tspan fill="#e2e8f0">) {</tspan></text>
+    <text x="664" y="146"><tspan fill="#e2e8f0">    </tspan><tspan fill="#60a5fa">print</tspan><tspan fill="#e2e8f0">(</tspan><tspan fill="#34d399">"hello, ${name}!"</tspan><tspan fill="#e2e8f0">)</tspan></text>
+    <text x="664" y="174"><tspan fill="#e2e8f0">}</tspan></text>
+    <text x="664" y="210"><tspan fill="#7dd3fc">$ kode build hello.kode -o hello --release</tspan></text>
+    <text x="664" y="238"><tspan fill="#a8b8cf">built hello</tspan></text>
   </g>
 </svg>

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.svg" alt="Kode — one file in, one native binary out" width="100%">
+  <img src="docs/assets/banner.svg" alt="Kode — build small, ship native" width="100%">
 </p>
 
 <p align="center">
