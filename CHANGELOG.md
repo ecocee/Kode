@@ -3,7 +3,14 @@
 Release notes for the `kode` compiler. Versions follow the binary, not the
 language: a patch release fixes bugs, a minor release may add syntax.
 
-## 0.3.10 — 2026-12-07
+## 0.3.11 — 2026-12-07
+
+### Added
+- Attempt runtime archive splitting on COFF (Windows) via LLVM tools, with fallback.
+- Document expected binary sizes for macOS and Windows.
+
+### Changed
+- (in progress)
 
 ### Fixed
 

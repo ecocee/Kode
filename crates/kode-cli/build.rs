@@ -131,10 +131,6 @@ const CORE_SYMBOLS: [&str; 4] = [
     "kode_release",
 ];
 
-fn tool(name: &str, env: &str) -> String {
-    std::env::var(env).unwrap_or_else(|_| name.to_string())
-}
-
 fn run(cmd: &mut std::process::Command) -> Result<(), String> {
     let out = cmd.output().map_err(|e| format!("cannot run it: {e}"))?;
 
@@ -293,75 +289,96 @@ fn verify_runtime(archive: &Path) -> Result<(), String> {
 }
 
 fn split_archive(lib: &Path, core_lib: &Path, net_lib: &Path) -> Result<(), String> {
-    // The symbol-family split is only verified on ELF (Linux) and Mach-O
-    // (macOS). On Windows/MinGW the `ar`/`nm` output and COFF object layout do
-    // not classify cleanly (aws-lc assembly objects end up separated from the
-    // C objects that reference them), which produces archives that fail to link.
-    // Fall back to embedding the whole runtime there: correct and larger beats
-    // fast and broken.
-    if cfg!(target_os = "windows") {
-        return Err("archive splitting is not supported on Windows".to_string());
+    // The split is attempted with each available tool pair in turn; the first
+    // that succeeds wins. Trying more than one pair matters on Windows, where
+    // the LLVM tools (`llvm-ar`/`llvm-nm`) are preferred but may be absent, and
+    // MinGW's tools are the fallback. On every platform an explicit
+    // `KODE_AR`/`KODE_NM` (when both are set) is the only pair tried.
+    let pairs = candidate_tool_pairs();
+    let mut last_err = String::from("no archiver/nm tool available");
+    for (ar, nm) in &pairs {
+        let work = lib.with_extension("split");
+        let _ = fs::remove_dir_all(&work);
+        if fs::create_dir_all(&work).is_err() {
+            continue;
+        }
+        let outcome = try_split_with(lib, core_lib, net_lib, &work, ar, nm);
+        let _ = fs::remove_dir_all(&work);
+        match outcome {
+            Ok(()) => return Ok(()),
+            Err(e) => last_err = e,
+        }
     }
-    let ar = tool("ar", "KODE_AR");
-    let nm = tool("nm", "KODE_NM");
-    let work = lib.with_extension("split");
+    Err(last_err)
+}
 
-    let _ = fs::remove_dir_all(&work);
-    fs::create_dir_all(&work).map_err(|e| e.to_string())?;
+/// Tool pairs to try, in priority order.
+fn candidate_tool_pairs() -> Vec<(String, String)> {
+    if let (Ok(a), Ok(n)) = (std::env::var("KODE_AR"), std::env::var("KODE_NM")) {
+        if !a.is_empty() && !n.is_empty() {
+            return vec![(a, n)];
+        }
+    }
+    if cfg!(target_os = "windows") {
+        vec![
+            ("llvm-ar".to_string(), "llvm-nm".to_string()),
+            ("ar".to_string(), "nm".to_string()),
+        ]
+    } else {
+        vec![("ar".to_string(), "nm".to_string())]
+    }
+}
 
-    run(std::process::Command::new(&ar)
+/// One attempt at splitting `lib` with the given `ar`/`nm`.
+fn try_split_with(
+    lib: &Path,
+    core_lib: &Path,
+    net_lib: &Path,
+    work: &Path,
+    ar: &str,
+    nm: &str,
+) -> Result<(), String> {
+    run(std::process::Command::new(ar)
         .arg("x")
         .arg(lib)
-        .current_dir(&work))
+        .current_dir(work))
     .map_err(|e| format!("`{ar} x` failed: {e}"))?;
 
-    let mut objects: Vec<PathBuf> = fs::read_dir(&work)
+    let mut objects: Vec<PathBuf> = fs::read_dir(work)
         .map_err(|e| e.to_string())?
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| p.extension().is_some_and(|e| e == "o"))
         .collect();
-
     objects.sort();
-
     if objects.is_empty() {
         return Err("the archive has no objects".to_string());
     }
 
     let mut core = Vec::new();
     let mut net = Vec::new();
-
     for obj in &objects {
-        // Apple's `nm` cannot read objects LLVM 22 wrote (compiler_builtins carries
-        // bitcode), so an unreadable object stays in core: present everywhere,
-        // never missing.
-        let Ok((defined, _)) = symbols(&nm, obj) else {
+        // An object whose symbols cannot be read stays in core: it is needed
+        // somewhere, and missing it would break the link.
+        let Ok((defined, _)) = symbols(nm, obj) else {
             core.push(obj.clone());
             continue;
         };
-
         let networked = defined
             .iter()
             .any(|s| NET_SYMBOLS.iter().any(|m| s.contains(m)));
         let essential = defined
             .iter()
             .any(|s| CORE_SYMBOLS.iter().any(|m| s.contains(m)));
-
         if networked && !essential {
             net.push(obj.clone());
         } else {
             core.push(obj.clone());
         }
     }
-
     if core.is_empty() || net.is_empty() {
         return Err("nothing to split".to_string());
     }
 
-    // Whatever the platform's codegen-unit layout, core has to satisfy an ordinary
-    // program on its own. If it does not, give up on the split for this build and
-    // let the caller embed the whole archive: correct and larger beats fast and
-    // broken. This is the check that would have caught the ELF split losing
-    // `kode_print_str`.
     let must_define = [
         "kode_rt_init",
         "kode_rt_finish",
@@ -370,37 +387,29 @@ fn split_archive(lib: &Path, core_lib: &Path, net_lib: &Path) -> Result<(), Stri
         "kode_retain",
         "kode_release",
     ];
-
     for needle in must_define {
         let found = core.iter().any(|obj| {
-            symbols(&nm, obj)
+            symbols(nm, obj)
                 .map(|(defined, _)| defined.iter().any(|d| d.contains(needle)))
                 .unwrap_or(false)
         });
-
         if !found {
             return Err(format!("core would not define {needle}"));
         }
     }
 
     for (dest, members) in [(core_lib, &core), (net_lib, &net)] {
-        // `ar r` replaces or adds but never deletes, so a stale archive would keep
-        // every member. Start from nothing.
         let _ = fs::remove_file(dest);
-
         let names: Vec<String> = members
             .iter()
             .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().to_string()))
             .collect();
-
-        run(std::process::Command::new(&ar)
+        run(std::process::Command::new(ar)
             .arg("rcs")
             .arg(dest)
             .args(&names)
-            .current_dir(&work))
+            .current_dir(work))
         .map_err(|e| format!("`{ar} rcs` failed: {e}"))?;
     }
-
-    let _ = fs::remove_dir_all(&work);
     Ok(())
 }

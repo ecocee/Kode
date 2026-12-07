@@ -71,6 +71,40 @@ MSVC (`cl.exe`) is **not** supported: it needs a different object format setup
 and a `.lib` runtime. The error message says so instead of failing with a linker
 dump.
 
+## Expected binary sizes
+
+Sizes below are for `examples/hello.kode` (`print("hello world")`), measured on
+the host that built them. macOS numbers are from this repository's own
+measurements; the Windows number is what a tester recorded on a Windows machine
+with the MinGW toolchain Kode installs.
+
+| Host | `kode build` (unstripped) | `kode build --release` (stripped) | Linking |
+|---|---|---|---|
+| macOS (arm64) | ~392 KB | ~302 KB | dynamic against `libSystem`, `-dead_strip` |
+| Windows (x86_64) | ~6.86 MB | not yet measured | fully static (`-static`), MinGW runtime baked in |
+
+Why the gap: macOS links dynamically against the system C library and strips
+unused code; Windows links statically so the resulting `.exe` runs on a machine
+with no MinGW DLLs. Two further factors on Windows:
+
+- The runtime archive split (`core`/`net`) that keeps hello world small on
+  macOS/Linux has **not** been verified on COFF. `build.rs` now attempts it
+  with the LLVM tools (`llvm-ar`/`llvm-nm`) that ship with Clang, falling back
+  to the whole archive on failure, but no Windows build has confirmed it works
+  or measured its effect yet.
+- MinGW objects are not as aggressively sectioned as the Mach-O ones, so
+  `--gc-sections` reclaims less.
+
+`--release` only strips symbols; it does not change which runtime objects are
+linked, so it will not close the whole gap on its own. Closing it fully needs
+the archive split to succeed on Windows (measured after the next Windows build)
+and possibly compiling the runtime with `-ffunction-sections`.
+
+Fully static linking is retained deliberately: a single `.exe` with no runtime
+DLL dependency is the distribution promise documented in `docs/install.md`.
+Dynamic linking is not supported; override `KODE_CC` only changes the linker
+driver, not the `-static` flag.
+
 ## What is not tested
 
 - A `windows-latest` CI job exists (GNU toolchain + MinGW-w64) and runs the full
