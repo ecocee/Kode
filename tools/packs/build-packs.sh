@@ -22,6 +22,9 @@ targets="${KODE_PACK_TARGETS:-linux-x86_64 linux-aarch64 linux-x86_64-musl linux
 out="${KODE_PACKS_OUT:-/tmp/kode-packs}"
 zig="${KODE_ZIG:-/tmp/k4-zig/zig}"
 mingw_sysroot="${KODE_MINGW_SYSROOT:-}"
+native=no
+cc_path="${KODE_CC:-cc}"
+ar_path="${KODE_AR:-ar}"
 cargo="${CARGO_HOME:-$HOME/.cargo}"
 rustup="${RUSTUP_HOME:-$HOME/.rustup}"
 # The compiler's runtime record. package.sh cross-checks every pack against the
@@ -56,6 +59,9 @@ while [ $# -gt 0 ]; do
     --zig=*) zig="${1#--zig=}" ;;
     --mingw-sysroot) shift; mingw_sysroot="${1:?--mingw-sysroot needs a path}" ;;
     --mingw-sysroot=*) mingw_sysroot="${1#--mingw-sysroot=}" ;;
+    --native) native=yes ;;
+    --cc) shift; cc_path="${1:?--cc needs a path}" ;;
+    --ar) shift; ar_path="${1:?--ar needs a path}" ;;
     --lld) shift; lld="${1:?--lld needs a path}" ;;
     --lld=*) lld="${1#--lld=}" ;;
     -h|--help) usage; exit 0 ;;
@@ -114,7 +120,17 @@ for t in $targets; do
   if [ "$name" = "windows-x86_64" ] && [ -n "$mingw_sysroot" ] && [ -d "$mingw_sysroot/include" ]; then
     includes="-I$mingw_sysroot/include"
   fi
-  cat > "$shim" <<SHIM
+  if [ "$native" = yes ]; then
+    cat > "$shim" <<SHIM
+#!/bin/sh
+out=
+for a in "\$@"; do
+  case "\$a" in -Wa,*|--target=*) ;; *) out="\$out \$a" ;; esac
+done
+exec "$cc_path" $includes \$out
+SHIM
+  else
+    cat > "$shim" <<SHIM
 #!/bin/sh
 out=
 for a in "\$@"; do
@@ -122,6 +138,7 @@ for a in "\$@"; do
 done
 exec "$zig" cc -target $zig_target -fno-sanitize=undefined $includes \$out
 SHIM
+  fi
   chmod +x "$shim"
   # The archiver has to be GNU-compatible. aws-lc-sys builds its C with CMake,
   # which hands the archiver its object list through a `@file` argument; the ar
@@ -129,7 +146,11 @@ SHIM
   # archive* instead. That empty 96-byte archive is why every pack's runtime had
   # no crypto symbols and no networked program could link.
   ar_shim="$out_dir/ar.sh"
-  printf '#!/bin/sh\nexec "%s" ar "$@"\n' "$zig" > "$ar_shim"
+  if [ "$native" = yes ]; then
+    printf '#!/bin/sh\nexec "%s" "$@"\n' "$ar_path" > "$ar_shim"
+  else
+    printf '#!/bin/sh\nexec "%s" ar "$@"\n' "$zig" > "$ar_shim"
+  fi
   chmod +x "$ar_shim"
 
   # cc-rs looks the variable up as `CC_<triple>` with hyphens turned into
@@ -271,7 +292,13 @@ SHIM
     probe_dir="$out_dir/probe"
     mkdir -p "$probe_dir"
     printf 'int main(void){return 0;}\n' > "$probe_dir/probe.c"
-    if "$zig" cc -target "$zig_target" -c "$probe_dir/probe.c" -o "$probe_dir/probe.o" 2>/dev/null; then
+    probe_ok=no
+    if [ "$native" = yes ]; then
+      "$cc_path" $includes -c "$probe_dir/probe.c" -o "$probe_dir/probe.o" 2>/dev/null && probe_ok=yes
+    else
+      "$zig" cc -target "$zig_target" -c "$probe_dir/probe.c" -o "$probe_dir/probe.o" 2>/dev/null && probe_ok=yes
+    fi
+    if [ "$probe_ok" = yes ]; then
       lib="$out_dir/sysroot/lib"
       if [ "$name" = "windows-x86_64" ]; then
         # PE/COFF probe using lld-link (flavor from argv[0]).
