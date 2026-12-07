@@ -23,9 +23,11 @@ binaries plus notes. Nothing is installed at run time.
    and a conformance smoke test on Linux, macOS and Windows (MinGW-w64).
    The Windows job has **never been confirmed green**; check it before a release
    and say so in the notes if it is not.
-2. **Version.** Bump `version` in the workspace `Cargo.toml`. A patch release
-   fixes bugs; a minor release may add syntax. Language changes also need an ADR
-   in `docs/adr/`.
+2. **Version.** Bump `version` in the workspace `Cargo.toml` and in
+   `tools/installer/Cargo.toml`. A patch release fixes bugs; a minor release may
+   add syntax. Language changes also need an ADR in `docs/adr/`. Update the
+   version the README and `docs/install.md` show, including the download buttons,
+   whose asset names carry the tag.
 3. **Changelog.** Add a section to `CHANGELOG.md` with `Added`, `Changed` and
    `Fixed`. It becomes the release body.
 4. **Tag.** `git tag v<version> && git push origin v<version>`. The same tag

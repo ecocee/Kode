@@ -7,6 +7,7 @@
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square"></a>
   <img alt="macOS, Linux and Windows" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-6366f1?style=flat-square">
   <a href="docs/README.md"><img alt="Documentation map" src="https://img.shields.io/badge/docs-map-0ea5e9?style=flat-square"></a>
+  <a href="https://github.com/ecocee/Kode/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/ecocee/Kode?style=flat-square&color=ca8a04"></a>
 </p>
 
 <p align="center"><b>A small, statically typed language that compiles to one native binary.</b></p>
@@ -14,6 +15,13 @@
 Kode keeps the language small and the result simple. You write a `.kode` file,
 one command compiles it, and you get an executable with no VM, no garbage
 collector and no runtime to install beside it.
+
+<p align="center">
+  <a href="https://github.com/ecocee/Kode/releases/download/v0.3.9/kode-v0.3.9-macos-arm64.tar.gz"><img alt="Download Kode for macOS arm64" src="https://img.shields.io/badge/macOS-arm64-111827?style=for-the-badge&logo=apple&logoColor=white"></a>
+  <a href="https://github.com/ecocee/Kode/releases/download/v0.3.9/kode-v0.3.9-linux-x86_64.tar.gz"><img alt="Download Kode for Linux x86-64" src="https://img.shields.io/badge/Linux-x86__64-111827?style=for-the-badge&logo=linux&logoColor=white"></a>
+  <a href="https://github.com/ecocee/Kode/releases/latest/download/Kode-Setup.exe"><img alt="Download Kode-Setup.exe for Windows" src="https://img.shields.io/badge/Windows-Kode--Setup.exe-2563eb?style=for-the-badge&logo=windows&logoColor=white"></a>
+</p>
+<p align="center"><sub>Click to download a build, or use the one-line setup below. Linux also ships a <a href="https://github.com/ecocee/Kode/releases/download/v0.3.9/kode-v0.3.9-linux-x86_64.deb">.deb</a>. The Windows button always points at the latest release; the others carry this version in the file name.</sub></p>
 
 ## Install
 
@@ -138,6 +146,18 @@ one place.
 Small, tested pull requests are the fastest to review — read
 [CONTRIBUTING.md](CONTRIBUTING.md) first. A language change needs a test, a new
 design needs an ADR, and every commit needs a DCO sign-off (`git commit -s`).
+
+## Spread the word
+
+Kode is maintained by one person, so a star and a share go a long way: they are
+how the next person finds the project.
+
+<p align="center">
+  <a href="https://github.com/ecocee/Kode"><img alt="Star Kode on GitHub" src="https://img.shields.io/badge/Star_on_GitHub-111827?style=for-the-badge&logo=github&logoColor=white"></a>
+  <a href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fgithub.com%2Fecocee%2FKode&text=Kode%20%E2%80%94%20a%20small%2C%20statically%20typed%20language%20that%20compiles%20to%20one%20native%20binary."><img alt="Share Kode on X" src="https://img.shields.io/badge/Share_on_X-000000?style=for-the-badge&logo=x&logoColor=white"></a>
+  <a href="https://news.ycombinator.com/submitlink?u=https%3A%2F%2Fgithub.com%2Fecocee%2FKode&t=Kode"><img alt="Submit Kode to Hacker News" src="https://img.shields.io/badge/Hacker_News-ff6600?style=for-the-badge&logo=ycombinator&logoColor=white"></a>
+  <a href="https://www.reddit.com/submit?url=https%3A%2F%2Fgithub.com%2Fecocee%2FKode&title=Kode%20%E2%80%94%20a%20small%20language%20that%20compiles%20to%20one%20native%20binary"><img alt="Share Kode on Reddit" src="https://img.shields.io/badge/Reddit-ff4500?style=for-the-badge&logo=reddit&logoColor=white"></a>
+</p>
 
 ## License
 
