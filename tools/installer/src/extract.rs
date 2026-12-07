@@ -1,7 +1,7 @@
 use crate::error::InstallerError;
 use std::fs;
 use std::io;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path};
 
 /// Extract a zip archive into `dest`, refusing path-traversal entries.
 pub fn extract_zip(archive: &Path, dest: &Path) -> Result<(), InstallerError> {

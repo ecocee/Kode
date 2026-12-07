@@ -162,12 +162,16 @@ fn install_recommended() -> Result<()> {
     // Copy extracted contents into install_dir.
     copy_dir_all(&tmp_extract, &install_dir)?;
     let bin_dir = install_dir.join("bin");
-    let _ = path_config::add_to_user_path(&bin_dir);
+    let path_change = path_config::add_to_user_path(&bin_dir)?;
     pipeline.set(7, stages::StageStatus::Done, None);
 
-    // Stage 8: doctor
+    // Stage 8: doctor (roll the PATH change back if verification fails).
     pipeline.set(8, stages::StageStatus::Running, None);
-    doctor::run_doctor(&install_dir)?;
+    if let Err(e) = doctor::run_doctor(&install_dir) {
+        let _ = path_change.rollback();
+        pipeline.mark_failed(8, &e);
+        return Err(e.into());
+    }
     pipeline.set(8, stages::StageStatus::Done, None);
 
     // Stage 9: final
