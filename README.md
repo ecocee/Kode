@@ -10,7 +10,9 @@
   <a href="https://github.com/ecocee/Kode/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/ecocee/Kode?style=flat-square&color=ca8a04"></a>
 </p>
 
-<p align="center"><b>A small, statically typed language that compiles to one native binary.</b></p>
+<p align="center"><b>Build small. Ship native.</b></p>
+
+<p align="center">A small, statically typed language that compiles to one native binary.</p>
 
 Kode keeps the language small and the result simple. You write a `.kode` file,
 one command compiles it, and you get an executable with no VM, no garbage

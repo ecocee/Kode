@@ -1,42 +1,46 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Kode: build small, ship native">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0a0f1f"/>
+      <stop offset="0" stop-color="#0b1020"/>
       <stop offset="0.5" stop-color="#111a33"/>
-      <stop offset="1" stop-color="#0a0f1f"/>
+      <stop offset="1" stop-color="#0b1020"/>
     </linearGradient>
     <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0" stop-color="#3b82f6"/>
       <stop offset="1" stop-color="#8b5cf6"/>
     </linearGradient>
-    <radialGradient id="glow" cx="0.78" cy="0.35" r="0.45">
-      <stop offset="0" stop-color="#6366f1" stop-opacity="0.35"/>
+    <radialGradient id="glow" cx="0.82" cy="0.4" r="0.5">
+      <stop offset="0" stop-color="#6366f1" stop-opacity="0.4"/>
       <stop offset="1" stop-color="#6366f1" stop-opacity="0"/>
     </radialGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e2a4a" stroke-width="1" opacity="0.35"/>
+    </pattern>
   </defs>
 
   <rect width="1200" height="320" rx="24" fill="url(#bg)"/>
-  <circle cx="920" cy="60" r="260" fill="url(#glow)"/>
-  <rect x="48" y="88" width="6" height="120" rx="3" fill="url(#accent)"/>
+  <rect width="1200" height="320" rx="24" fill="url(#grid)"/>
+  <circle cx="980" cy="80" r="280" fill="url(#glow)"/>
 
-  <text x="74" y="148" font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif" font-size="96" font-weight="800" letter-spacing="-3" fill="#f8fafc">Kode</text>
-  <text x="76" y="196" font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif" font-size="30" font-weight="600" fill="#93c5fd">Build small. Ship native.</text>
-  <text x="76" y="232" font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif" font-size="17" fill="#94a3b8">Statically typed. Reference counted. No VM, no garbage collector.</text>
+  <rect x="64" y="96" width="8" height="128" rx="4" fill="url(#accent)"/>
 
-  <!-- code card -->
-  <rect x="640" y="56" width="500" height="208" rx="16" fill="#0d1526" stroke="#1f2a44" stroke-width="1.5"/>
-  <rect x="640" y="56" width="500" height="34" rx="16" fill="#111c33"/>
-  <rect x="640" y="76" width="500" height="14" fill="#111c33"/>
-  <circle cx="666" cy="73" r="5" fill="#ef4444"/>
-  <circle cx="684" cy="73" r="5" fill="#f59e0b"/>
-  <circle cx="702" cy="73" r="5" fill="#22c55e"/>
-  <text x="900" y="79" font-family="'Inter',Helvetica,Arial,sans-serif" font-size="12" fill="#64748b" text-anchor="middle">hello.kode</text>
+  <text x="96" y="164" font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif" font-size="108" font-weight="800" letter-spacing="-4" fill="#f8fafc">Kode</text>
+  <text x="98" y="212" font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif" font-size="34" font-weight="600" fill="#93c5fd">Build small. Ship native.</text>
+  <text x="98" y="248" font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif" font-size="18" fill="#94a3b8">A small, statically typed language. One file in, one native binary out.</text>
 
-  <g font-family="'JetBrains Mono','SFMono-Regular',Consolas,Menlo,monospace" font-size="17" xml:space="preserve">
-    <text x="664" y="118"><tspan fill="#c084fc">fn</tspan><tspan fill="#e2e8f0"> greet(name: </tspan><tspan fill="#fbbf24">string</tspan><tspan fill="#e2e8f0">) {</tspan></text>
-    <text x="664" y="146"><tspan fill="#e2e8f0">    </tspan><tspan fill="#60a5fa">print</tspan><tspan fill="#e2e8f0">(</tspan><tspan fill="#34d399">"hello, ${name}!"</tspan><tspan fill="#e2e8f0">)</tspan></text>
-    <text x="664" y="174"><tspan fill="#e2e8f0">}</tspan></text>
-    <text x="664" y="210"><tspan fill="#7dd3fc">$ kode build hello.kode -o hello --release</tspan></text>
-    <text x="664" y="238"><tspan fill="#a8b8cf">built hello</tspan></text>
+  <!-- abstract native-binary motif -->
+  <g transform="translate(820,70)">
+    <rect x="0" y="0" width="300" height="180" rx="18" fill="#0d1526" stroke="#2a3a66" stroke-width="1.5"/>
+    <rect x="0" y="0" width="300" height="40" rx="18" fill="#111c33"/>
+    <rect x="0" y="24" width="300" height="16" fill="#111c33"/>
+    <circle cx="24" cy="20" r="6" fill="#ef4444"/>
+    <circle cx="46" cy="20" r="6" fill="#f59e0b"/>
+    <circle cx="68" cy="20" r="6" fill="#22c55e"/>
+    <rect x="24" y="62" width="120" height="10" rx="5" fill="#3b82f6"/>
+    <rect x="24" y="84" width="200" height="10" rx="5" fill="#8b5cf6" opacity="0.8"/>
+    <rect x="24" y="106" width="160" height="10" rx="5" fill="#6366f1" opacity="0.7"/>
+    <rect x="24" y="128" width="90" height="10" rx="5" fill="#93c5fd" opacity="0.6"/>
+    <rect x="230" y="62" width="46" height="76" rx="8" fill="url(#accent)" opacity="0.9"/>
+    <text x="253" y="108" font-family="'Inter',Helvetica,Arial,sans-serif" font-size="14" font-weight="700" fill="#f8fafc" text-anchor="middle">.exe</text>
   </g>
 </svg>
