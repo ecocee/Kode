@@ -110,9 +110,9 @@ directory), so a mistyped prefix cannot delete anything else.
 Every release carries a `SHA256SUMS.txt` listing each asset:
 
 ```
-<sha256>  kode-v0.3.10-linux-x86_64.tar.gz
-<sha256>  kode-v0.3.10-macos-arm64.tar.gz
-<sha256> *kode-v0.3.10-windows-x86_64.tar.gz
+fac2092d764b469272dff50bb9154bef60e3296643503bd93f82081c9689c048  kode-v0.3.10-linux-x86_64.tar.gz
+69d3872e1966b12f254a53c2fcf031088e69bc98f7fe67ddf619bbcd5b2a0e97  kode-v0.3.10-macos-arm64.tar.gz
+af5107deb9d2acfe01e52306f018d9cd2d357e3e84ef2eb1a6309bbb817c86e9 *kode-v0.3.10-windows-x86_64.tar.gz
 ```
 
 The installer verifies the archive before extracting anything, and checks that
