@@ -28,7 +28,9 @@ binaries plus notes. Nothing is installed at run time.
    in `docs/adr/`.
 3. **Changelog.** Add a section to `CHANGELOG.md` with `Added`, `Changed` and
    `Fixed`. It becomes the release body.
-4. **Tag.** `git tag v<version> && git push origin v<version>`. The release
+4. **Tag.** `git tag v<version> && git push origin v<version>`. The same tag
+   starts a manual run (`gh workflow run release.yml -f tag=v<version>`); the
+   `tag` input needs the leading `v`, because the jobs check out that ref. The release
    workflow (`.github/workflows/release.yml`) builds on two machines — Linux
    x86-64 and macOS arm64 — and a third job publishes both sets with one merged
    checksum file. Each artifact also carries the source files (README, CHANGELOG,
@@ -56,7 +58,7 @@ binaries plus notes. Nothing is installed at run time.
    On Linux you can also install the `.deb` and run the compiler directly:
    `sudo dpkg -i kode-<version>-linux-x86_64.deb`, or via
    `apt install ./kode-<version>-linux-x86_64.deb`. The file name carries the tag
-   (`v0.3.8`), like the tarball; only the version inside the package drops the
+   (`v0.3.9`), like the tarball; only the version inside the package drops the
    `v`, because dpkg version strings must start with a digit.
 
 ## Why installers, not one universal download
@@ -108,7 +110,7 @@ The one-line installers (`install.sh`, `install.ps1`) are a consumer of this
 layout, not a second convention. They require, for every release:
 
 - the tag to contain `kode-<tag>-<os>-<arch>.tar.gz` for each published
-  platform, with the tag including its leading `v` (`kode-v0.3.8-...`);
+  platform, with the tag including its leading `v` (`kode-v0.3.9-...`);
 - `SHA256SUMS.txt` at the release root, listing every asset by file name;
 - the archive root to hold either the single binary (`kode` / `kode.exe`) plus
   `README.md`, `CHANGELOG.md` and `LICENSE`, or the self-contained SDK layout

@@ -40,6 +40,9 @@ jobs:
           set -euo pipefail
           if ! git rev-parse -q --verify "refs/tags/${TAG}^{commit}" >/dev/null; then
             echo "ERROR: there is no tag ${TAG} in this repository."
+            if git rev-parse -q --verify "refs/tags/v${TAG}^{commit}" >/dev/null; then
+              echo "Did you mean v${TAG}? The tag keeps its leading v, including in the tag input of a manual run."
+            fi
             echo "Recent tags:"
             git tag --list 'v*' --sort=-v:refname | head -n 10 | sed 's/^/  /'
             exit 1

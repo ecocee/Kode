@@ -1,6 +1,6 @@
 # Status
 
-Kode 0.3.8 is an ahead-of-time compiler for a statically typed language. The
+Kode 0.3.9 is an ahead-of-time compiler for a statically typed language. The
 front end (lexer, parser, checker, MIR) is Rust; code generation is textual LLVM
 IR assembled by clang or by the bundled `kode-codegen`; compiled programs link a
 C-ABI runtime archive with reference-counted heap values. The development target
@@ -16,12 +16,12 @@ describes.
 <!-- generated:facts:begin -->
 | Measure | Value |
 | --- | --- |
-| Version | 0.3.8 |
-| Rust | 130 files, 38715 lines |
+| Version | 0.3.9 |
+| Rust | 130 files, 38772 lines |
 | Kode in the port | 64 files, 13252 lines |
-| Kode in the port, examples and tests | 17016 lines |
-| Run-pass / compile-fail programs | 58 / 112 |
-| Run-pass programs the self-hosted walk lowers end to end | 6 / 58 (52 recorded as out of scope) |
+| Kode in the port, examples and tests | 17069 lines |
+| Run-pass / compile-fail programs | 59 / 112 |
+| Run-pass programs the self-hosted walk lowers end to end | 7 / 59 (52 recorded as out of scope) |
 | Error codes | 96, the same set in the compiler and in `docs/errors/index.md` |
 | Architecture decisions | 45 |
 | Spec chapters | 13 |

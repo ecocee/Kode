@@ -3,7 +3,7 @@
 Release notes for the `kode` compiler. Versions follow the binary, not the
 language: a patch release fixes bugs, a minor release may add syntax.
 
-## Unreleased
+## 0.3.9 — 2026-12-07
 
 ### Added
 
@@ -26,6 +26,13 @@ language: a patch release fixes bugs, a minor release may add syntax.
   and cuts the compiler from 13.3 MiB to 9.7 MiB and the embedded runtime from
   12,210 KB to 8,552 KB. TLS 1.2/1.3, HTTP client/server, PostgreSQL SCRAM and
   all networking tests are unchanged.
+
+### Fixed
+
+- **`Kode-Setup.exe` follows the release tag for its download URL.** CI passes
+  `KODE_VERSION` from the tag, so a tag that does not bump
+  `tools/installer/Cargo.toml` still installs the matching tarball; local builds
+  fall back to `CARGO_PKG_VERSION`.
 
 ## 0.3.7 — 2026-12-02
 

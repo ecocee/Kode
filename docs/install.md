@@ -60,9 +60,9 @@ checkout today, build it and install the archive:
 
 ```sh
 tools/sdk/build.sh /tmp/kode-sdk          # or --jobs 1 on a laptop
-tar -czf kode-v0.3.8-macos-arm64.tar.gz -C /tmp/kode-sdk .
-(cd /tmp && shasum -a 256 kode-v0.3.8-macos-arm64.tar.gz > SHA256SUMS.txt)
-sh install.sh --from /tmp/kode-v0.3.8-macos-arm64.tar.gz --sums /tmp/SHA256SUMS.txt
+tar -czf kode-v0.3.9-macos-arm64.tar.gz -C /tmp/kode-sdk .
+(cd /tmp && shasum -a 256 kode-v0.3.9-macos-arm64.tar.gz > SHA256SUMS.txt)
+sh install.sh --from /tmp/kode-v0.3.9-macos-arm64.tar.gz --sums /tmp/SHA256SUMS.txt
 ```
 
 ### PATH
@@ -91,14 +91,14 @@ old `PATH`; open a new terminal or source the file. Windows writes the user
 curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh
 
 # a specific tag, with or without the leading v
-curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s -- --version 0.3.8
+curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s -- --version 0.3.9
 
 # upgrade whatever is installed to the latest release
 curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s -- --update
 ```
 
 ```powershell
-.\install.ps1 -Version 0.3.8
+.\install.ps1 -Version 0.3.9
 .\install.ps1 -Update
 ```
 
@@ -211,13 +211,13 @@ For a reproducible setup, pin both the script and the release:
 
 ```bash
 # Unix: a specific installer revision plus a specific release tag
-curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/<commit>/install.sh | sh -s -- --version 0.3.8
+curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/<commit>/install.sh | sh -s -- --version 0.3.9
 ```
 
 ```powershell
 # Windows
 $script = Invoke-RestMethod https://raw.githubusercontent.com/ecocee/Kode/<commit>/install.ps1
-& ([scriptblock]::Create($script)) -Version 0.3.8
+& ([scriptblock]::Create($script)) -Version 0.3.9
 ```
 
 Every release also carries its own copy of both installers as release assets, so
