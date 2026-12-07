@@ -35,7 +35,7 @@ the same setup in a window: it installs the compiler, then offers LLVM
 
 ```console
 $ kode --version
-kode 0.3.10
+kode 0.3.11
 $ kode doctor
 ```
 
@@ -82,7 +82,7 @@ instead of asking the machine for clang.
 curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh
 
 # a specific tag, with or without its leading v
-curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s -- --version 0.3.10
+curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s -- --version 0.3.11
 
 # upgrade what is installed
 curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s -- --update
@@ -92,7 +92,7 @@ curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s
 ```
 
 ```powershell
-.\install.ps1 -Version 0.3.10
+.\install.ps1 -Version 0.3.11
 .\install.ps1 -Update
 .\install.ps1 -Uninstall
 ```
@@ -110,9 +110,9 @@ directory), so a mistyped prefix cannot delete anything else.
 Every release carries a `SHA256SUMS.txt` listing each asset:
 
 ```
-fac2092d764b469272dff50bb9154bef60e3296643503bd93f82081c9689c048  kode-v0.3.10-linux-x86_64.tar.gz
-69d3872e1966b12f254a53c2fcf031088e69bc98f7fe67ddf619bbcd5b2a0e97  kode-v0.3.10-macos-arm64.tar.gz
-af5107deb9d2acfe01e52306f018d9cd2d357e3e84ef2eb1a6309bbb817c86e9 *kode-v0.3.10-windows-x86_64.tar.gz
+175d18a4c368dfee235d1cb1ec8f950d901b55d25d96927cb279681825cbb561  kode-v0.3.11-linux-x86_64.tar.gz
+8f9536af3fe2cc489c60443ae5411a32e2a8b3f448dfd6d86587ac61c5f762c9  kode-v0.3.11-macos-arm64.tar.gz
+8ccf46dce7025c4680defaedd4c71aebc32dc0dc240f070642f5309f5090d761 *kode-v0.3.11-windows-x86_64.tar.gz
 ```
 
 The installer verifies the archive before extracting anything, and checks that
@@ -121,8 +121,8 @@ into `PATH`; a failed check leaves the previous installation untouched. To
 verify by hand:
 
 ```bash
-curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.10/kode-v0.3.10-macos-arm64.tar.gz
-curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.10/SHA256SUMS.txt
+curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.11/kode-v0.3.11-macos-arm64.tar.gz
+curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.11/SHA256SUMS.txt
 grep macos-arm64 SHA256SUMS.txt | shasum -a 256 -c -     # or sha256sum -c -
 ```
 
@@ -133,11 +133,11 @@ grep macos-arm64 SHA256SUMS.txt | shasum -a 256 -c -     # or sha256sum -c -
 
 ```bash
 # on a machine with network access
-curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.10/kode-v0.3.10-macos-arm64.tar.gz
-curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.10/SHA256SUMS.txt
+curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.11/kode-v0.3.11-macos-arm64.tar.gz
+curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.11/SHA256SUMS.txt
 
 # copy both files to the offline machine, then
-sh install.sh --from ./kode-v0.3.10-macos-arm64.tar.gz
+sh install.sh --from ./kode-v0.3.11-macos-arm64.tar.gz
 ```
 
 The manifest is read from `SHA256SUMS.txt` beside the archive; `--sums <file>`
@@ -151,8 +151,8 @@ archive for another platform is refused before anything is extracted.
 
 ```bash
 sh install.sh --dry-run
-sh install.sh --version 0.3.10 --dry-run
-sh install.sh --from ./kode-v0.3.10-macos-arm64.tar.gz --dry-run
+sh install.sh --version 0.3.11 --dry-run
+sh install.sh --from ./kode-v0.3.11-macos-arm64.tar.gz --dry-run
 sh install.sh --uninstall --dry-run
 ```
 
@@ -168,12 +168,12 @@ default branch. For a reproducible setup, pin the installer revision and the
 release:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/<commit>/install.sh | sh -s -- --version 0.3.10
+curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/<commit>/install.sh | sh -s -- --version 0.3.11
 ```
 
 ```powershell
 $script = Invoke-RestMethod https://raw.githubusercontent.com/ecocee/Kode/<commit>/install.ps1
-& ([scriptblock]::Create($script)) -Version 0.3.10
+& ([scriptblock]::Create($script)) -Version 0.3.11
 ```
 
 Every release also carries its own copy of both installers, so an air-gapped
