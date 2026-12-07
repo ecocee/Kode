@@ -10,7 +10,7 @@
   <a href="https://github.com/ecocee/Kode/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/ecocee/Kode?style=flat-square&color=ca8a04"></a>
 </p>
 
-<p align="center"><b>Build small. Ship native.</b></p>
+<p align="center"><b>Write. Compile. Ship.</b></p>
 
 <p align="center">A small, statically typed language that compiles to one native binary.</p>
 
