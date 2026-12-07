@@ -37,7 +37,7 @@ dependencies = [
 
 [[package]]
 name = "kode-cli"
-version = "0.3.9"
+version = "0.3.10"
 dependencies = [
  "kode-diagnostics",
  "kode-link",
@@ -51,11 +51,11 @@ dependencies = [
 
 [[package]]
 name = "kode-diagnostics"
-version = "0.3.9"
+version = "0.3.10"
 
 [[package]]
 name = "kode-link"
-version = "0.3.9"
+version = "0.3.10"
 dependencies = [
  "kode-target",
  "kode-toolchain",
@@ -63,7 +63,7 @@ dependencies = [
 
 [[package]]
 name = "kode-llvm"
-version = "0.3.9"
+version = "0.3.10"
 dependencies = [
  "kode-link",
  "kode-mir",
@@ -75,7 +75,7 @@ dependencies = [
 
 [[package]]
 name = "kode-mir"
-version = "0.3.9"
+version = "0.3.10"
 dependencies = [
  "kode-diagnostics",
  "kode-sema",
@@ -84,7 +84,7 @@ dependencies = [
 
 [[package]]
 name = "kode-rt"
-version = "0.3.9"
+version = "0.3.10"
 dependencies = [
  "kode-target",
  "rustls",
@@ -93,7 +93,7 @@ dependencies = [
 
 [[package]]
 name = "kode-sema"
-version = "0.3.9"
+version = "0.3.10"
 dependencies = [
  "kode-diagnostics",
  "kode-syntax",
@@ -101,18 +101,18 @@ dependencies = [
 
 [[package]]
 name = "kode-syntax"
-version = "0.3.9"
+version = "0.3.10"
 dependencies = [
  "kode-diagnostics",
 ]
 
 [[package]]
 name = "kode-target"
-version = "0.3.9"
+version = "0.3.10"
 
 [[package]]
 name = "kode-toolchain"
-version = "0.3.9"
+version = "0.3.10"
 dependencies = [
  "kode-target",
 ]

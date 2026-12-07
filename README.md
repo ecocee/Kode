@@ -17,11 +17,11 @@ one command compiles it, and you get an executable with no VM, no garbage
 collector and no runtime to install beside it.
 
 <p align="center">
-  <a href="https://github.com/ecocee/Kode/releases/download/v0.3.9/kode-v0.3.9-macos-arm64.tar.gz"><img alt="Download Kode for macOS arm64" src="https://img.shields.io/badge/macOS-arm64-111827?style=for-the-badge&logo=apple&logoColor=white"></a>
-  <a href="https://github.com/ecocee/Kode/releases/download/v0.3.9/kode-v0.3.9-linux-x86_64.tar.gz"><img alt="Download Kode for Linux x86-64" src="https://img.shields.io/badge/Linux-x86__64-111827?style=for-the-badge&logo=linux&logoColor=white"></a>
+  <a href="https://github.com/ecocee/Kode/releases/download/v0.3.10/kode-v0.3.10-macos-arm64.tar.gz"><img alt="Download Kode for macOS arm64" src="https://img.shields.io/badge/macOS-arm64-111827?style=for-the-badge&logo=apple&logoColor=white"></a>
+  <a href="https://github.com/ecocee/Kode/releases/download/v0.3.10/kode-v0.3.10-linux-x86_64.tar.gz"><img alt="Download Kode for Linux x86-64" src="https://img.shields.io/badge/Linux-x86__64-111827?style=for-the-badge&logo=linux&logoColor=white"></a>
   <a href="https://github.com/ecocee/Kode/releases/latest/download/Kode-Setup.exe"><img alt="Download Kode-Setup.exe for Windows" src="https://img.shields.io/badge/Windows-Kode--Setup.exe-2563eb?style=for-the-badge&logo=windows&logoColor=white"></a>
 </p>
-<p align="center"><sub>Click to download a build, or use the one-line setup below. Linux also ships a <a href="https://github.com/ecocee/Kode/releases/download/v0.3.9/kode-v0.3.9-linux-x86_64.deb">.deb</a>. The Windows button always points at the latest release; the others carry this version in the file name.</sub></p>
+<p align="center"><sub>Click to download a build, or use the one-line setup below. Linux also ships a <a href="https://github.com/ecocee/Kode/releases/download/v0.3.10/kode-v0.3.10-linux-x86_64.deb">.deb</a>. The Windows button always points at the latest release; the others carry this version in the file name.</sub></p>
 
 ## Install
 
@@ -45,11 +45,11 @@ Check that it worked:
 
 ```console
 $ kode --version
-kode 0.3.9
+kode 0.3.10
 ```
 
 Already have clang and a C linker? Then `install.sh` (or `install.ps1` on
-Windows) installs just the compiler. Add `--version 0.3.9` to install a
+Windows) installs just the compiler. Add `--version 0.3.10` to install a
 specific release, `--update` to upgrade and `--uninstall` to remove it.
 Paths, checksums, offline installs and supported platforms are in
 [docs/install.md](docs/install.md).
@@ -166,4 +166,4 @@ third-party code, so ship
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) with them. "Kode" and "Ecocee"
 are trademarks; see [TRADEMARKS.md](TRADEMARKS.md).
 
-<p align="center"><sub>Kode 0.3.9 · runtime ABI 0006 · made by <a href="https://github.com/ecocee">Ecocee</a></sub></p>
+<p align="center"><sub>Kode 0.3.10 · runtime ABI 0006 · made by <a href="https://github.com/ecocee">Ecocee</a></sub></p>
