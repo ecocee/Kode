@@ -218,49 +218,22 @@ jobs:
           mkdir -p dist
           cp target/release/kode dist/kode
           chmod 755 dist/kode
+          # Ad-hoc sign so Apple Silicon (arm64) will execute the binary. This
+          # is free, needs no Apple Developer account, and is not Gatekeeper
+          # notarization (which only affects browser-downloaded files).
+          codesign --force --sign - dist/kode
+          codesign --verify --verbose dist/kode
           for f in README.md CHANGELOG.md LICENSE THIRD-PARTY-NOTICES.md; do
             [ ! -f "$f" ] || cp "$f" dist/
           done
           tar -czf "kode-${VERSION}-macos-arm64.tar.gz" -C dist .
-
-      - name: Build DMG
-        shell: bash
-        run: |
-          set -euo pipefail
-          VERSION="$TAG"
-          STAGE="dmg-stage"
-          mkdir -p "$STAGE"
-          cp -R dist/. "$STAGE/"
-          ln -s /Applications "$STAGE/Applications"
-          hdiutil create -volname "Kode ${VERSION}" -srcfolder "$STAGE" \
-            -ov -format UDZO "kode-${VERSION}-macos-arm64.dmg"
-          rm -rf "$STAGE"
-
-      - name: Build PKG
-        shell: bash
-        run: |
-          set -euo pipefail
-          VERSION="$TAG"
-          PKGROOT="pkgroot"
-          mkdir -p "$PKGROOT/usr/local/bin"
-          cp dist/kode "$PKGROOT/usr/local/bin/kode"
-          chmod 755 "$PKGROOT/usr/local/bin/kode"
-          pkgbuild --root "$PKGROOT" \
-            --identifier com.ecocee.kode \
-            --version "${VERSION#v}" \
-            --install-location / \
-            "kode-${VERSION}-macos-arm64.pkg"
-          rm -rf "$PKGROOT"
 
       - name: Generate checksums
         shell: bash
         run: |
           set -euo pipefail
           VERSION="$TAG"
-          shasum -a 256 \
-            "kode-${VERSION}-macos-arm64.tar.gz" \
-            "kode-${VERSION}-macos-arm64.dmg" \
-            "kode-${VERSION}-macos-arm64.pkg" > SHA256SUMS-macos.txt
+          shasum -a 256 "kode-${VERSION}-macos-arm64.tar.gz" > SHA256SUMS-macos.txt
           cat SHA256SUMS-macos.txt
 
       - name: Upload build
@@ -270,8 +243,6 @@ jobs:
           if-no-files-found: error
           path: |
             kode-*-macos-arm64.tar.gz
-            kode-*-macos-arm64.dmg
-            kode-*-macos-arm64.pkg
             SHA256SUMS-macos.txt
 
   windows:
@@ -445,8 +416,6 @@ jobs:
             artifacts/kode-*-linux-x86_64.tar.gz
             artifacts/kode-*-linux-x86_64.deb
             artifacts/kode-*-macos-arm64.tar.gz
-            artifacts/kode-*-macos-arm64.dmg
-            artifacts/kode-*-macos-arm64.pkg
             artifacts/kode-*-windows-x86_64.tar.gz
             artifacts/Kode-Setup.exe
             artifacts/SHA256SUMS.txt
@@ -463,8 +432,6 @@ jobs:
             artifacts/kode-*-linux-x86_64.tar.gz
             artifacts/kode-*-linux-x86_64.deb
             artifacts/kode-*-macos-arm64.tar.gz
-            artifacts/kode-*-macos-arm64.dmg
-            artifacts/kode-*-macos-arm64.pkg
             artifacts/kode-*-windows-x86_64.tar.gz
             artifacts/SHA256SUMS.txt
 
