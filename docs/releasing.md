@@ -37,8 +37,9 @@ binaries plus notes. Nothing is installed at run time.
    | Platform | Release files | Status |
    |---|---|---|
    | Linux x86-64 | `kode-<version>-linux-x86_64.tar.gz`, `kode-<version>-linux-x86_64.deb` | **built by CI** |
-   | macOS Apple silicon (arm64) | `kode-<version>-macos-arm64.tar.gz` | **built by CI** |
+   | macOS Apple silicon (arm64) | `kode-<version>-macos-arm64.tar.gz`, `.dmg`, `.pkg` | **built by CI** |
    | Windows x86-64 | `kode-<version>-windows-x86_64.tar.gz` (contains `kode.exe`) | **built by CI**, never run by hand |
+   | Windows x86-64 installer | `Kode-Setup.exe` | **gated** on `KODE_SDK_READY` (see below) |
    | Linux aarch64 | `kode-<version>-linux-aarch64.tar.gz`, `.deb` | planned |
    | macOS Intel | `kode-<version>-macos-x86_64.tar.gz` | planned |
 
@@ -64,9 +65,17 @@ its operating system and architecture. That is the same trade the Go and Zig
 toolchains make: no VM, no shared runtime, nothing to install alongside it.
 
 Installers are the same shape other native toolchains ship: a tarball you unpack,
-a `.deb` you install on Linux, and a `.tar.gz` of `kode.exe` on Windows. The
-one-line scripts automate exactly that, and the `.dmg`/standalone `.exe` shapes
-remain planned.
+a `.deb` you install on Linux, a `.dmg` and `.pkg` on macOS, and a `.tar.gz` of
+`kode.exe` on Windows. The macOS DMG is a drag-to-Applications image built with
+`hdiutil`; the PKG installs the binary to `/usr/local/bin/kode` with `pkgbuild`.
+Both are unsigned, so Gatekeeper warns until a Developer ID certificate is
+configured.
+
+`Kode-Setup.exe` (the native Rust installer in `tools/installer/`) is built by
+the Windows job but published only when the managed Windows SDK is release-ready:
+set the repository variable `KODE_SDK_READY=true` to include it. Until then the
+installer can only run in local test mode (`KODE_SDK_ARCHIVE`), and publishing it
+would hand users a downloader with nothing verified to download.
 
 ## Checksums and the installer contract
 

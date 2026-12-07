@@ -223,12 +223,44 @@ jobs:
           done
           tar -czf "kode-${VERSION}-macos-arm64.tar.gz" -C dist .
 
+      - name: Build DMG
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$TAG"
+          STAGE="dmg-stage"
+          mkdir -p "$STAGE"
+          cp -R dist/. "$STAGE/"
+          ln -s /Applications "$STAGE/Applications"
+          hdiutil create -volname "Kode ${VERSION}" -srcfolder "$STAGE" \
+            -ov -format UDZO "kode-${VERSION}-macos-arm64.dmg"
+          rm -rf "$STAGE"
+
+      - name: Build PKG
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$TAG"
+          PKGROOT="pkgroot"
+          mkdir -p "$PKGROOT/usr/local/bin"
+          cp dist/kode "$PKGROOT/usr/local/bin/kode"
+          chmod 755 "$PKGROOT/usr/local/bin/kode"
+          pkgbuild --root "$PKGROOT" \
+            --identifier com.ecocee.kode \
+            --version "${VERSION#v}" \
+            --install-location / \
+            "kode-${VERSION}-macos-arm64.pkg"
+          rm -rf "$PKGROOT"
+
       - name: Generate checksums
         shell: bash
         run: |
           set -euo pipefail
           VERSION="$TAG"
-          shasum -a 256 "kode-${VERSION}-macos-arm64.tar.gz" > SHA256SUMS-macos.txt
+          shasum -a 256 \
+            "kode-${VERSION}-macos-arm64.tar.gz" \
+            "kode-${VERSION}-macos-arm64.dmg" \
+            "kode-${VERSION}-macos-arm64.pkg" > SHA256SUMS-macos.txt
           cat SHA256SUMS-macos.txt
 
       - name: Upload build
@@ -238,6 +270,8 @@ jobs:
           if-no-files-found: error
           path: |
             kode-*-macos-arm64.tar.gz
+            kode-*-macos-arm64.dmg
+            kode-*-macos-arm64.pkg
             SHA256SUMS-macos.txt
 
   windows:
@@ -311,6 +345,19 @@ jobs:
           done
           tar -czf "kode-${VERSION}-windows-x86_64.tar.gz" -C dist .
 
+      # The installer is shipped only once the managed Windows SDK is
+      # release-ready. Set the repository variable KODE_SDK_READY=true to
+      # include it. Until then it is built locally and never published.
+      - name: Build Kode-Setup.exe
+        if: ${{ vars.KODE_SDK_READY == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ( cd tools/installer && cargo build --release --target x86_64-pc-windows-gnu )
+          cp tools/installer/target/x86_64-pc-windows-gnu/release/Kode-Setup.exe Kode-Setup.exe
+          sha256sum Kode-Setup.exe > SHA256SUMS-windows-installer.txt
+          cat SHA256SUMS-windows-installer.txt
+
       - name: Generate checksums
         shell: bash
         run: |
@@ -326,6 +373,8 @@ jobs:
           if-no-files-found: error
           path: |
             kode-*-windows-x86_64.tar.gz
+            Kode-Setup.exe
+            SHA256SUMS-windows-installer.txt
             SHA256SUMS-windows.txt
 
   publish:
@@ -345,8 +394,10 @@ jobs:
           set -euo pipefail
           cd artifacts
           ls -l
-          cat SHA256SUMS-linux.txt SHA256SUMS-macos.txt SHA256SUMS-windows.txt | sort -k 2 > SHA256SUMS.txt
-          rm SHA256SUMS-linux.txt SHA256SUMS-macos.txt SHA256SUMS-windows.txt
+          for f in SHA256SUMS-linux.txt SHA256SUMS-macos.txt SHA256SUMS-windows.txt SHA256SUMS-windows-installer.txt; do
+            if [ -f "$f" ]; then cat "$f"; fi
+          done | sort -k 2 > SHA256SUMS.txt
+          rm -f SHA256SUMS-linux.txt SHA256SUMS-macos.txt SHA256SUMS-windows.txt SHA256SUMS-windows-installer.txt
           cat SHA256SUMS.txt
 
       # install.sh and install.ps1 derive the file name from the platform, so a
@@ -394,7 +445,10 @@ jobs:
             artifacts/kode-*-linux-x86_64.tar.gz
             artifacts/kode-*-linux-x86_64.deb
             artifacts/kode-*-macos-arm64.tar.gz
+            artifacts/kode-*-macos-arm64.dmg
+            artifacts/kode-*-macos-arm64.pkg
             artifacts/kode-*-windows-x86_64.tar.gz
+            artifacts/Kode-Setup.exe
             artifacts/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -409,8 +463,17 @@ jobs:
             artifacts/kode-*-linux-x86_64.tar.gz
             artifacts/kode-*-linux-x86_64.deb
             artifacts/kode-*-macos-arm64.tar.gz
+            artifacts/kode-*-macos-arm64.dmg
+            artifacts/kode-*-macos-arm64.pkg
             artifacts/kode-*-windows-x86_64.tar.gz
             artifacts/SHA256SUMS.txt
+
+      # Provenance for the installer, only when it is actually published.
+      - name: Attest the installer
+        if: ${{ !inputs.dry_run && vars.KODE_SDK_READY == 'true' }}
+        uses: actions/attest-build-provenance@ef244123eb79f2f7a7e75d99086184180e6d0018 # v1.4.4
+        with:
+          subject-path: artifacts/Kode-Setup.exe
 
   # Optional: cosign signing of the checksum file, only when a key is configured.
   # Without a key this job is skipped; checksums + attestations still ship.
