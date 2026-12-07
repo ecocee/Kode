@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Kode: a small, statically typed language that compiles to one native binary">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1220"/>
+      <stop offset="0.55" stop-color="#111c33"/>
+      <stop offset="1" stop-color="#0b1220"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#60a5fa"/>
+      <stop offset="1" stop-color="#818cf8"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#3b82f6" stop-opacity="0.32"/>
+      <stop offset="1" stop-color="#3b82f6" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1200" height="320" rx="24" fill="url(#bg)"/>
+  <circle cx="1010" cy="30" r="300" fill="url(#glow)"/>
+  <rect x="48" y="86" width="8" height="120" rx="4" fill="url(#accent)"/>
+
+  <text x="78" y="152" font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif" font-size="96" font-weight="800" letter-spacing="-3" fill="#f8fafc">Kode</text>
+  <text x="80" y="204" font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif" font-size="26" fill="#b6c6dd">One file in, one native binary out.</text>
+  <text x="80" y="242" font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif" font-size="18" fill="#64748b">No VM. No garbage collector. Nothing to install beside it.</text>
+
+  <rect x="676" y="66" width="470" height="188" rx="18" fill="#0a1120" stroke="#22304a" stroke-width="1.5"/>
+  <circle cx="702" cy="90" r="5" fill="#ef4444"/>
+  <circle cx="720" cy="90" r="5" fill="#f59e0b"/>
+  <circle cx="738" cy="90" r="5" fill="#22c55e"/>
+  <g font-family="'JetBrains Mono','SFMono-Regular',Consolas,Menlo,monospace" font-size="17">
+    <text x="700" y="132" fill="#7dd3fc">$ kode run hello.kode</text>
+    <text x="700" y="164" fill="#e2e8f0">hello world</text>
+    <text x="700" y="200" fill="#7dd3fc">$ kode build hello.kode -o hello</text>
+    <text x="700" y="232" fill="#a8b8cf">built hello</text>
+  </g>
+</svg>

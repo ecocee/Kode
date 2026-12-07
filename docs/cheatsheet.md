@@ -222,10 +222,10 @@ kode install [--check]       # resolve dependencies and write kode.lock
 
 ## Release files and installers
 
-A release is published from a tag and produces a binary per platform plus notes
-(see `docs/releasing.md`). The release workflow produces a tarball plus a native
-installer for each platform: a `.deb` on Linux, a `.dmg` disk image on macOS, and
-a `.zip` plus a standalone `.exe` on Windows. Downloads are checksummed.
+A release is published from a tag and produces one archive per platform plus
+notes (see `docs/releasing.md`): a `.tar.gz` and a `.deb` on Linux, a
+`macos-arm64.tar.gz` on macOS, a `windows-x86_64.tar.gz` plus `Kode-Setup.exe` on
+Windows, and a `SHA256SUMS.txt` that the one-line installers verify.
 
 ## Generics
 
