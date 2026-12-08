@@ -36,7 +36,7 @@ pub class Collections {
                 break
             }
         }
-        c.expect_close(TokenKind.RBracket, "`]` or `,`")
+        c.expect_close(TokenKind.RBracket, "`]` or `,`", open_at)
         ast.span(id, "span", c.token_start(open_at), c.last_end)
         return id
     }
@@ -80,7 +80,7 @@ pub class Collections {
                 break
             }
         }
-        c.expect_close(TokenKind.RBrace, "`}` or `,`")
+        c.expect_close(TokenKind.RBrace, "`}` or `,`", open_at)
         ast.span(id, "span", c.token_start(open_at), c.last_end)
         return id
     }

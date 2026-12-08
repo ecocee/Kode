@@ -116,8 +116,15 @@ impl Parser {
     }
 
     /// After an error, skip to the end of the line so parsing can continue.
+    ///
+    /// The `}` that closes the enclosing block stops the skip: it is not part of
+    /// the bad statement, and eating it turns one mistake into a second,
+    /// unrelated "this block is never closed" at the top of the function.
     pub(crate) fn recover(&mut self) {
-        while !matches!(self.peek(), TokenKind::Newline | TokenKind::Eof) {
+        while !matches!(
+            self.peek(),
+            TokenKind::Newline | TokenKind::Eof | TokenKind::RBrace
+        ) {
             self.pos += 1;
         }
     }
@@ -138,6 +145,53 @@ impl Parser {
                 self.span(),
             ))
         }
+    }
+
+    /// The closing token of a group, reported at the delimiter that opened it.
+    ///
+    /// A group ends in three ways: the right token, a separator the grammar
+    /// expected instead, or nothing at all. The first two are about the token
+    /// found (`f(1 2)` is missing a `,`, and `2` is where a reader looks). The
+    /// third is about the `(`: when the next token is the end of the line, the
+    /// end of the file, or another closing delimiter, the group never closed,
+    /// and the only useful place to point at is the delimiter that started it.
+    ///
+    /// Without this, `print("Hello"` followed by `}` was reported at the `}` on
+    /// the next line, and `print("a"` at the end of the file, with no hint.
+    pub(crate) fn expect_close(
+        &mut self,
+        kind: TokenKind,
+        what: &str,
+        open: Span,
+    ) -> Result<Token, Diagnostic> {
+        if self.at(&kind) {
+            return Ok(self.bump());
+        }
+        let ends_group = matches!(
+            self.peek(),
+            TokenKind::Eof
+                | TokenKind::Newline
+                | TokenKind::RParen
+                | TokenKind::RBracket
+                | TokenKind::RBrace
+        );
+        let (opener, closer) = match kind {
+            TokenKind::RParen => ("`(`", "`)`"),
+            TokenKind::RBracket => ("`[`", "`]`"),
+            TokenKind::RBrace => ("`{`", "`}`"),
+            _ => ("the group", what),
+        };
+        if ends_group {
+            return Err(
+                Diagnostic::error("E0103", format!("this {opener} is never closed"), open)
+                    .with_help(format!("add a matching {closer}")),
+            );
+        }
+        Err(Diagnostic::error(
+            "E0103",
+            format!("expected {what}, found {}", self.peek().describe()),
+            self.span(),
+        ))
     }
 
     pub(crate) fn ident(&mut self, what: &str) -> Result<(String, Span), Diagnostic> {
@@ -197,7 +251,7 @@ impl Parser {
             }
             TokenKind::Fn => {
                 self.bump();
-                self.expect(TokenKind::LParen, "`(`")?;
+                let open = self.expect(TokenKind::LParen, "`(`")?.span;
                 let mut params = Vec::new();
                 if !matches!(self.peek(), TokenKind::RParen) {
                     loop {
@@ -210,7 +264,7 @@ impl Parser {
                         break;
                     }
                 }
-                self.expect(TokenKind::RParen, "`)`")?;
+                self.expect_close(TokenKind::RParen, "`)`", open)?;
                 self.expect(TokenKind::Arrow, "`->`")?;
                 let ret = self.type_ann()?;
                 TypeAnnKind::Fn(params, Box::new(ret))
@@ -236,13 +290,13 @@ impl Parser {
                 }
             }
             TokenKind::LBracket => {
-                self.bump();
+                let open = self.bump().span;
                 let inner = self.type_ann()?;
-                self.expect(TokenKind::RBracket, "`]`")?;
+                self.expect_close(TokenKind::RBracket, "`]`", open)?;
                 TypeAnnKind::List(Box::new(inner))
             }
             TokenKind::LBrace => {
-                self.bump();
+                let open = self.bump().span;
                 let key = self.type_ann()?;
                 if !matches!(&key.kind, TypeAnnKind::Name(n) if n == "string") {
                     return Err(
@@ -252,7 +306,7 @@ impl Parser {
                 }
                 self.expect(TokenKind::Colon, "`:`")?;
                 let value = self.type_ann()?;
-                self.expect(TokenKind::RBrace, "`}`")?;
+                self.expect_close(TokenKind::RBrace, "`}`", open)?;
                 TypeAnnKind::Map(Box::new(value))
             }
             other => {

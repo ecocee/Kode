@@ -276,6 +276,7 @@ pub class Exprs implements Expressions {
             return ident_or_call()
         }
         if kind == TokenKind.LParen {
+            open_at = c.at
             c.advance()
             c.skip_newlines()
             inner = expr()
@@ -283,7 +284,7 @@ pub class Exprs implements Expressions {
                 return inner
             }
             c.skip_newlines()
-            c.expect_close(TokenKind.RParen, "`)`")
+            c.expect_close(TokenKind.RParen, "`)`", open_at)
             return inner
         }
         if kind == TokenKind.LBracket {
@@ -367,6 +368,7 @@ pub class Exprs implements Expressions {
     }
 
     fn index_or_slice(obj: int) -> int {
+        open_at = c.at
         c.advance()
         c.skip_newlines()
         start_at = -1
@@ -382,7 +384,7 @@ pub class Exprs implements Expressions {
                 end_at = expr()
             }
             c.skip_newlines()
-            c.expect_close(TokenKind.RBracket, "`]`")
+            c.expect_close(TokenKind.RBracket, "`]`", open_at)
             id = ast.counted("Slice")
             ast.flag(id, "inclusive", inclusive)
             ast.kid(id, obj)
@@ -400,7 +402,7 @@ pub class Exprs implements Expressions {
             return id
         }
         c.skip_newlines()
-        c.expect_close(TokenKind.RBracket, "`]`")
+        c.expect_close(TokenKind.RBracket, "`]`", open_at)
         id = ast.counted("Index")
         ast.kid(id, obj)
         if start_at >= 0 {
@@ -432,6 +434,7 @@ pub class Exprs implements Expressions {
     /// `c.last_end` for the span of `)`.
     fn arg_list() -> [int] {
         args: [int] = []
+        open_at = c.at
         c.advance()
         c.skip_newlines()
         while not c.done() and c.peek() != TokenKind.RParen {
@@ -456,18 +459,7 @@ pub class Exprs implements Expressions {
                 break
             }
         }
-        if c.peek() != TokenKind.RParen {
-            c.fail(
-                "E0103",
-                "expected `)` or `,`, found ${c.describe(c.at)}",
-                c.token_start(c.at),
-                c.token_end(c.at),
-                "",
-            )
-            c.recover_line()
-            return args
-        }
-        c.expect_close(TokenKind.RParen, "`)`")
+        c.expect_close(TokenKind.RParen, "`)` or `,`", open_at)
         return args
     }
 

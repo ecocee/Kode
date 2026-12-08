@@ -67,7 +67,7 @@ impl Parser {
             self.expect(TokenKind::Gt, "`>`")?;
         }
 
-        self.expect(TokenKind::LParen, "`(`")?;
+        let open = self.expect(TokenKind::LParen, "`(`")?.span;
         self.skip_newlines();
         let mut params = Vec::new();
         while !matches!(self.peek(), TokenKind::RParen) {
@@ -103,7 +103,7 @@ impl Parser {
                 break;
             }
         }
-        self.expect(TokenKind::RParen, "`)`")?;
+        self.expect_close(TokenKind::RParen, "`)`", open)?;
 
         let ret = if matches!(self.peek(), TokenKind::Arrow) {
             self.bump();
@@ -295,7 +295,7 @@ impl Parser {
     fn parse_iface_method(&mut self) -> Result<IfaceMethod, Diagnostic> {
         let fn_tok = self.bump(); // fn
         let (name, name_span) = self.ident("a method name")?;
-        self.expect(TokenKind::LParen, "`(`")?;
+        let open = self.expect(TokenKind::LParen, "`(`")?.span;
         self.skip_newlines();
         let mut params = Vec::new();
         while !matches!(self.peek(), TokenKind::RParen) {
@@ -331,7 +331,7 @@ impl Parser {
                 break;
             }
         }
-        self.expect(TokenKind::RParen, "`)`")?;
+        self.expect_close(TokenKind::RParen, "`)`", open)?;
         let ret = if matches!(self.peek(), TokenKind::Arrow) {
             self.bump();
             Some(self.type_ann()?)
@@ -372,7 +372,7 @@ impl Parser {
             // carry it so S2's oracle has the shape to reproduce.
             let mut fields = Vec::new();
             if matches!(self.peek(), TokenKind::LParen) {
-                self.bump();
+                let open = self.bump().span;
                 if !matches!(self.peek(), TokenKind::RParen) {
                     loop {
                         let (fname, fspan) = self.ident("a field name")?;
@@ -391,7 +391,7 @@ impl Parser {
                         break;
                     }
                 }
-                self.expect(TokenKind::RParen, "`)`")?;
+                self.expect_close(TokenKind::RParen, "`)`", open)?;
             }
             variants.push(EnumVariant {
                 name: vname,

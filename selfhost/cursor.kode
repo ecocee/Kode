@@ -138,25 +138,52 @@ pub class Cursor {
     /// A closing token every group needs: `)`, `]`, `}`. Reports `E0103` and skips
     /// the rest of the line, so the next statement is reported instead of the same
     /// bad one twice.
-    fn expect_close(kind: TokenKind, what: string) {
+    ///
+    /// A missing separator is about the token found (`f(1 2)` is missing a `,`).
+    /// A group that runs into its own end — a newline, the end of the file, or
+    /// another closing delimiter — is about the `(`, `[` or `{` that opened it,
+    /// so the report points at `open_at` and says which delimiter is missing.
+    fn expect_close(kind: TokenKind, what: string, open_at: int) {
         if peek() == kind {
             advance()
             return
         }
-        fail(
-            "E0103",
-            "expected ${what}, found ${describe(at)}",
-            token_start(at),
-            token_end(at),
-            "",
-        )
+        found = peek()
+        if found == TokenKind.Newline or found == TokenKind.RParen or found == TokenKind.RBracket or found == TokenKind.RBrace or done() {
+            open_text = "`(`"
+            close_text = "`)`"
+            if kind == TokenKind.RBracket {
+                open_text = "`[`"
+                close_text = "`]`"
+            } else if kind == TokenKind.RBrace {
+                open_text = "`{`"
+                close_text = "`}`"
+            }
+            fail(
+                "E0103",
+                "this ${open_text} is never closed",
+                token_start(open_at),
+                token_end(open_at),
+                "add a matching ${close_text}",
+            )
+        } else {
+            fail(
+                "E0103",
+                "expected ${what}, found ${describe(at)}",
+                token_start(at),
+                token_end(at),
+                "",
+            )
+        }
         recover_line()
     }
 
     /// Skip to the end of the line after an error, so the next statement can be
     /// reported instead of the same one twice.
     fn recover_line() {
-        while not done() and peek() != TokenKind.Newline {
+        // The `}` that closes the enclosing block is not part of the bad
+        // statement; eating it would report that block as never closed too.
+        while not done() and peek() != TokenKind.Newline and peek() != TokenKind.RBrace {
             advance()
         }
         if peek() == TokenKind.Newline {
