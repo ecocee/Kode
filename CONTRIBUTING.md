@@ -86,7 +86,8 @@ issue. The names "Kode" and "Ecocee" are not licensed with the code; see
    ```
 
 8. **Sign off** every commit with `git commit -s`. The DCO section below explains
-   what the line certifies; the `dco` workflow rejects a pull request without it.
+   what the line certifies. There is no automated DCO check in CI today, so a
+   missing line is caught in review; do not leave it for the reviewer to find.
 
 9. **Push** the branch to your fork and open a pull request against
    `ecocee/Kode:main`. Fill in the template: what changed, which test proves it,
@@ -254,6 +255,7 @@ git commit --amend -s --no-edit     # the last commit
 git rebase --signoff origin/main    # every commit on the branch
 ```
 
-The `dco` workflow checks a pull request's commits and fails the job if the line
-is missing; a sign-off naming someone other than the author is reported as a
-warning so it can be explained in review.
+The line is required on every commit in a pull request and is checked in review.
+No workflow enforces it yet; when one is added it will fail a pull request whose
+commits lack the line, and report a sign-off that names someone other than the
+author as a warning so it can be explained.

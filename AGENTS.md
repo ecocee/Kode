@@ -69,7 +69,7 @@ Paths below were true when this file was last checked. If one is wrong, fix this
   `docs/<topic>`, `perf/<subject>`, `refactor/<area>`, `test/<coverage>`,
   `release/<version>`), with its tests, ADR and docs in the same commit set, so
   `git log` reads like the plan. Never commit to `main`.
-- Every commit needs a `Signed-off-by` line: `git commit -s` on new commits, `git commit --amend -s --no-edit` or `git rebase --signoff <base>` on ones already made. The `dco` workflow rejects a pull request whose commits lack it.
+- Every commit needs a `Signed-off-by` line: `git commit -s` on new commits, `git commit --amend -s --no-edit` or `git rebase --signoff <base>` on ones already made. No workflow enforces it yet, so a missing line is a review finding, not a green check.
 - Write a short plan (files, tests, risks) before starting an item and wait for approval at each gate in the plan.
 - If a failure is still unresolved after two attempts, stop and report what you found.
 - After each item, report: what changed, tests and ADRs added, measurements, risks, and the next item.
