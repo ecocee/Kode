@@ -8,7 +8,9 @@ wait until you need it.
 
 | I want to… | Read |
 | --- | --- |
+| go from an empty machine to a deployed binary | [getting-started.md](getting-started.md) |
 | install, pin a version, upgrade, uninstall | [install.md](install.md) |
+| add a dependency, or understand `kode.toml` | [packages.md](packages.md) |
 | learn the language in one page | [cheatsheet.md](cheatsheet.md) |
 | read the exact syntax and semantics | [spec/](spec/) |
 | try real programs | [examples/](../examples/README.md) |

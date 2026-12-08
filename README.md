@@ -133,6 +133,7 @@ You need Rust 1.91 or newer, plus `clang` 15+ and a C linker (`cc` on macOS,
 
 | I want to… | Start here |
 | --- | --- |
+| get running from an empty machine | [Getting started](docs/getting-started.md) |
 | learn the language quickly | [Cheat sheet](docs/cheatsheet.md) |
 | read the exact rules | [Language specification](docs/spec/) |
 | see working programs | [Examples](examples/README.md) |
