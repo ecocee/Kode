@@ -42,7 +42,7 @@ loop appends many pieces, push them into a builder and call `build()` once.
 | `s.is_empty()` | bool |
 | `s.count(sub)` | non-overlapping occurrences |
 | `s.to_int()` `s.to_float()` | raise an error if the text is not a number |
-| `chr(n)` | the character with that code |
+| `chr(n)` | the character with that code; raises an error unless `0 <= n <= 1114111` and `n` is not a surrogate |
 
 | Lists and maps | |
 |---|---|

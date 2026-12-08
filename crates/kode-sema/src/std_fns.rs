@@ -82,7 +82,7 @@ pub static STD: &[StdFn] = &[
     f!("sleep", Free, [T::Int], T::Unit, false, "kode_sleep"),
     f!("now_ms", Free, [], T::Int, false, "kode_now_ms"),
     f!("now_ns", Free, [], T::Int, false, "kode_now_ns"),
-    f!("chr", Free, [T::Int], T::Str, false, "kode_chr"),
+    f!("chr", Free, [T::Int], T::Str, true, "kode_chr"),
     // processes: run a program directly, without a shell
     f!(
         "exec",

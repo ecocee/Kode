@@ -3,6 +3,24 @@
 Release notes for the `kode` compiler. Versions follow the binary, not the
 language: a patch release fixes bugs, a minor release may add syntax.
 
+## Unreleased
+
+### Fixed
+
+- **A file that starts with a UTF-8 byte-order mark compiles.** The lexer
+  reported the mark as `E0007: unexpected character`, so a `.kode` file saved by
+  an editor that writes a BOM failed before its first token. The mark is now
+  skipped; a mark anywhere else is still an error.
+- **An oversized `0x` / `0b` / `0o` literal reports `E0005`.** It said
+  `E0006: this is not a valid number`, while `docs/errors/index.md` defines
+  `E0005` as "integer literal is too large" and a decimal literal already used
+  it; `kode explain E0005` now matches what the compiler prints. A prefix with
+  no digits after it stays `E0006`.
+- **`chr(n)` raises an error for a value that is not a Unicode scalar value.**
+  It used to return U+FFFD, so `chr(-1)` or `chr(1114112)` printed a replacement
+  character instead of failing, unlike `char_at`, `slice` and `bytes.set`. The
+  value is now a catchable error naming the argument.
+
 ## 0.3.11 — 2026-12-07
 
 ### Added

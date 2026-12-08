@@ -10,9 +10,17 @@ pub fn lex(src: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
 /// Like `lex`, but every span is shifted by `base`. Used for `${...}` holes,
 /// which are lexed separately but must point at the right place in the file.
 pub fn lex_at(src: &str, base: usize) -> Result<Vec<Token>, Vec<Diagnostic>> {
+    // A UTF-8 byte-order mark may open a file saved by a Windows editor. It is
+    // an encoding signature, not part of the program, so it produces no token
+    // and no error; spans still point at the real byte positions.
+    let start = if src.starts_with('\u{feff}') {
+        '\u{feff}'.len_utf8()
+    } else {
+        0
+    };
     let mut lx = Lexer {
         src,
-        i: 0,
+        i: start,
         tokens: Vec::new(),
         errors: Vec::new(),
     };
@@ -294,18 +302,26 @@ impl<'a> Lexer<'a> {
                         self.i += 1;
                     }
                 }
+                let like = match radix {
+                    16 => "`0x6b`",
+                    2 => "`0b1010`",
+                    _ => "`0o755`",
+                };
+                if text.is_empty() {
+                    self.error("E0006", "this is not a valid number", start, self.i)
+                        .help = Some(format!("write a base-{radix} integer like {like}"));
+                    return;
+                }
                 match i64::from_str_radix(&text, radix) {
-                    Ok(v) if self.i >= from => self.push(TokenKind::Int(v), start, self.i),
-                    _ => {
-                        let like = match radix {
-                            16 => "`0x6b`",
-                            2 => "`0b1010`",
-                            _ => "`0o755`",
-                        };
-                        self.error("E0006", "this is not a valid number", start, self.i)
-                            .help = Some(format!(
-                            "write a base-{radix} integer like {like}, up to 9223372036854775807"
-                        ));
+                    Ok(v) => self.push(TokenKind::Int(v), start, self.i),
+                    // The digits are fine and the value is not: that is the same
+                    // mistake as a decimal literal that is too large, so it gets
+                    // the same code (docs/errors/index.md: E0005).
+                    Err(_) => {
+                        self.error("E0005", "this integer is too large", start, self.i)
+                            .help = Some(
+                            "int is a 64-bit signed integer (max 9223372036854775807)".into(),
+                        );
                     }
                 }
                 return;
@@ -497,4 +513,27 @@ fn find_hole_end(src: &str, from: usize) -> Option<usize> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lex;
+    use crate::token::TokenKind;
+
+    #[test]
+    fn a_leading_byte_order_mark_is_not_part_of_the_program() {
+        let tokens = lex("\u{feff}x = 1\n").expect("a file may start with a byte-order mark");
+        assert!(
+            matches!(tokens[0].kind, TokenKind::Ident(ref name) if name == "x"),
+            "first token after the mark is {:?}",
+            tokens[0].kind
+        );
+        assert_eq!(tokens[0].span.start, '\u{feff}'.len_utf8());
+    }
+
+    #[test]
+    fn a_byte_order_mark_inside_the_program_is_still_rejected() {
+        let errors = lex("x = 1\n\u{feff}y = 2\n").expect_err("only the first byte may be a mark");
+        assert_eq!(errors[0].code, "E0007");
+    }
 }

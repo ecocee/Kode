@@ -1,0 +1,14 @@
+try {
+    print(chr(1114112))
+} catch e {
+    print(e.message)
+}
+
+try {
+    print(chr(-1))
+} catch e {
+    print(e.message)
+}
+
+print(chr(65))
+print(chr(0x1F600))

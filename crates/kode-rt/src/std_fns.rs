@@ -87,11 +87,19 @@ pub extern "C" fn kode_now_ms() -> i64 {
 
 #[no_mangle]
 pub extern "C" fn kode_chr(n: i64) -> *mut Header {
-    let c = u32::try_from(n)
-        .ok()
-        .and_then(char::from_u32)
-        .unwrap_or('\u{fffd}');
-    from_bytes(c.to_string().as_bytes())
+    // A code point that is not a Unicode scalar value is a mistake worth
+    // reporting: returning a replacement character would print text the
+    // program never asked for and hide the bad value.
+    match u32::try_from(n).ok().and_then(char::from_u32) {
+        Some(c) => {
+            let mut buf = [0u8; 4];
+            from_bytes(c.encode_utf8(&mut buf).as_bytes())
+        }
+        None => {
+            throw_msg(&format!("chr({n}) is not a Unicode scalar value"));
+            std::ptr::null_mut()
+        }
+    }
 }
 
 // ---- strings ----
