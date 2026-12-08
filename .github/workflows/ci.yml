@@ -34,6 +34,24 @@ jobs:
         shell: bash
         run: ./scripts/status.sh --check
 
+  # Formatting is the same on every platform, so it runs once instead of in the
+  # four-way matrix. It is checked here rather than left to review because a
+  # contributor following CONTRIBUTING.md runs `cargo fmt --all`, and that must
+  # be a no-op on a clean tree or the instruction produces unrelated diffs.
+  format:
+    name: rustfmt is a no-op
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: stable
+          components: rustfmt
+      - name: cargo fmt --all --check
+        run: cargo fmt --all --check
+
   test:
     name: test (${{ matrix.name }})
     runs-on: ${{ matrix.os }}

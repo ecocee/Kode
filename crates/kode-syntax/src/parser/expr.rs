@@ -344,15 +344,14 @@ impl Parser {
         match tok.kind {
             TokenKind::Int(v) => Ok(self.mk(tok.span, ExprKind::Int(v))),
             // 2^63 alone: `prefix` folds it only when a `-` comes before it.
-            TokenKind::IntMin => Err(Diagnostic::error(
-                "E0005",
-                "this integer is too large",
-                tok.span,
-            )
-            .with_help(
-                "int is a 64-bit signed integer, so 2^63 is only a literal when it \
+            TokenKind::IntMin => {
+                Err(
+                    Diagnostic::error("E0005", "this integer is too large", tok.span).with_help(
+                        "int is a 64-bit signed integer, so 2^63 is only a literal when it \
                  is written as -9223372036854775808",
-            )),
+                    ),
+                )
+            }
             TokenKind::Float(v) => Ok(self.mk(tok.span, ExprKind::Float(v))),
             TokenKind::True => Ok(self.mk(tok.span, ExprKind::Bool(true))),
             TokenKind::False => Ok(self.mk(tok.span, ExprKind::Bool(false))),

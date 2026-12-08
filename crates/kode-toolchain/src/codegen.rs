@@ -61,14 +61,18 @@ impl Codegen {
             };
         }
         if let Some(root) = root() {
-            if let Some(path) = bundled(&root, &format!("bin/{}", bundled_executable_name("kode-codegen"))) {
+            if let Some(path) = bundled(
+                &root,
+                &format!("bin/{}", bundled_executable_name("kode-codegen")),
+            ) {
                 return Codegen {
                     kind: CodegenKind::Kode,
                     program: path,
                     origin: Origin::Bundled(root),
                 };
             }
-            if let Some(path) = bundled(&root, &format!("bin/{}", bundled_executable_name("clang"))) {
+            if let Some(path) = bundled(&root, &format!("bin/{}", bundled_executable_name("clang")))
+            {
                 return Codegen {
                     kind: CodegenKind::Clang,
                     program: path,
@@ -241,6 +245,13 @@ mod tests {
 
     #[test]
     fn bundled_windows_tools_use_exe_names() {
-        assert_eq!(bundled_executable_name("kode-codegen"), if cfg!(target_os = "windows") { "kode-codegen.exe" } else { "kode-codegen" });
+        assert_eq!(
+            bundled_executable_name("kode-codegen"),
+            if cfg!(target_os = "windows") {
+                "kode-codegen.exe"
+            } else {
+                "kode-codegen"
+            }
+        );
     }
 }

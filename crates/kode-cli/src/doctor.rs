@@ -120,24 +120,39 @@ pub fn run() -> Result<u8, String> {
 }
 
 fn install_state() -> (bool, String) {
-    let home = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_default();
-    let root = std::env::var("KODE_INSTALL_DIR")
-        .unwrap_or_else(|_| format!("{home}/.local/share/kode"));
+    let home = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .unwrap_or_default();
+    let root =
+        std::env::var("KODE_INSTALL_DIR").unwrap_or_else(|_| format!("{home}/.local/share/kode"));
     let current = std::path::Path::new(&root).join("current");
     match std::fs::read_to_string(&current) {
         Ok(tag) => {
             let tag = tag.trim();
-            let link = std::path::Path::new(&std::env::var("KODE_BIN_DIR").unwrap_or_else(|_| format!("{home}/.local/bin")))
-                .join("kode");
+            let link = std::path::Path::new(
+                &std::env::var("KODE_BIN_DIR").unwrap_or_else(|_| format!("{home}/.local/bin")),
+            )
+            .join("kode");
             let resolved = link.exists() || link.is_symlink();
-            (resolved, format!("root {root}, current {tag}, link {}", if resolved { "present" } else { "missing" }))
+            (
+                resolved,
+                format!(
+                    "root {root}, current {tag}, link {}",
+                    if resolved { "present" } else { "missing" }
+                ),
+            )
         }
-        Err(_) => (true, format!("no installation recorded at {root} (fine for a source build)")),
+        Err(_) => (
+            true,
+            format!("no installation recorded at {root} (fine for a source build)"),
+        ),
     }
 }
 
 fn path_state() -> (bool, String) {
-    let home = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_default();
+    let home = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .unwrap_or_default();
     let bin = std::env::var("KODE_BIN_DIR").unwrap_or_else(|_| format!("{home}/.local/bin"));
     let on_path = std::env::var("PATH")
         .unwrap_or_default()
@@ -146,7 +161,10 @@ fn path_state() -> (bool, String) {
     if on_path {
         (true, format!("{bin} is on PATH"))
     } else {
-        (true, format!("{bin} is not on PATH (add it to your shell profile)"))
+        (
+            true,
+            format!("{bin} is not on PATH (add it to your shell profile)"),
+        )
     }
 }
 

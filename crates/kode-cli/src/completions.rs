@@ -1,13 +1,19 @@
 use crate::args::Options;
 
 pub fn run(opts: &Options) -> Result<u8, String> {
-    let shell = opts.file().ok_or("`kode completions` needs a shell: bash, zsh, fish or powershell")?;
+    let shell = opts
+        .file()
+        .ok_or("`kode completions` needs a shell: bash, zsh, fish or powershell")?;
     match shell {
         "bash" => print!("{}", BASH),
         "zsh" => print!("{}", ZSH),
         "fish" => print!("{}", FISH),
         "powershell" | "pwsh" => print!("{}", POWERSHELL),
-        other => return Err(format!("unknown shell `{other}`; use bash, zsh, fish or powershell")),
+        other => {
+            return Err(format!(
+                "unknown shell `{other}`; use bash, zsh, fish or powershell"
+            ))
+        }
     }
     Ok(0)
 }

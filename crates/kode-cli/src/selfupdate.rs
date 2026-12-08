@@ -91,7 +91,10 @@ fn newer(latest: &str, current: &str) -> bool {
             Some((n, s)) => (n, s.to_string()),
             None => (v, String::new()),
         };
-        let parts = num.split('.').filter_map(|p| p.parse::<u64>().ok()).collect();
+        let parts = num
+            .split('.')
+            .filter_map(|p| p.parse::<u64>().ok())
+            .collect();
         (parts, suf)
     };
     let (a, sa) = parse(latest);

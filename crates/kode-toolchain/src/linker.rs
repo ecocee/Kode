@@ -379,7 +379,11 @@ mod tests {
 
     #[test]
     fn windows_coff_prefers_lld_link_name() {
-        let name = if cfg!(target_os = "windows") { "lld-link.exe" } else { "lld-link" };
+        let name = if cfg!(target_os = "windows") {
+            "lld-link.exe"
+        } else {
+            "lld-link"
+        };
         assert!(name == "lld-link.exe" || name == "lld-link");
     }
 }

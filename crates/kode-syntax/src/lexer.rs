@@ -330,9 +330,8 @@ impl<'a> Lexer<'a> {
                     // the same code (docs/errors/index.md: E0005).
                     Err(_) => {
                         self.error("E0005", "this integer is too large", start, self.i)
-                            .help = Some(
-                            "int is a 64-bit signed integer (max 9223372036854775807)".into(),
-                        );
+                            .help =
+                            Some("int is a 64-bit signed integer (max 9223372036854775807)".into());
                     }
                 }
                 return;
