@@ -6,7 +6,7 @@
   ],
   "facts": {
     "Version": "0.3.11",
-    "Rust": "131 files, 39520 lines",
+    "Rust": "133 files, 39781 lines",
     "Kode in the port": "64 files, 13371 lines",
     "Kode in the port, examples and tests": "17214 lines",
     "Run-pass / compile-fail programs": "61 / 115",
