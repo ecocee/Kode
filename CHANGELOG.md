@@ -19,7 +19,7 @@ language: a patch release fixes bugs, a minor release may add syntax.
 - **`chr(n)` raises an error for a value that is not a Unicode scalar value.**
   It used to return U+FFFD, so `chr(-1)` or `chr(1114112)` printed a replacement
   character instead of failing, unlike `char_at`, `slice` and `bytes.set`. The
-  value is now a catchable error naming the argument.
+  value is now a catchable error naming the argument (ADR 0048).
 
 ## 0.3.11 — 2026-12-07
 
