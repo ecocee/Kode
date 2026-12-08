@@ -33,6 +33,8 @@ reference material, not tutorials.
 - [Design notes](design/) — longer working documents.
 - [Roadmap](ROADMAP.md) and [plan for v1](PLAN-v1.md) — what comes next.
 - [Self-hosting plan](PLAN-self-hosting.md) — the compiler ported to Kode.
+- [VS Code extension plan](PLAN-vscode-extension.md) — moving the extension into
+  this repository, and what that needs first.
 - [Audit](KODE_AUDIT.md) and
   [LLVM distribution and Windows DX](LLVM_DISTRIBUTION_AND_WINDOWS_DX.md) —
   measurements behind the toolchain decisions.

@@ -11,7 +11,7 @@ What it does today:
 
 | Feature | Notes |
 |---|---|
-| Diagnostics | pushed after every change, for the open buffer (unsaved changes included) |
+| Diagnostics | for the open buffer (unsaved changes included), pushed once the typing pauses — about 120 ms — and immediately before any request |
 | Hover | type of the expression under the cursor |
 | Completion | keywords, top-level items, stdlib functions, namespaces, local variables; stdlib methods after `.` |
 | Document symbols | functions, classes, methods, fields, enums, interfaces, constants, tests |
@@ -19,41 +19,49 @@ What it does today:
 | Go to definition | declaration of a call or name under the cursor |
 | References | every use of a name in the document |
 | Rename | renames a name through the whole document, refusing keywords |
+| Signature help | parameter types and the active parameter inside a call |
 
-Not yet: signature help, code actions, a completion that knows every standard-library
-method's parameters.
+A change is not checked per keystroke: the buffer is checked once it has been
+quiet for about 120 ms, and a request (hover, completion, formatting) flushes any
+pending change first, so an answer never comes from text that has been replaced.
+
+Not yet: code actions, inlay hints, workspace-wide rename across files, and a
+completion that knows every standard-library method's parameters.
 
 ## Visual Studio Code
 
-There is no packaged extension yet; item 4.2 in `STATUS.md` tracks it as the
-remaining work. A generic LSP client is the easiest route meanwhile: install
-`vscode-languageclient` and register `kode` for the `source.kode` language.
+The extension is its own repository (`ecocee/kode-lsp`, checked out here as the
+untracked `kode-lsp/` folder) at version 0.1.7. It contributes the grammar,
+snippets, theme and file icons, starts `kode lsp` for hover, completion,
+navigation, signature help and formatting, and adds the `Kode` icon theme.
 
-Server settings, in `settings.json`:
+The Marketplace listing (`ECOCEE.kode`) is older than that folder and its
+description advertises constructs this language does not have — macros, async
+syntax and `::` paths among them. Until it is republished, install the VSIX built
+from this repository rather than the listing:
+
+```bash
+git clone https://github.com/ecocee/kode-lsp.git
+cd kode-lsp
+npm ci
+npx @vscode/vsce package --out kode.vsix
+code --install-extension kode.vsix
+```
+
+If `kode` is not on `PATH`, point the extension at the binary in `settings.json`:
 
 ```json
 {
-  "kode.server.path": "kode",
+  "kode.server.path": "/Users/you/Projects/Kode/target/release/kode",
   "kode.trace.server": "off"
 }
 ```
 
-Starting the server from an extension:
-
-```ts
-import { LanguageClient } from "vscode-languageclient/node";
-
-const client = new LanguageClient(
-  "kode",
-  "Kode",
-  { command: "kode", args: ["lsp"] },
-  { documentSelector: [{ scheme: "file", language: "kode" }] },
-);
-client.start();
-```
-
-If `kode` is not on `PATH`, point the command at the absolute path, for example
-`/Users/you/Projects/Kode/target/debug/kode`.
+The extension reports a missing server once, with buttons for the install guide
+and for that setting, instead of failing silently; everything except the compiler
+features (grammar, snippets, theme) still works without it. `kode.trace.server`
+shows the JSON-RPC traffic in the `Kode Language Server` output channel when set
+to `messages` or `verbose`.
 
 ## Neovim
 

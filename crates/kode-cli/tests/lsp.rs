@@ -117,6 +117,188 @@ fn reports_diagnostics_for_an_unsaved_buffer() {
     );
 }
 
+/// Frames on stdout, in order, with their bodies.
+fn frames(stdout: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = stdout;
+    while let Some(pos) = rest.find("Content-Length: ") {
+        rest = &rest[pos + "Content-Length: ".len()..];
+        let (len_text, after) = rest.split_once("\r\n\r\n").expect("headers");
+        let len: usize = len_text.trim().parse().expect("length");
+        out.push(after[..len].to_string());
+        rest = &after[len..];
+    }
+    out
+}
+
+/// A `textDocument/didChange` carrying the whole new text (sync kind 1).
+fn change(uri: &str, text: &str, version: usize) -> String {
+    let quoted = text
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n");
+    format!(
+        r#"{{"jsonrpc":"2.0","method":"textDocument/didChange","params":{{"textDocument":{{"uri":"{uri}","version":{version}}},"contentChanges":[{{"text":"{quoted}"}}]}}}}"#
+    )
+}
+
+/// Run the server over `messages`, pause for `settle`, then shut it down, and
+/// return everything it wrote. The messages are written in one go, so a test
+/// that sends two edits means two edits the server reads back to back.
+fn run(messages: &[String], settle: std::time::Duration) -> String {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kode"))
+        .arg("lsp")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("start kode lsp");
+    {
+        let stdin = child.stdin.as_mut().expect("stdin");
+        let mut batch = String::new();
+        for message in messages {
+            batch.push_str(&frame(message));
+        }
+        stdin.write_all(batch.as_bytes()).expect("write");
+        stdin.flush().expect("flush");
+        std::thread::sleep(settle);
+        stdin
+            .write_all(
+                frame(r#"{"jsonrpc":"2.0","id":9,"method":"shutdown","params":null}"#).as_bytes(),
+            )
+            .expect("write");
+        stdin
+            .write_all(frame(r#"{"jsonrpc":"2.0","method":"exit","params":null}"#).as_bytes())
+            .expect("write");
+        stdin.flush().expect("flush");
+    }
+    let mut stdout = String::new();
+    child
+        .stdout
+        .as_mut()
+        .expect("stdout")
+        .read_to_string(&mut stdout)
+        .expect("read");
+    child.wait().expect("wait");
+    stdout
+}
+
+#[test]
+fn a_change_is_checked_once_the_typing_pauses() {
+    let dir = std::env::temp_dir().join(format!("kode-lsp-change-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let file = dir.join("main.kode");
+    std::fs::write(&file, "print(1)\n").expect("write");
+    let uri = format!("file://{}", file.display().to_string().replace('\\', "/"));
+
+    let messages = vec![
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}"#.to_string(),
+        format!(
+            r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"{uri}","languageId":"kode","version":1,"text":"print(1)\n"}}}}}}"#
+        ),
+        // Two edits in a row, the second of which fixes the first.
+        change(&uri, "x = 1\nprint(missing)\n", 2),
+        change(&uri, "print(2)\n", 3),
+    ];
+    let stdout = run(&messages, std::time::Duration::from_millis(0));
+    let _ = std::fs::remove_dir_all(&dir);
+    let published: Vec<String> = frames(&stdout)
+        .into_iter()
+        .filter(|body| body.contains("textDocument/publishDiagnostics"))
+        .collect();
+    assert!(!published.is_empty(), "no diagnostics at all: {stdout}");
+    assert!(
+        published.iter().all(|body| !body.contains("E0201")),
+        "a fixed buffer kept its error, or the two edits were checked separately:\n{published:#?}"
+    );
+    assert!(
+        published
+            .last()
+            .is_some_and(|body| body.contains(r#""diagnostics":[]"#)),
+        "the fixed buffer was not published as clean:\n{published:#?}"
+    );
+}
+
+#[test]
+fn a_change_without_a_following_request_is_published_after_the_pause() {
+    let dir = std::env::temp_dir().join(format!("kode-lsp-idle-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let file = dir.join("main.kode");
+    std::fs::write(&file, "print(1)\n").expect("write");
+    let uri = format!("file://{}", file.display().to_string().replace('\\', "/"));
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kode"))
+        .arg("lsp")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("start kode lsp");
+    let mut batch = String::new();
+    for message in [
+        format!(
+            r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"{uri}","languageId":"kode","version":1,"text":"print(1)\n"}}}}}}"#
+        ),
+        // An edit that introduces an error; nothing at all follows it.
+        change(&uri, "x = 1\nprint(missing)\n", 2),
+    ] {
+        batch.push_str(&frame(&message));
+    }
+    child
+        .stdin
+        .as_mut()
+        .expect("stdin")
+        .write_all(batch.as_bytes())
+        .expect("write");
+
+    // stdin stays open while waiting, so the only way a diagnostic can arrive is
+    // the server's own debounce timer firing. Reading happens on a thread
+    // because the test must not block forever if the timer never fires.
+    let mut stdout = child.stdout.take().expect("stdout");
+    let (sender, receiver) = std::sync::mpsc::channel::<String>();
+    std::thread::spawn(move || {
+        let mut chunk = [0u8; 4096];
+        let mut seen = Vec::new();
+        loop {
+            let n = match stdout.read(&mut chunk) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => n,
+            };
+            seen.extend_from_slice(&chunk[..n]);
+            if sender
+                .send(String::from_utf8_lossy(&seen).to_string())
+                .is_err()
+            {
+                break;
+            }
+        }
+    });
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    let mut reported = String::new();
+    let mut found = false;
+    while let Some(remaining) = deadline.checked_duration_since(std::time::Instant::now()) {
+        match receiver.recv_timeout(remaining) {
+            Ok(text) => {
+                reported = text;
+                if reported.contains("textDocument/publishDiagnostics")
+                    && reported.contains("E0201")
+                {
+                    found = true;
+                    break;
+                }
+            }
+            Err(_) => break,
+        }
+    }
+
+    let _ = child.stdin.take();
+    let _ = child.wait();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(
+        found,
+        "an idle edit was never checked without a request to trigger it: {reported}"
+    );
+}
+
 #[test]
 fn rejects_unknown_methods_without_dying() {
     let mut child = Command::new(env!("CARGO_BIN_EXE_kode"))

@@ -5,6 +5,8 @@
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::Duration;
 
 use kode_diagnostics::Diagnostic;
 use kode_sema::Checked;
@@ -17,26 +19,53 @@ use super::position;
 use crate::driver;
 use crate::source::SourceMap;
 
+/// How long the buffer must stay quiet before it is re-checked. Typing
+/// produces one `didChange` per keystroke; without this, every keystroke would
+/// run a full front-end on the file, and the work would land in the same order
+/// as the edits instead of once, on the finished line.
+const DEBOUNCE: Duration = Duration::from_millis(120);
+
 /// Run the server until the client sends `exit` or closes stdin.
 /// Exit code 0 means a clean `shutdown`, 1 means the client vanished.
+///
+/// Reading happens on a thread so the loop can wait for the next message with a
+/// deadline: when none arrives within `DEBOUNCE`, the buffers changed since the
+/// last check are analyzed and their diagnostics published. A request always
+/// flushes those buffers first, so hover and completion never answer from text
+/// the user has already replaced.
 pub fn serve() -> Result<u8, String> {
-    let stdin = std::io::stdin();
-    let mut input = BufReader::new(stdin.lock());
+    let (sender, receiver) = mpsc::channel::<String>();
+    std::thread::spawn(move || {
+        let stdin = std::io::stdin();
+        let mut input = BufReader::new(stdin.lock());
+        while let Ok(Some(body)) = read_message(&mut input) {
+            if sender.send(body).is_err() {
+                break;
+            }
+        }
+    });
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
     let mut state = State::default();
-    while let Some(body) = read_message(&mut input)? {
-        let msg = match json::parse(&body) {
-            Ok(m) => m,
-            Err(e) => {
-                eprintln!("kode lsp: ignoring a malformed message: {e}");
-                continue;
+    loop {
+        match receiver.recv_timeout(DEBOUNCE) {
+            Ok(body) => {
+                let msg = match json::parse(&body) {
+                    Ok(m) => m,
+                    Err(e) => {
+                        eprintln!("kode lsp: ignoring a malformed message: {e}");
+                        continue;
+                    }
+                };
+                if !state.dispatch(&msg, &mut out)? {
+                    break;
+                }
             }
-        };
-        if !state.dispatch(&msg, &mut out)? {
-            break;
+            Err(RecvTimeoutError::Timeout) => state.flush_pending(&mut out),
+            Err(RecvTimeoutError::Disconnected) => break,
         }
     }
+    state.flush_pending(&mut out);
     Ok(if state.shutdown { 0 } else { 1 })
 }
 
@@ -47,6 +76,9 @@ struct Doc {
     errors: Vec<Diagnostic>,
     program: Option<Program>,
     checked: Option<Checked>,
+    /// The text is newer than `map`, `errors` and `checked`; a flush will
+    /// analyze it and publish. Set by `didChange`, cleared by `analyze`.
+    pending: bool,
 }
 
 #[derive(Default)]
@@ -73,6 +105,7 @@ fn analyze(path: &Path, text: &str) -> Doc {
             errors,
             program: None,
             checked: None,
+            pending: false,
         },
         Ok(loaded) => match kode_sema::check(&loaded.program, &loaded.modules) {
             Err(errors) => Doc {
@@ -82,6 +115,7 @@ fn analyze(path: &Path, text: &str) -> Doc {
                 errors,
                 program: Some(loaded.program),
                 checked: None,
+                pending: false,
             },
             Ok(checked) => Doc {
                 path: path.to_path_buf(),
@@ -90,6 +124,7 @@ fn analyze(path: &Path, text: &str) -> Doc {
                 errors: checked.warnings.clone(),
                 program: Some(loaded.program),
                 checked: Some(checked),
+                pending: false,
             },
         },
     }
@@ -100,6 +135,11 @@ impl State {
         let method = msg.str_of("method").unwrap_or("");
         let id = msg.get("id").cloned();
         let params = msg.get("params").cloned().unwrap_or(Json::Null);
+        // A change may still be waiting for its debounce; everything else works
+        // on the buffer, so it is brought up to date first.
+        if method != "textDocument/didChange" {
+            self.flush_pending(out);
+        }
         match method {
             "initialize" => self.respond(out, id, capabilities()),
             "initialized"
@@ -147,7 +187,10 @@ impl State {
         self.publish(uri, out);
     }
 
+    /// Store the new text and mark the buffer for the next flush. Analyzing
+    /// here would run once per keystroke.
     fn did_change(&mut self, params: &Json, out: &mut impl Write) {
+        let _ = out;
         let Some(doc) = params.get("textDocument") else {
             return;
         };
@@ -158,12 +201,29 @@ impl State {
         let Some(text) = change.str_of("text") else {
             return;
         };
-        let Some(current) = self.docs.get(uri) else {
+        let Some(current) = self.docs.get_mut(uri) else {
             return;
         };
-        let path = current.path.clone();
-        self.docs.insert(uri.to_string(), analyze(&path, text));
-        self.publish(uri, out);
+        current.text = text.to_string();
+        current.pending = true;
+    }
+
+    /// Analyze every buffer whose text changed and publish its diagnostics.
+    fn flush_pending(&mut self, out: &mut impl Write) {
+        let dirty: Vec<String> = self
+            .docs
+            .iter()
+            .filter(|(_, doc)| doc.pending)
+            .map(|(uri, _)| uri.clone())
+            .collect();
+        for uri in dirty {
+            let Some(doc) = self.docs.get(&uri) else {
+                continue;
+            };
+            let (path, text) = (doc.path.clone(), doc.text.clone());
+            self.docs.insert(uri.clone(), analyze(&path, &text));
+            self.publish(&uri, out);
+        }
     }
 
     fn did_save(&mut self, params: &Json, out: &mut impl Write) {
