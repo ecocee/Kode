@@ -1,0 +1,120 @@
+{
+  "generated_by": "scripts/site_status.py",
+  "source_of_truth": [
+    "docs/STATUS.md",
+    "docs/platforms.md"
+  ],
+  "facts": {
+    "Version": "0.3.11",
+    "Rust": "131 files, 39520 lines",
+    "Kode in the port": "64 files, 13371 lines",
+    "Kode in the port, examples and tests": "17214 lines",
+    "Run-pass / compile-fail programs": "61 / 115",
+    "Run-pass programs the self-hosted walk lowers end to end": "7 / 61 (54 recorded as out of scope)",
+    "Error codes": "96, the same set in the compiler and in `docs/errors/index.md`",
+    "Architecture decisions": "48",
+    "Spec chapters": "13"
+  },
+  "implemented": [
+    {
+      "area": "Core language",
+      "detail": "`int` (64-bit), `float`, `bool`, `string`, `bytes`; `if`, `while`, `for`, `match`; functions, closures, generics",
+      "evidence": "`tests/run-pass/`"
+    },
+    {
+      "area": "Collections",
+      "detail": "`[T]`, `{string: T}`, slicing, `sort`, `contains`, `index_of`, `StringBuilder`",
+      "evidence": "ADR 0043, 0044"
+    },
+    {
+      "area": "Object model",
+      "detail": "classes, fields, methods, constructors, interfaces and dynamic dispatch",
+      "evidence": "ADR 0006, 0020"
+    },
+    {
+      "area": "Enums",
+      "detail": "payload variants, positional destructuring, `is` narrowing",
+      "evidence": "ADR 0039"
+    },
+    {
+      "area": "Optionals",
+      "detail": "`T?`, `?.`, `??`, `!`; scalars as locals, fields, parameters and returns",
+      "evidence": "ADR 0024, 0041"
+    },
+    {
+      "area": "Errors",
+      "detail": "`throw`, `try` / `catch` / `finally`, numeric error codes",
+      "evidence": "ADR 0012, 0023"
+    },
+    {
+      "area": "Concurrency",
+      "detail": "`spawn` / `await`, `Channel<T>`, atomic reference counts",
+      "evidence": "ADR 0026"
+    },
+    {
+      "area": "Networking",
+      "detail": "HTTP/1.1 server, router, client, TLS through `rustls`",
+      "evidence": "ADR 0034, 0037"
+    },
+    {
+      "area": "Database",
+      "detail": "PostgreSQL client: SCRAM-SHA-256, opportunistic TLS, pooling",
+      "evidence": "ADR 0033"
+    },
+    {
+      "area": "Tooling",
+      "detail": "`run`, `build`, `check`, `test`, `fmt`, `explain`, `doctor`, `target`, `doc`, LSP",
+      "evidence": "`crates/kode-cli/tests/`"
+    },
+    {
+      "area": "Packages",
+      "detail": "`kode.toml`, `kode.lock`, path dependencies, `add` / `remove` / `install`",
+      "evidence": "ADR 0022, `tests/packages.rs`"
+    },
+    {
+      "area": "Targets",
+      "detail": "macOS arm64 and Linux x86-64 release artifacts; runtime packs for linux-aarch64 (gnu and musl), linux-x86_64, macos-arm64, windows-x86_64",
+      "evidence": "`tools/packs/`, `docs/platforms.md`"
+    }
+  ],
+  "limits": [
+    "*One integer type",
+    "*Arithmetic wraps",
+    "*Cycles leak",
+    "*TLS servers are thread-per-connection",
+    "*No cycle collector, no cancellation, no `shared` classes",
+    "*Package dependencies are paths",
+    "*No debug information",
+    "*No C FFI",
+    "*Generic constraints and explicit type arguments",
+    "*Self-hosting is a front end only"
+  ],
+  "platforms": [
+    {
+      "os": "macOS 14+",
+      "architecture": "arm64",
+      "status": "supported"
+    },
+    {
+      "os": "Linux (glibc)",
+      "architecture": "arm64",
+      "status": "supported"
+    },
+    {
+      "os": "Linux (glibc)",
+      "architecture": "x86-64",
+      "status": "supported"
+    },
+    {
+      "os": "Windows",
+      "architecture": "x86-64",
+      "status": "preview"
+    }
+  ],
+  "links": {
+    "status": "docs/STATUS.md",
+    "platforms": "docs/platforms.md",
+    "benchmarks": "benchmarks/report.md",
+    "errors": "docs/errors/index.md"
+  }
+}

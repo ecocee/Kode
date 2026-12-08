@@ -35,6 +35,8 @@ reference material, not tutorials.
 - [Self-hosting plan](PLAN-self-hosting.md) — the compiler ported to Kode.
 - [VS Code extension plan](PLAN-vscode-extension.md) — moving the extension into
   this repository, and what that needs first.
+- [Website plan](PLAN-website.md) — what the deployed site says today, and the
+  generated snapshot that replaces retyped version and feature copy.
 - [Audit](KODE_AUDIT.md) and
   [LLVM distribution and Windows DX](LLVM_DISTRIBUTION_AND_WINDOWS_DX.md) —
   measurements behind the toolchain decisions.

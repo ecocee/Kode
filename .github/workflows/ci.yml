@@ -33,6 +33,11 @@ jobs:
       - name: The measured block in docs/STATUS.md matches the tree
         shell: bash
         run: ./scripts/status.sh --check
+      # The site builds from this snapshot, so it has to be regenerated with the
+      # pages it summarises; a stale one would publish the previous version.
+      - name: docs/site/status.json matches the status pages
+        shell: bash
+        run: python3 scripts/site_status.py --check
 
   # The benchmark report is evidence, so it has to name the compiler that produced
   # it. This compares that header with Cargo.toml, which is what would have caught
