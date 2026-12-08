@@ -65,11 +65,48 @@ Paths below were true when this file was last checked. If one is wrong, fix this
 
 ## Workflow
 
-- One branch per plan item, named `feat/<item>` or `fix/<item>`, with its tests, ADR and docs in the same commit set, so `git log` reads like the plan.
+- One branch per plan item, named by intent (`feat/<item>`, `fix/<item>`,
+  `docs/<topic>`, `perf/<subject>`, `refactor/<area>`, `test/<coverage>`,
+  `release/<version>`), with its tests, ADR and docs in the same commit set, so
+  `git log` reads like the plan. Never commit to `main`.
 - Every commit needs a `Signed-off-by` line: `git commit -s` on new commits, `git commit --amend -s --no-edit` or `git rebase --signoff <base>` on ones already made. The `dco` workflow rejects a pull request whose commits lack it.
 - Write a short plan (files, tests, risks) before starting an item and wait for approval at each gate in the plan.
 - If a failure is still unresolved after two attempts, stop and report what you found.
 - After each item, report: what changed, tests and ADRs added, measurements, risks, and the next item.
+
+## Git policy
+
+This repository develops through pull requests. `main` is protected; the rules
+below hold for every agent and every human, including the maintainer.
+
+Never:
+
+- commit directly to `main`;
+- push directly to `main`;
+- force-push a shared branch (`main`, `next/selfhost`, or any branch you did not
+  create in this session);
+- bypass branch protection or admin enforcement;
+- merge a pull request or approve your own;
+- publish a release, upload an installer or tag a version without explicit
+  approval;
+- discard working-tree changes you did not make (`git checkout .`, `git reset
+  --hard`, `git clean`), or rewrite commits that are already pushed.
+
+Always:
+
+- start from the latest `origin/main`: `git fetch origin && git switch main &&
+  git pull --ff-only origin main`;
+- work on a branch named by intent (`feat/`, `fix/`, `docs/`, `perf/`,
+  `refactor/`, `test/`, `release/`);
+- run the checks the change needs and read `git diff` before requesting review;
+- push the branch and open a pull request against `main` with `gh pr create`;
+- sign every commit (`git commit -s`), so the pull request passes the DCO check.
+
+A task is complete when its dedicated branch is pushed and its pull request is
+open, not when the change is merged. Merging is the maintainer's decision.
+
+If a protection rule blocks an operation, stop and report it. Do not look for a
+way around it, and do not ask for a token that would allow it.
 
 ## Ask the maintainer first (do not decide alone)
 

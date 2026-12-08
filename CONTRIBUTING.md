@@ -46,8 +46,23 @@ issue. The names "Kode" and "Ecocee" are not licensed with the code; see
    cargo test --workspace
    ```
 
-4. **Branch** by intent: `fix/<issue>`, `feat/<feature>`, `perf/<subject>`,
-   `docs/<topic>`, `test/<coverage>` or `ci/<workflow>`.
+4. **Branch** by intent, from a current `main`:
+
+   ```bash
+   git fetch upstream
+   git switch -c feat/my-feature upstream/main
+   ```
+
+   | Prefix | Use it for |
+   | --- | --- |
+   | `feat/` | a new language feature |
+   | `fix/` | a compiler or runtime bug |
+   | `docs/` | documentation |
+   | `perf/` | a performance change, with before and after numbers |
+   | `refactor/` | internal restructuring with no behaviour change |
+   | `test/` | testing improvements |
+   | `release/` | release preparation |
+   | `ci/` | GitHub Actions and tooling |
 
 5. **Make one focused change.** If you think it needs a rewrite of a subsystem,
    open an issue first and say what you want to do — a design change is cheaper
@@ -73,13 +88,49 @@ issue. The names "Kode" and "Ecocee" are not licensed with the code; see
 8. **Sign off** every commit with `git commit -s`. The DCO section below explains
    what the line certifies; the `dco` workflow rejects a pull request without it.
 
-9. **Push** the branch to your fork and open a pull request against `main`. Fill
-   in the template: what changed, which test proves it, and what you could not
-   check.
+9. **Push** the branch to your fork and open a pull request against
+   `ecocee/Kode:main`. Fill in the template: what changed, which test proves it,
+   and what you could not check.
 
-10. **Expect review, not silence.** One maintainer works through pull requests in
-    the order they arrive, at under ten hours a week, so expect days. A small
+   ```bash
+   git push -u origin feat/my-feature
+   gh pr create \
+     --repo ecocee/Kode \
+     --base main \
+     --head <your-github-name>:feat/my-feature \
+     --title "feat: describe the change" \
+     --body "Summary, tests and validation results."
+   ```
+
+   Without `gh`, open the pull request in the browser from the link `git push`
+   prints. Never push to `main`; `main` is protected and refuses it.
+
+10. **Address the review.** Push more commits to the same branch; the pull
+    request updates itself and CI re-runs. Do not force-push unless a reviewer
+    asks for it, because it discards the comments' context.
+
+11. **Expect review, not silence.** One maintainer works through pull requests
+    in the order they arrive, at under ten hours a week, so expect days. A small
     pull request with a test is reviewed long before a large one without.
+
+### Working in this repository directly
+
+The same rules apply to the maintainer and to AI agents, which cannot push to
+`main` at all:
+
+```bash
+git fetch origin
+git switch main
+git pull --ff-only origin main
+git switch -c docs/example-change
+# ... make the change ...
+git push -u origin docs/example-change
+gh pr create --repo ecocee/Kode --base main --head docs/example-change \
+  --title "docs: example change" --body "Summary and validation results."
+```
+
+A change is finished when its branch is pushed and its pull request is open.
+Merging, approving, releasing and publishing are separate, deliberate steps.
 
 ### Where help is useful
 
@@ -130,8 +181,12 @@ Two branches are long-lived, and everything else is short-lived:
 
 Feature branches are named by intent and deleted after merge: `feat/<feature>`,
 `fix/<issue>`, `perf/<optimisation>`, `test/<coverage>`, `docs/<topic>`,
-`ci/<workflow>`, and `release/<version>` when a maintenance line is needed. Name a
-branch after the work, never after a compiler stage.
+`refactor/<area>`, `ci/<workflow>`, and `release/<version>` when a maintenance
+line is needed. Name a branch after the work, never after a compiler stage.
+
+`main` is protected: direct pushes are refused, history must be linear, and a
+pull request is required. Squash merging is the only merge method enabled, so a
+branch lands as one commit on `main` and its head branch is deleted.
 
 ## The self-hosted compiler
 
