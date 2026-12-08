@@ -1,0 +1,9 @@
+// `int`'s minimum has no positive spelling: 9223372036854775808 is 2^63, one past
+// `int`'s maximum, so only a minus in front makes it a literal (ADR 0049).
+min = -9223372036854775808
+print(min)
+print(min + 1)
+print(min / 2)
+print(min * -1)
+print(-0x8000000000000000 == min)
+print(min < 0)

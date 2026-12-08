@@ -15,6 +15,10 @@ pub enum StrPart {
 pub enum TokenKind {
     Ident(String),
     Int(i64),
+    /// The digits `9223372036854775808` — 2^63, `int`'s minimum magnitude. The
+    /// value does not fit `i64`, so it is its own token, and the parser folds it
+    /// only when a `-` comes directly before it (ADR 0049).
+    IntMin,
     Float(f64),
     Str(Vec<StrPart>),
     // keywords
@@ -110,6 +114,10 @@ impl TokenKind {
         match self {
             TokenKind::Ident(_) => "Ident",
             TokenKind::Int(_) => "Int",
+            // The dump is the self-hosting oracle and the port's tokens carry
+            // source text rather than values, so 2^63 looks like any other
+            // integer there. Renaming this would break that comparison.
+            TokenKind::IntMin => "Int",
             TokenKind::Float(_) => "Float",
             TokenKind::Str(_) => "Str",
             TokenKind::Fn => "Fn",
@@ -247,6 +255,7 @@ impl TokenKind {
         let fixed = match self {
             TokenKind::Ident(n) => return format!("`{n}`"),
             TokenKind::Int(v) => return format!("`{v}`"),
+            TokenKind::IntMin => return "`9223372036854775808`".to_string(),
             TokenKind::Float(v) => return format!("`{v}`"),
             TokenKind::Str(_) => return "a string".to_string(),
             TokenKind::Newline => return "the end of the line".to_string(),

@@ -5,6 +5,13 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ## Unreleased
 
+### Added
+
+- **`int`'s minimum can be written as a literal.** `-9223372036854775808` is one
+  integer literal now, not a negation of a number that is too large, and the
+  base spellings work too (`-0x8000000000000000`). A bare
+  `9223372036854775808` is still `E0005` (ADR 0049).
+
 ### Fixed
 
 - **A file that starts with a UTF-8 byte-order mark compiles.** The lexer

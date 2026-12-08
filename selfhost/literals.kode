@@ -19,22 +19,29 @@ pub class StrPart {
     end_at: int
 }
 
-/// The `int` a literal names, in base 2, 8, 10 or 16 (ADR 0043).
+/// The `int` a literal names, in base 2, 8, 10 or 16 (ADR 0043). A leading `-`
+/// negates the value, which is how the minimum's magnitude (`-9223372036854775808`)
+/// survives the round trip through the AST (ADR 0049): `int` arithmetic is modulo
+/// 2^64, so `0 - 9223372036854775808` is exactly that value.
 pub fn parse_int(text: string) -> int {
     body = text.replace("_", "")
+    negative = body.size() > 0 and body.byte_at(0) == 45
     radix = 10
     start_at = 0
-    if body.size() >= 2 and body.byte_at(0) == 48 {
-        first = body.byte_at(1)
+    if negative {
+        start_at = 1
+    }
+    if body.size() >= start_at + 2 and body.byte_at(start_at) == 48 {
+        first = body.byte_at(start_at + 1)
         if first == 120 or first == 88 {
             radix = 16
-            start_at = 2
+            start_at += 2
         } else if first == 98 or first == 66 {
             radix = 2
-            start_at = 2
+            start_at += 2
         } else if first == 111 or first == 79 {
             radix = 8
-            start_at = 2
+            start_at += 2
         }
     }
     value = 0
@@ -43,7 +50,35 @@ pub fn parse_int(text: string) -> int {
         value = value * radix + parse_digit(body.byte_at(k))
         k += 1
     }
+    if negative {
+        return 0 - value
+    }
     return value
+}
+
+/// True when a literal's digits are exactly 2^63, `int`'s minimum magnitude: the
+/// one value past `i64.max` that a literal may still name, and only with a `-` in
+/// front of it (ADR 0049). `text` is one literal's source, underscores and all.
+pub fn int_min_magnitude(text: string) -> bool {
+    body = text.replace("_", "")
+    if body == "9223372036854775808" {
+        return true
+    }
+    if body.size() < 3 or body.byte_at(0) != 48 {
+        return false
+    }
+    head = body.slice(0, 2)
+    rest = body.slice(2, body.size())
+    if head == "0x" or head == "0X" {
+        return rest == "8" + "0".repeat(15)
+    }
+    if head == "0b" or head == "0B" {
+        return rest == "1" + "0".repeat(63)
+    }
+    if head == "0o" or head == "0O" {
+        return rest == "1" + "0".repeat(21)
+    }
+    return false
 }
 
 fn parse_digit(b: int) -> int {

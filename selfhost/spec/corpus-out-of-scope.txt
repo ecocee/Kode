@@ -21,6 +21,16 @@ bytes_buffers.kode	a call to `bytes`, which this slice cannot lower
 bytes_buffers.kode	a statement that is not a call
 bytes_buffers.kode	a method call `get` on a value this slice cannot type
 bytes_buffers.kode	a method call `size` on a value this slice cannot type
+channel_early_exit.kode	a parameter of type `TypeChannel`
+channel_early_exit.kode	statement `For`
+channel_early_exit.kode	a call to `channel`, which this slice cannot lower
+channel_early_exit.kode	an expression of kind `Spawn`
+channel_early_exit.kode	a call to `close`, which this slice cannot lower
+channel_early_exit.kode	a statement that is not a call
+channel_early_exit.kode	a list whose elements this slice cannot type
+channel_early_exit.kode	statement `Try`
+channel_early_exit.kode	a hole that is a `MethodCall`
+channel_early_exit.kode	a `for` over a value this slice cannot type
 channel_heap.kode	a call to `channel`, which this slice cannot lower
 channel_heap.kode	a call to `send`, which this slice cannot lower
 channel_heap.kode	a call to `recv`, which this slice cannot lower
@@ -38,6 +48,8 @@ channels_threads.kode	a call to `channel`, which this slice cannot lower
 channels_threads.kode	an expression of kind `Spawn`
 channels_threads.kode	a call to `recv`, which this slice cannot lower
 channels_threads.kode	a statement that is not a call
+chr_invalid.kode	statement `Try`
+chr_invalid.kode	a call to `chr`, which this slice cannot lower
 classes.kode	a read of `balance`, which this slice cannot bind
 classes.kode	a hole reading `owner`, which this slice cannot bind
 classes.kode	a hole reading `balance`, which this slice cannot bind

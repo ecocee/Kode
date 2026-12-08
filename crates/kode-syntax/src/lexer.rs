@@ -277,6 +277,12 @@ impl<'a> Lexer<'a> {
         }
     }
 
+    /// True when these digits are exactly 2^63, the magnitude of `int`'s
+    /// minimum, which only a leading `-` may turn into a value (ADR 0049).
+    fn int_min_digits(digits: &str, radix: u32) -> bool {
+        u64::from_str_radix(digits, radix) == Ok(1u64 << 63)
+    }
+
     fn number(&mut self) {
         let start = self.i;
         // `0x6b`, `0b1010` and `0o755`: an integer in another base (ADR 0043).
@@ -314,6 +320,11 @@ impl<'a> Lexer<'a> {
                 }
                 match i64::from_str_radix(&text, radix) {
                     Ok(v) => self.push(TokenKind::Int(v), start, self.i),
+                    // 2^63 in any base is `int`'s minimum magnitude: a literal,
+                    // which only a leading `-` may turn into a value (ADR 0049).
+                    Err(_) if Self::int_min_digits(&text, radix) => {
+                        self.push(TokenKind::IntMin, start, self.i)
+                    }
                     // The digits are fine and the value is not: that is the same
                     // mistake as a decimal literal that is too large, so it gets
                     // the same code (docs/errors/index.md: E0005).
@@ -377,6 +388,10 @@ impl<'a> Lexer<'a> {
         } else {
             match text.parse::<i64>() {
                 Ok(v) => self.push(TokenKind::Int(v), start, self.i),
+                // 2^63 is `int`'s minimum magnitude (ADR 0049).
+                Err(_) if Self::int_min_digits(&text, 10) => {
+                    self.push(TokenKind::IntMin, start, self.i)
+                }
                 Err(_) => {
                     self.error("E0005", "this integer is too large", start, self.i)
                         .help =

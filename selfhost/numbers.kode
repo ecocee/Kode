@@ -8,6 +8,7 @@
 
 from "./bytes" import byte_at, is_digit, is_ident_part
 from "./chars" import CAP_A, CAP_B, CAP_E, CAP_F, CAP_O, CAP_X, DOT, LOW_A, LOW_B, LOW_E, LOW_F, LOW_O, LOW_X, MINUS, NINE, PLUS, UNDERSCORE, ZERO
+from "./literals" import int_min_magnitude
 
 /// Where a number scan stopped, and either the token it produced or the one error
 /// it reported.
@@ -70,6 +71,45 @@ fn is_radix_digit(src: string, at: int, radix: int) -> bool {
     return digit_value(b) >= 0 and digit_value(b) < radix
 }
 
+/// Where a base-prefixed literal's digits stand against 2^63, `int`'s minimum
+/// magnitude: 1 when they are larger, 0 when equal, -1 when smaller. The
+/// comparison is by length and then digit by digit, so nothing here can wrap.
+fn compare_to_min_magnitude(digits: string, radix: int) -> int {
+    target = "9223372036854775808"
+    if radix == 16 {
+        target = "8000000000000000"
+    } else if radix == 2 {
+        target = "1" + "0".repeat(63)
+    } else if radix == 8 {
+        target = "1" + "0".repeat(21)
+    }
+    body = digits.replace("_", "")
+    k = 0
+    while k + 1 < body.size() and body.byte_at(k) == ZERO {
+        k += 1
+    }
+    trimmed = body.slice(k, body.size())
+    if trimmed.size() != target.size() {
+        if trimmed.size() > target.size() {
+            return 1
+        }
+        return -1
+    }
+    j = 0
+    while j < trimmed.size() {
+        d = digit_value(trimmed.byte_at(j))
+        want = digit_value(target.byte_at(j))
+        if d > want {
+            return 1
+        }
+        if d < want {
+            return -1
+        }
+        j += 1
+    }
+    return 0
+}
+
 /// Scan one number starting at `start`, which is known to be a digit.
 pub fn scan_number(src: string, start: int) -> NumScan {
     i = start
@@ -94,8 +134,21 @@ pub fn scan_number(src: string, start: int) -> NumScan {
             ok = b == UNDERSCORE or (digit_value(b) >= 0 and digit_value(b) < radix)
             k += 1
         }
-        if ok {
+        if ok and compare_to_min_magnitude(digits, radix) <= 0 {
             return NumScan(end: i)
+        }
+        // The digits are fine and the value is not: `E0005`, like a decimal
+        // literal that is too large (ADR 0049 keeps 2^63 a literal).
+        if ok {
+            return NumScan(
+                end: i,
+                ok: false,
+                code: "E0005",
+                message: "this integer is too large",
+                help: "int is a 64-bit signed integer (max 9223372036854775807)",
+                err_start: start,
+                err_end: i,
+            )
         }
         like = "`0o755`"
         if radix == 16 {
@@ -108,7 +161,7 @@ pub fn scan_number(src: string, start: int) -> NumScan {
             ok: false,
             code: "E0006",
             message: "this is not a valid number",
-            help: "write a base-${radix} integer like ${like}, up to 9223372036854775807",
+            help: "write a base-${radix} integer like ${like}",
             err_start: start,
             err_end: i,
         )
@@ -167,6 +220,12 @@ pub fn scan_number(src: string, start: int) -> NumScan {
     }
     if ok {
         return NumScan(end: i, is_float: is_float)
+    }
+    // 2^63 does not fit, but `-9223372036854775808` is `int`'s minimum, so the
+    // lexer keeps it as a literal and the parser decides whether a `-` was in
+    // front of it (ADR 0049).
+    if not is_float and int_min_magnitude(text) {
+        return NumScan(end: i)
     }
     if is_float {
         return NumScan(end: i, ok: false, is_float: true, code: "E0006", message: "this is not a valid number", err_start: start, err_end: i)

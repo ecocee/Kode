@@ -16,7 +16,7 @@ from "./contracts" import Blocks, Expressions
 from "./cursor" import Cursor
 from "./depth" import guard
 from "./infix" import BP_NOT, BP_UNARY, infix_of
-from "./literals" import float_text, parse_int
+from "./literals" import float_text, int_min_magnitude, parse_int
 from "./closures" import Forms
 from "./interp" import Interp
 from "./tokens" import TokenKind
@@ -147,6 +147,19 @@ pub class Exprs implements Expressions {
     /// A prefix operator (`-`, `~`, `not`) or a postfix chain.
     fn prefix() -> int {
         kind = c.peek()
+        // `-9223372036854775808` is one literal, not a negation of a number that is
+        // too large to write: 2^63 fits only with the minus in front, and it is
+        // `int`'s minimum (ADR 0049).
+        if kind == TokenKind.Minus and c.peek_at(1) == TokenKind.Int and int_min_magnitude(c.text_of(c.at + 1)) {
+            open_at = c.at
+            c.advance()
+            literal = c.at
+            c.advance()
+            id = ast.counted("Int")
+            ast.num(id, "value", -9223372036854775807 - 1)
+            ast.span(id, "span", c.token_start(open_at), c.token_end(literal))
+            return id
+        }
         if kind == TokenKind.Spawn {
             return spawn_expr()
         }
@@ -213,6 +226,18 @@ pub class Exprs implements Expressions {
         kind = c.peek()
         if kind == TokenKind.Int {
             token = c.at
+            // 2^63 is only a literal behind a `-`; `prefix` folds that pair.
+            if int_min_magnitude(c.text_of(token)) {
+                c.fail(
+                    "E0005",
+                    "this integer is too large",
+                    c.token_start(token),
+                    c.token_end(token),
+                    "int is a 64-bit signed integer, so 2^63 is only a literal when it is written as -9223372036854775808",
+                )
+                c.recover_line()
+                return -1
+            }
             c.advance()
             id = ast.counted("Int")
             ast.num(id, "value", parse_int(c.text_of(token)))
