@@ -140,7 +140,8 @@ You need Rust 1.91 or newer, plus `clang` 15+ and a C linker (`cc` on macOS,
 | know what works today | [Status](docs/STATUS.md) |
 | use my editor | [Editors and the LSP](docs/editors.md) |
 | see performance numbers | [Benchmarks](benchmarks/report.md) |
-| understand the design | [Architecture decisions](docs/adr/) |
+| understand the design | [Architecture](docs/architecture.md) |
+| read the decision records | [Architecture decisions](docs/adr/) |
 
 The [documentation map](docs/README.md) lists every guide in the repository, in
 one place.

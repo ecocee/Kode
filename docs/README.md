@@ -21,6 +21,7 @@ wait until you need it.
 | build from source and pick a toolchain | [toolchain.md](toolchain.md) |
 | look up an error or warning code | [errors/index.md](errors/index.md) |
 | cut a release | [releasing.md](releasing.md) |
+| understand how the compiler and runtime fit together | [architecture.md](architecture.md) |
 | read the measurements | [benchmarks/report.md](../benchmarks/report.md) |
 
 ## Design and history

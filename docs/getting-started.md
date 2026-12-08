@@ -246,6 +246,7 @@ See [platforms.md](platforms.md) and [toolchain.md](toolchain.md).
 | learn the syntax in one page | [cheatsheet.md](cheatsheet.md) |
 | read the exact rules | [spec/](spec/) |
 | see a program that does more | [examples/](../examples/README.md) |
+| understand the compiler | [architecture.md](architecture.md) |
 | know what is implemented | [STATUS.md](STATUS.md) |
 | use my editor | [editors.md](editors.md) |
 | add a dependency | [packages.md](packages.md) |

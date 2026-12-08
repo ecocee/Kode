@@ -74,9 +74,10 @@ private to its package. A dependency's own bare imports resolve from its root, s
 a package works the same whether it is built alone or imported.
 
 A package can depend on another package transitively; names must stay unique
-because every package shares one flat namespace. A cycle, a missing folder, or a
-renamed package is a compile error with a code (`E0412`, `E0413`, `E0414`) that
-`kode explain` describes.
+because every package shares one flat namespace. A folder without its own
+`kode.toml`, a version that does not match, or two packages with the same name
+is a compile error with a code (`E0412`, `E0413`, `E0414`) that `kode explain`
+explains in one line.
 
 ## Removing one
 
