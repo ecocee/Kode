@@ -17,6 +17,91 @@ issue. The names "Kode" and "Ecocee" are not licensed with the code; see
 - `./target/debug/kode` is the compiler you just built; `cargo build --release`
   makes the fast one.
 
+## Workflow: from fork to pull request
+
+1. **Fork** the repository on GitHub, then clone your fork:
+
+   ```bash
+   git clone https://github.com/<you>/Kode.git
+   cd Kode
+   ```
+
+   Add the upstream remote once, so you can rebase on a current `main`:
+
+   ```bash
+   git remote add upstream https://github.com/ecocee/Kode.git
+   ```
+
+2. **Build** the compiler and runtime:
+
+   ```bash
+   cargo build --workspace
+   ./target/debug/kode --version
+   ```
+
+3. **Run the tests** once before changing anything, so a failure you meet later
+   is yours and not the tree's:
+
+   ```bash
+   cargo test --workspace
+   ```
+
+4. **Branch** by intent: `fix/<issue>`, `feat/<feature>`, `perf/<subject>`,
+   `docs/<topic>`, `test/<coverage>` or `ci/<workflow>`.
+
+5. **Make one focused change.** If you think it needs a rewrite of a subsystem,
+   open an issue first and say what you want to do — a design change is cheaper
+   to discuss than to review. `AGENTS.md` lists what needs a maintainer decision
+   (the memory model, the binary model, the backend, new syntax).
+
+6. **Add the regression test** that would fail without your change. A feature
+   starts as `tests/run-pass/<name>.kode` plus `<name>.out`; something that must
+   be rejected starts as `tests/compile-fail/<name>.kode` plus `<name>.err`
+   holding the error code.
+
+7. **Validate** everything CI will check:
+
+   ```bash
+   cargo clippy --workspace --all-targets -- -D warnings
+   cargo fmt --all --check
+   cargo test --workspace
+   ./target/debug/kode fmt tests/run-pass examples --check
+   ./scripts/status.sh --check
+   ./scripts/selfhost.sh all      # only if the change touches what is lowered
+   ```
+
+8. **Sign off** every commit with `git commit -s`. The DCO section below explains
+   what the line certifies; the `dco` workflow rejects a pull request without it.
+
+9. **Push** the branch to your fork and open a pull request against `main`. Fill
+   in the template: what changed, which test proves it, and what you could not
+   check.
+
+10. **Expect review, not silence.** One maintainer works through pull requests in
+    the order they arrive, at under ten hours a week, so expect days. A small
+    pull request with a test is reviewed long before a large one without.
+
+### Where help is useful
+
+- **Compiler:** diagnostics, lowering and the self-hosted port under `selfhost/`.
+- **Runtime:** `crates/kode-rt/` — strings, lists, maps, JSON, HTTP, TLS, Postgres.
+- **Standard library:** a new builtin needs a row in `kode-sema/src/std_fns.rs`, a
+  runtime function, a MIR arm and a run-pass test.
+- **Bugs:** a failing `.kode` program in the issue is worth more than a
+  description, and becomes the regression test.
+- **Performance:** `benchmarks/` has the harness; a change needs before and after
+  numbers from `benchmarks/run.sh`, not an argument.
+- **Documentation and examples:** a guide that no longer matches the compiler is
+  a bug report; `examples/` programs are compiled by the test suite.
+- **Editors:** `kode lsp` and the VS Code extension's grammar, snippets and
+  client.
+- **Platforms:** running the suite on a machine the CI matrix does not cover is
+  useful evidence; `docs/platforms.md` says what is tested where.
+
+Proposing an idea before implementing it is normal here. Open an issue with the
+problem, the smallest design you have in mind, and the test you would write; the
+answer will be a decision or a request for an ADR, not silence.
+
 ## Before you open a pull request
 
 1. Add a test for what you change (`AGENTS.md`, rule 1). A feature starts as a

@@ -12,7 +12,7 @@ wait until you need it.
 | learn the language in one page | [cheatsheet.md](cheatsheet.md) |
 | read the exact syntax and semantics | [spec/](spec/) |
 | try real programs | [examples/](../examples/README.md) |
-| use my editor, completion and diagnostics | [editors.md](editors.md) |
+| use my editor, completion and rename | [editors.md](editors.md) |
 | know what is implemented today | [STATUS.md](STATUS.md) |
 | see which systems are supported | [platforms.md](platforms.md) |
 | understand the Windows situation | [windows.md](windows.md) |

@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/ecocee/Kode/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ecocee/Kode?style=flat-square&color=3b82f6"></a>
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square"></a>
-  <img alt="macOS, Linux and Windows" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-6366f1?style=flat-square">
+  <img alt="macOS and Linux; Windows preview" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows%20preview-6366f1?style=flat-square">
   <a href="docs/README.md"><img alt="Documentation map" src="https://img.shields.io/badge/docs-map-0ea5e9?style=flat-square"></a>
   <a href="https://github.com/ecocee/Kode/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/ecocee/Kode?style=flat-square&color=ca8a04"></a>
 </p>
@@ -23,7 +23,7 @@ collector and no runtime to install beside it.
   <a href="https://github.com/ecocee/Kode/releases/download/v0.3.11/kode-v0.3.11-linux-x86_64.tar.gz"><img alt="Download Kode for Linux x86-64" src="https://img.shields.io/badge/Linux-x86__64-111827?style=for-the-badge&logo=linux&logoColor=white"></a>
   <a href="https://github.com/ecocee/Kode/releases/latest/download/Kode-Setup.exe"><img alt="Download Kode-Setup.exe for Windows" src="https://img.shields.io/badge/Windows-Kode--Setup.exe-2563eb?style=for-the-badge&logo=windows&logoColor=white"></a>
 </p>
-<p align="center"><sub>Click to download a build, or use the one-line setup below. Linux also ships a <a href="https://github.com/ecocee/Kode/releases/download/v0.3.11/kode-v0.3.11-linux-x86_64.deb">.deb</a>. The Windows button always points at the latest release; the others carry this version in the file name.</sub></p>
+<p align="center"><sub>Click to download a build, or use the one-line setup below. Linux also ships a <a href="https://github.com/ecocee/Kode/releases/download/v0.3.11/kode-v0.3.11-linux-x86_64.deb">.deb</a>. The Windows button always points at the latest release; the others carry this version in the file name. Windows is a preview target and the installer is unsigned, so SmartScreen will warn the first time.</sub></p>
 
 ## Install
 
@@ -108,8 +108,9 @@ and the HTML docs generator (`kode doc`).
   small runtime; nothing else is needed on the machine that runs them.
 - **Predictable memory.** Values are reference counted and freed the moment they
   go out of scope — no garbage collector, no pauses.
-- **Errors are values.** `throw`, `try`, `catch` and `finally`, each with a
-  stable code that `kode explain` can describe.
+- **Catchable errors with stable codes.** `throw`, `try`, `catch` and `finally`;
+  every error and warning has a numeric code (`E0220`) that `kode explain`
+  describes and `--format=json` hands to editors.
 - **A small language.** One integer type, strings, lists, maps, classes,
   enums, generics and modules. It fits on one [cheat sheet](docs/cheatsheet.md).
 - **Readable diagnostics.** Every error and warning has a code, a hint, and

@@ -4,12 +4,14 @@ For the working plan behind these milestones — branches, budgets and acceptanc
 see [PLAN-v1.md](PLAN-v1.md).
 
 Releases are cut from a tag and ship a binary plus notes (see `docs/releasing.md`).
-The release workflow builds **Linux x86-64** (tarball and `.deb`) and **macOS
-arm64** (tarball) today, each smoke-tested on the machine that built it and
-published with one merged `SHA256SUMS.txt`. Linux aarch64, macOS Intel and
-Windows artifacts are planned and not built by CI. Windows has not been checked
-by hand either — the only evidence is two passing CI runs — so treat it as
-unsupported until a release is verified. See `docs/STATUS.md`.
+The release workflow builds **Linux x86-64** (tarball and `.deb`), **macOS arm64**
+(tarball) and **Windows x86-64** (tarball and `Kode-Setup.exe`), each smoke-tested
+on the machine that built it and published with one merged `SHA256SUMS.txt`.
+Windows is a **preview** target: the build and its CI job are real, the binary is
+unsigned, and no release has been verified by hand on a Windows machine yet.
+Linux aarch64 and macOS Intel artifacts are planned and not built by CI. The
+asset list is in `docs/install.md`; what works on each platform is in
+`docs/STATUS.md`.
 
 Goal: a language that serves more requests per cloud server than Java, Node and Python,
 is simple to write, and is easy for AI agents to use.
