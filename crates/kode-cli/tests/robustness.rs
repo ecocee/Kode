@@ -122,6 +122,70 @@ fn arbitrary_bytes_never_abort() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A source that stops in the middle of a construct is the normal state of a file
+/// in an editor. Each one must produce a diagnostic with a position, not a panic
+/// and not a silent success.
+#[test]
+fn truncated_sources_are_diagnosed() {
+    let dir = temp_dir("truncated");
+    let cases: &[(&str, &str)] = &[
+        ("unclosed-params", "fn add(a: int\n"),
+        ("unclosed-call", "print(1\n"),
+        ("unclosed-block", "if true {\n    print(1)\n"),
+        ("unclosed-list", "x = [1, 2\n"),
+        ("unclosed-string", "print(\"unterminated\n"),
+        ("unclosed-comment", "/* open\nprint(1)\n"),
+        ("dangling-operator", "x = 1 +\n"),
+        ("bare-brace", "}\n"),
+        ("nul-byte", "print(1)\u{0}\n"),
+    ];
+    for (name, source) in cases {
+        let file = dir.join(format!("{name}.kode"));
+        std::fs::write(&file, source).expect("write");
+        let out = run(&["check", &file.display().to_string()]);
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(!err.contains("panicked"), "{name} panicked:\n{err}");
+        assert_eq!(
+            out.status.code(),
+            Some(1),
+            "{name} was accepted or aborted ({:?}):\n{err}",
+            out.status.code()
+        );
+        assert!(
+            err.contains("error[") && err.contains("--> "),
+            "{name} was refused without a code and a position:\n{err}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Nesting deeper than the documented limit is refused with its own code, not
+/// with a stack overflow (ADR 0032).
+#[test]
+fn nesting_past_the_limit_is_a_diagnostic() {
+    let dir = temp_dir("nesting");
+    let depth = 400;
+    let mut source = String::from("x = 0\n");
+    for _ in 0..depth {
+        source.push_str("if true {\n");
+    }
+    source.push_str("    print(x)\n");
+    for _ in 0..depth {
+        source.push_str("}\n");
+    }
+    let file = dir.join("deep.kode");
+    std::fs::write(&file, &source).expect("write");
+    let out = run(&["check", &file.display().to_string()]);
+    let err = String::from_utf8_lossy(&out.stderr);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(!err.contains("panicked"), "the compiler panicked:\n{err}");
+    assert_eq!(out.status.code(), Some(1), "{err}");
+    assert!(
+        err.contains("E0118") && err.contains("128"),
+        "expected the nesting code and its limit, got:\n{err}"
+    );
+}
+
 /// JSON output is a promise to editors: it must stay JSON when the file is gone.
 /// In this mode diagnostics go to stdout and stderr stays empty, so the checks
 /// above (which read stderr) do not apply; the exit code and the JSON carry it.
