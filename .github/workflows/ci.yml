@@ -34,6 +34,20 @@ jobs:
         shell: bash
         run: ./scripts/status.sh --check
 
+  # The benchmark report is evidence, so it has to name the compiler that produced
+  # it. This compares that header with Cargo.toml, which is what would have caught
+  # a 0.3.6 report sitting in a 0.3.11 release. It reads files only: no build, no
+  # measurements, so it is cheap enough to run on every pull request.
+  report:
+    name: benchmark report matches the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
+      - name: The benchmark report is for this compiler
+        shell: bash
+        run: python3 benchmarks/run.py --check
+
   # Formatting is the same on every platform, so it runs once instead of in the
   # four-way matrix. It is checked here rather than left to review because a
   # contributor following CONTRIBUTING.md runs `cargo fmt --all`, and that must

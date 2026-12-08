@@ -35,6 +35,9 @@ KODE = ROOT / "target" / "release" / "kode"
 BUILD = HERE / "build"
 RUNS = int(os.environ.get("RUNS", "3"))
 PROGRAMS = ["fib", "loop_mod", "sieve", "mandel", "collatz"]
+# A build is timed three times and the median is reported. Three is enough to
+# see a cold-cache outlier without turning a report into a coffee break.
+BUILD_RUNS = 3
 STRING_BUILD = HERE / "string_build"
 TIME = shutil.which("time") or "/usr/bin/time"
 LANGUAGES = ["Kode", "C", "Go", "Node", "Python"]
@@ -155,6 +158,142 @@ def provenance_lines() -> list[str]:
         f"- target: {platform.system()} {platform.release()} / {platform.machine()}",
         "",
     ]
+
+
+def workspace_version() -> str:
+    """The version in Cargo.toml, which is what a release is cut from."""
+    text = (ROOT / "Cargo.toml").read_text()
+    m = re.search(r'^version = "([^"]+)"', text, re.MULTILINE)
+    return m.group(1) if m else "unknown"
+
+
+def report_check() -> int:
+    """Fail when the committed report was written by a different compiler.
+
+    The report is evidence, so it has to say which compiler produced it. This
+    is the check that would have caught the 0.3.6 numbers sitting in a 0.3.11
+    release: the header is compared with Cargo.toml, not with a copy of itself.
+    """
+    report = HERE / "report.md"
+    if not report.exists():
+        print("benchmarks: report.md is missing; run ./benchmarks/run.sh", file=sys.stderr)
+        return 1
+    text = report.read_text()
+    want = workspace_version()
+    found = re.findall(r"kode (\d+\.\d+\.\d+[^\s`]*)", text)
+    if not found:
+        print("benchmarks: report.md does not name the compiler that produced it", file=sys.stderr)
+        return 1
+    if want not in found:
+        print(
+            f"benchmarks: report.md was produced by kode {found[0]}, but the workspace is {want}.",
+            file=sys.stderr,
+        )
+        print("benchmarks: rerun ./benchmarks/run.sh and commit the report.", file=sys.stderr)
+        return 1
+    if "## How to reproduce" not in text:
+        print("benchmarks: report.md has no reproducibility section", file=sys.stderr)
+        return 1
+    print(f"benchmarks: report.md matches kode {want}")
+    return 0
+
+
+def build_median(cmd: list[str], cwd: Path) -> float | None:
+    """Median wall clock of BUILD_RUNS successful builds, in milliseconds."""
+    times = []
+    for _ in range(BUILD_RUNS):
+        start = time.perf_counter()
+        try:
+            r = subprocess.run(cmd, cwd=cwd, capture_output=True, timeout=300)
+        except (subprocess.TimeoutExpired, OSError):
+            return None
+        if r.returncode != 0:
+            return None
+        times.append((time.perf_counter() - start) * 1000.0)
+    times.sort()
+    return times[len(times) // 2]
+
+
+def compilation_time_section() -> list[str]:
+    """Compile the same program with every compiler present and time the build.
+
+    This is a build-time measurement, not a language comparison: it includes
+    each toolchain's own startup, its front end and its code generator. A dash
+    means the tool is not installed here.
+    """
+    rows = []
+    for program in PROGRAMS:
+        d = HERE / program
+        if not (d / "main.kode").exists():
+            continue
+        out = BUILD / program / "timed"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        cells: dict[str, float | None] = {}
+        cells["Kode"] = build_median(
+            [str(KODE), "build", str(d / "main.kode"), "-o", str(out), "--release"], d
+        )
+        if have("cc"):
+            cells["C"] = build_median(["cc", "-O2", "-o", str(out), str(d / "main.c")], d)
+        if have("go"):
+            cells["Go"] = build_median(["go", "build", "-o", str(out), str(d / "main.go")], d)
+        rows.append((program, cells))
+    if not rows:
+        return []
+    langs = ["Kode", "C", "Go"]
+    lines = [
+        "## Compilation time (ms)",
+        "",
+        f"Median of {BUILD_RUNS} builds per program, measured on the machine above: `kode build",
+        "--release`, `cc -O2` and `go build`. Each number includes the toolchain's own",
+        "start-up, so it is a developer's wall clock, not a phase breakdown.",
+        "",
+        "| program | " + " | ".join(langs) + " | Kode/C |",
+        "|---|" + "---:|" * len(langs) + "---:|",
+    ]
+    for program, cells in rows:
+        shown = [f"{cells[l]:.0f}" if cells.get(l) is not None else "—" for l in langs]
+        ratio = "—"
+        if cells.get("Kode") and cells.get("C"):
+            ratio = f"{cells['Kode'] / cells['C']:.2f}×"
+        lines.append(f"| {program} | " + " | ".join(shown) + f" | {ratio} |")
+    return lines + [""]
+
+
+def startup_section() -> list[str]:
+    """What a process costs before it does anything: start-up time and bytes."""
+    hello = ROOT / "examples" / "hello.kode"
+    if not hello.exists():
+        return []
+    d = BUILD / "startup"
+    d.mkdir(parents=True, exist_ok=True)
+    kode_exe = d / "hello-kode"
+    if subprocess.run(
+        [str(KODE), "build", str(hello), "-o", str(kode_exe), "--release"], capture_output=True
+    ).returncode != 0:
+        return []
+    binaries = [("Kode (examples/hello.kode)", kode_exe)]
+    c_src = d / "hello.c"
+    c_src.write_text('#include <stdio.h>\nint main(void) { printf("hello, world\\n"); return 0; }\n')
+    c_exe = d / "hello-c"
+    if have("cc") and subprocess.run(
+        ["cc", "-O2", "-o", str(c_exe), str(c_src)], capture_output=True
+    ).returncode == 0:
+        binaries.append(("C (same program)", c_exe))
+    lines = [
+        "## Start-up time and footprint",
+        "",
+        "The smallest program this language can express: how long the binary takes",
+        "before it exits, and how many bytes it occupies. Start-up is the median of",
+        "`hyperfine` runs; the size is the file on disk after a release build.",
+        "",
+        "| binary | median start-up (ms) | size |",
+        "|---|---:|---:|",
+    ]
+    for name, exe in binaries:
+        stats = hyperfine_ms([str(exe)], d)
+        ms = f"{stats['median']:.1f}" if stats else "—"
+        lines.append(f"| {name} | {ms} | {exe.stat().st_size / 1024:.0f} KB |")
+    return lines + [""]
 
 
 def require_compiler() -> int | None:
@@ -394,6 +533,8 @@ def string_build_section() -> list[str]:
 
 
 def main() -> int:
+    if "--check" in sys.argv[1:]:
+        return report_check()
     missing = require_compiler()
     if missing is not None:
         return missing
@@ -517,7 +658,29 @@ def main() -> int:
             lines.append(f"- `{program}`: {size / 1024:.0f} KB ({size} bytes)")
         lines.append("")
 
+    lines += compilation_time_section()
+    lines += startup_section()
+
     lines += [
+        "## How to reproduce",
+        "",
+        "```bash",
+        "cargo build --release -p kode-cli",
+        "./benchmarks/run.sh                 # writes benchmarks/report.md",
+        "./benchmarks/run.sh --check         # fails if the report is for another version",
+        "```",
+        "",
+        "Every number above comes from a binary built in this run by the compiler named in",
+        "the header; `--check` compares that header with `Cargo.toml`, so a report cannot",
+        "outlive the version it describes. `RUNS=n` raises the plain wall-clock sample count",
+        "when `hyperfine` is not installed. Missing tools are left out and shown as a dash;",
+        "nothing is estimated. Expect run-to-run variation of a few percent on a laptop",
+        "with other work on it, and treat single-digit millisecond differences as ties.",
+        "",
+        "HTTP throughput is measured separately, because it needs a server, a load",
+        "generator and a quiet machine: `benchmarks/http/` has the harness and its own",
+        "report, including the note that its first table is not reproducible as written.",
+        "",
         "Ratios use the median against C `-O2` where both ran; a dash means the",
         "tool is not installed on this machine.",
         "",
