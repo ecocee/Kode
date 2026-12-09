@@ -28,8 +28,8 @@ fn call_handler(handler: Handler, req: &Request) -> (i64, Vec<u8>, Vec<u8>) {
         let err = take_err();
         let (status, text) = if !err.is_null() {
             kode_release(r);
-            let msg_ptr = *((err as *const *const Header).add(3));
-            let code = *((err as *const i64).add(4));
+            let msg_ptr = *((err as *const *const Header).add(5));
+            let code = *((err as *const i64).add(6));
             let msg = if msg_ptr.is_null() {
                 Vec::new()
             } else {

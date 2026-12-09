@@ -627,7 +627,7 @@ mod tests {
             let obj = kode_obj_new(63, i64::MAX);
             for i in 0..63usize {
                 let text = crate::string::from_bytes(format!("field{i}").as_bytes());
-                *((obj as *mut *mut Header).add(3 + i)) = text;
+                *((obj as *mut *mut Header).add(5 + i)) = text;
             }
             kode_release(obj);
         }
