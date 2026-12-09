@@ -66,7 +66,7 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
         with:
-          toolchain: stable
+          toolchain: 1.100.1
           components: rustfmt
       - name: cargo fmt --all --check
         run: cargo fmt --all --check
@@ -98,10 +98,15 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
 
+      - name: Remove any stale Rust toolchain
+        if: runner.os == 'Linux'
+        shell: bash
+        run: rm -rf "$HOME/.rustup/toolchains"/1.100.1-* || true
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1 (stable)
         with:
-          toolchain: stable
+          toolchain: 1.100.1
           components: clippy, rustfmt
 
       # Linux: clang is the LLVM backend and `cc` drives the linker.
@@ -313,10 +318,14 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
 
+      - name: Remove any stale Rust toolchain
+        shell: bash
+        run: rm -rf "$HOME/.rustup/toolchains"/1.100.1-* || true
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1 (stable)
         with:
-          toolchain: stable
+          toolchain: 1.100.1
 
       # `kode build` emits LLVM IR and hands it to clang, so the port needs a
       # clang and a C linker even though it is not the thing being built.
@@ -444,7 +453,7 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1 (stable)
         with:
-          toolchain: stable
+          toolchain: 1.100.1
 
       - name: Install clang and a C linker (Linux)
         if: runner.os == 'Linux'

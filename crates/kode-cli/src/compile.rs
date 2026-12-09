@@ -187,11 +187,22 @@ pub(crate) fn link_runtime(
     strip: bool,
     target: &kode_target::TargetSpec,
 ) -> Result<(), String> {
-    let refs: Vec<&Path> = libs.iter().map(|p| p.as_path()).collect();
-
-    if refs.len() < 2 {
+    if libs.len() < 2 {
+        let refs: Vec<&Path> = libs.iter().map(|p| p.as_path()).collect();
         return kode_link::link_for(object, output, &refs, strip, target);
     }
+
+    // `libs` is [core, net]. Linking with --gc-sections drops objects that no
+    // *earlier* archive references, so a core object only needed by the net
+    // archive (for example the object holding `is_aligned_to`, which
+    // rustls-pki-types references) would be removed before the net archive is
+    // seen. Putting the net archive first on the combined attempt keeps those
+    // references visible while --gc-sections still trims the rest.
+    let core_path = libs[0].as_path();
+    let net_path = libs[1].as_path();
+    let core_only: Vec<&Path> = vec![core_path];
+    let combined: Vec<&Path> = vec![net_path, core_path];
+    let attempts: [Vec<&Path>; 2] = [core_only, combined];
 
     // Smallest first: core alone is what keeps hello world at ~302 KB. Each retry
     // only happens when the linker says something is missing, and the last attempt
@@ -200,8 +211,8 @@ pub(crate) fn link_runtime(
     // attempt only reports what it was missing.
     let mut last_error: Option<String> = None;
 
-    for attempt in 1..=refs.len() {
-        match kode_link::link_for(object, output, &refs[..attempt], strip, target) {
+    for attempt in &attempts {
+        match kode_link::link_for(object, output, attempt, strip, target) {
             Ok(()) => return Ok(()),
             Err(why) => last_error = Some(why),
         }
@@ -209,7 +220,7 @@ pub(crate) fn link_runtime(
 
     Err(format!(
         "could not link against the runtime in {} attempts (smallest first: {})",
-        refs.len(),
+        attempts.len(),
         last_error.unwrap_or_default()
     ))
 }

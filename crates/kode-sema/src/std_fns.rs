@@ -76,6 +76,16 @@ pub static STD: &[StdFn] = &[
         true,
         "kode_write_file"
     ),
+    f!(
+        "read_dir",
+        Free,
+        [T::Str],
+        T::ListStr,
+        true,
+        "kode_read_dir"
+    ),
+    f!("is_file", Free, [T::Str], T::Bool, false, "kode_is_file"),
+    f!("is_dir", Free, [T::Str], T::Bool, false, "kode_is_dir"),
     f!("args", Free, [], T::ListStr, false, "kode_args"),
     f!("env", Free, [T::Str], T::OptStr, false, "kode_env"),
     f!("exit", Free, [T::Int], T::Unit, false, "kode_exit"),

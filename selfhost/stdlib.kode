@@ -42,6 +42,12 @@ pub fn free_fn(name: string) -> StdSig {
     if name == "write_file" {
         return StdSig(name: name, params: ["string", "string"], ret: "unit")
     }
+    if name == "read_dir" {
+        return StdSig(name: name, params: ["string"], ret: "[string]")
+    }
+    if name == "is_file" or name == "is_dir" {
+        return StdSig(name: name, params: ["string"], ret: "bool")
+    }
     if name == "args" {
         return StdSig(name: name, ret: "[string]")
     }

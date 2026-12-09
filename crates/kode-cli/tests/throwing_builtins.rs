@@ -62,6 +62,11 @@ const CASES: &[Case] = &[
         call: r#"write_file("/kode-no-such-dir/x", "y")"#,
     },
     Case {
+        builtin: "read_dir",
+        setup: "",
+        call: r#"read_dir("/kode-no-such-dir")"#,
+    },
+    Case {
         builtin: "chr",
         setup: "",
         call: "chr(-1)",
