@@ -1,0 +1,21 @@
+fn bump(s: string) -> int {
+    total = 0
+    for i in 0..5000 {
+        total += len(s)
+    }
+    return total
+}
+
+s = "hello world this is a shared string for stress testing"
+
+tasks: [Task<int>] = []
+for j in 0..32 {
+    tasks.add(spawn bump(s))
+}
+
+sum = 0
+for t in tasks {
+    sum += await t
+}
+print(sum)
+print("done")

@@ -129,14 +129,26 @@ pub unsafe extern "C" fn kode_retain(p: *mut Header) {
     // is not sound either: a thread that read it before the switch would then
     // touch this field non-atomically while another thread touched it
     // atomically, which is undefined behaviour for the same memory.
+    //
+    // Use a CAS loop instead of load-then-fetch_add so that a concurrent
+    // release cannot free the object between our load and our increment: if
+    // the count moved to 0 (or changed) in the meantime, the CAS fails and we
+    // retry, observing the new value. A count of 0 means the object is already
+    // gone, so we must not touch it.
     let rc = rc_atomic(p);
-    let before = rc.load(Ordering::Relaxed);
-
-    if before <= 0 {
-        return;
+    loop {
+        let cur = rc.load(Ordering::Acquire);
+        if cur <= 0 {
+            return;
+        }
+        if cur == i64::MAX {
+            fatal_refcount("retain overflow");
+        }
+        match rc.compare_exchange_weak(cur, cur + 1, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) => return,
+            Err(_) => continue,
+        }
     }
-
-    rc.fetch_add(1, Ordering::Relaxed);
 }
 
 /// # Safety
@@ -148,17 +160,19 @@ pub unsafe extern "C" fn kode_release(p: *mut Header) {
     }
 
     let rc = rc_atomic(p);
-    let before = rc.load(Ordering::Relaxed);
 
-    if before <= 0 {
-        return;
-    }
-
-    // `Release` publishes this thread's writes to the object before the count
-    // can reach zero; the last owner acquires before destroying it, so it sees
-    // everything every other owner wrote. This is the standard atomic refcount
-    // protocol (one `Acquire` fence, paid only by the thread that frees).
-    let prev = rc.fetch_sub(1, Ordering::Release);
+    // CAS loop: never decrement a count that is already 0 (the object is gone),
+    // and never race a concurrent retain/release on the same memory.
+    let prev = loop {
+        let cur = rc.load(Ordering::Acquire);
+        if cur <= 0 {
+            return;
+        }
+        match rc.compare_exchange_weak(cur, cur - 1, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(p) => break p,
+            Err(_) => continue,
+        }
+    };
 
     debug_assert!(prev >= 1, "kode_release: double release");
 
