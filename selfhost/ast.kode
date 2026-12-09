@@ -36,6 +36,8 @@ pub class Ast {
     nodes: [Node] = []
     /// `Program expr_count=`: how many expression nodes the parser made.
     expr_count: int = 0
+    /// Field node ids whose declaration carried `weak` (not dumped).
+    weak_fields: [int] = []
 
     /// A new node, returned as its id.
     fn add(kind: string) -> int {

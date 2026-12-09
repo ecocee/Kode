@@ -1,8 +1,8 @@
 // The class table the walk needs before it walks anything: what each class holds, and
 // what its methods take and give back.
 //
-// The layout is the oracle's, pinned from `kode mir`: the object header is 24 bytes, so
-// field `i` lives at `24 + 8 * i`; `rt::ObjNewClass(fields, mask, 7)` takes the field
+// The layout is the oracle's, pinned from `kode mir`: the object header is 40 bytes, so
+// field `i` lives at `40 + 8 * i`; `rt::ObjNewClass(fields, mask, 7)` takes the field
 // count, a bitmask of which fields are references (bit `i` for field `i`) and the
 // oracle's constant flag word; a method is a MIR function named `Class.method` whose `_0`
 // is `this`.
@@ -17,6 +17,7 @@ pub class FieldInfo {
     /// The annotation as written: `int`, `bool`, `string`.
     written: string = ""
     offset: int = 0
+    is_weak: bool = false
     /// The AST node of the field's default, or -1 when the field needs an argument to
     /// the constructor (which this slice refuses).
     default_node: int = -1
@@ -77,7 +78,10 @@ pub fn top_level(ast: Ast) -> [int] {
 }
 
 fn read_field(ast: Ast, id: int, index: int) -> FieldInfo {
-    field = FieldInfo(name: ast.attr_text(id, "name"), ast: ast, offset: 24 + 8 * index)
+    field = FieldInfo(name: ast.attr_text(id, "name"), ast: ast, offset: 40 + 8 * index)
+    if ast.weak_fields.contains(id) {
+        field.is_weak = true
+    }
     for part in ast.nodes[id].kids {
         pkind = ast.nodes[part].kind
         if pkind == "TypeName" {
@@ -166,6 +170,19 @@ pub fn ref_mask(c: ClassInfo) -> int {
     bit = 1
     for field in c.fields {
         if slot_of(field.written) == "ref" {
+            mask += bit
+        }
+        bit = bit * 2
+    }
+    return mask
+}
+
+/// Which fields are weak, as a bit mask: field 0 is bit 0.
+pub fn weak_mask(c: ClassInfo) -> int {
+    mask = 0
+    bit = 1
+    for field in c.fields {
+        if field.is_weak {
             mask += bit
         }
         bit = bit * 2

@@ -1,8 +1,8 @@
 //! B4 shape checks: object allocation, field layout, methods and dispatch.
 //!
-//! The layout asserted here is the runtime's: `[rc][kind][refmask]` then one
-//! 8-byte slot per field from offset 24. `kode_obj_new_class(nfields, refmask,
-//! class_id)` allocates `24 + 8 * nfields` bytes.
+//! The layout asserted here is the runtime's: weak-capable objects keep their
+//! fields from offset 40. `kode_obj_new_class(nfields, refmask, class_id,
+//! weakmask)` allocates `40 + 8 * nfields` bytes.
 
 use kode_llvm::{emit, program_from_source};
 
@@ -29,7 +29,7 @@ print(a.balance)
 }
 
 #[test]
-fn fields_are_slots_from_offset_24() {
+fn fields_are_slots_from_offset_40() {
     let text = ir("\
 class Holder {
     inner: int
@@ -38,8 +38,8 @@ class Holder {
 h = Holder(inner: 1)
 print(h.inner, h.items.len())
 ");
-    assert!(text.contains("i64 24"), "first field slot:\n{text}");
-    assert!(text.contains("i64 32"), "second field slot:\n{text}");
+    assert!(text.contains("i64 40"), "first field slot:\n{text}");
+    assert!(text.contains("i64 48"), "second field slot:\n{text}");
     assert!(text.contains("getelementptr i8, ptr"), "{text}");
     assert!(text.contains("load i64, ptr"), "{text}");
 }
@@ -55,7 +55,7 @@ b.v = \"y\"
     // it replaces is still released. MIR stores the new value into the field,
     // then releases the value that was
     // there, then releases the object at the end of scope. Match that order.
-    let field = text.rfind("i64 24").expect("field slot");
+    let field = text.rfind("i64 40").expect("field slot");
     let tail = &text[field..];
     assert!(
         tail.contains("call void @kode_release(i64"),

@@ -42,7 +42,7 @@ pub class Instr {
     args: [Operand] = []
     target: string = ""
     alt: string = ""
-    /// The byte offset of a `load` or a `store`: field `i` is at `24 + 8 * i`.
+    /// The byte offset of a `load` or a `store`: field `i` is at `40 + 8 * i`.
     offset: int = 0
 }
 

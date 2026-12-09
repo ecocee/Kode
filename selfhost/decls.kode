@@ -278,6 +278,12 @@ pub class Decls {
         ast.text(f, "name", c.text_of(name_at))
         ast.span(f, "name_span", c.token_start(name_at), c.token_end(name_at))
         ast.kid(class_id, f)
+        is_weak = false
+        if c.peek() == TokenKind.Weak {
+            is_weak = true
+            c.advance()
+            ast.weak_fields.add(f)
+        }
         ty = ty().type_ann()
         if ty >= 0 {
             ast.kid(f, ty)
