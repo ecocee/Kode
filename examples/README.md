@@ -16,6 +16,7 @@ the compiler built (`cargo build --workspace`).
 | `tasks.kode` | a real CLI application: a JSON store on disk, `add`/`list`/`done`/`stats`, exit codes | `kode run examples/tasks.kode -- /tmp/tasks.json add "buy milk"` |
 | `ledger.kode` | double-entry bookkeeping from CSV: validation, a trial balance in cents, exits 1 when it does not balance | `kode run examples/ledger.kode -- examples/data/ledger.csv` |
 | `worker.kode` | a job queue: bounded workers, retries, per-job failure reporting, deterministic summary | `kode run examples/worker.kode` |
+| `scan.kode` | a project scanner: `read_dir`, `is_file`, `is_dir`, ignore lists for generated directories and binary files, errors that skip a directory instead of stopping | `kode run examples/scan.kode -- src` |
 | `api.kode` | a JSON HTTP API with `Router`, `Request` and `Response` | `kode run examples/api.kode -- 8080` |
 | `db/postgres.kode` | a PostgreSQL client: `pg.connect`, parameters, typed rows, NULLs, transactions, a caught error | needs a server, see the file's header |
 

@@ -263,6 +263,24 @@ print(r.code, r.stdout, r.stderr)
 - A program that cannot start throws (catch it); a non-zero exit is `r.code`.
 - `exec` is synchronous; stdin is closed, stdout and stderr are captured safely.
 
+## Files and directories
+
+```
+text = read_file("notes.txt")
+for path in read_dir("src") {
+    if is_dir(path) { print(path + "/") }
+    if is_file(path) { print(path) }
+}
+```
+
+- `read_dir` gives full paths, sorted, one level at a time; it throws when the
+  directory cannot be read. Call it again to go deeper.
+- `is_file` and `is_dir` read the path without following a symbolic link, so a
+  link is neither and a scan cannot loop.
+- The logical operators are words: `and`, `or`, `not`. `&&`, `||` and `!` are not
+  aliases (`|| 0` is a closure, `&` and `|` are bitwise, `x!` unwraps); the parser
+  names the word you meant.
+
 ## PostgreSQL
 
 ```

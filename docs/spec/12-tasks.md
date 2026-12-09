@@ -18,8 +18,12 @@ for t in tasks { sum += await t }
 r = await spawn fails() catch e { -1 }     # an error inside a task is raised by `await`
 ```
 
-- `spawn f(args)` needs one of your functions. Its parameters can only be `int`, `float`, `bool`
-  and `string` (E0230): tasks share nothing, so there are no data races. The result can be any type.
+- `spawn f(args)` needs one of your functions. Its parameters can only be `int`, `float`, `bool`,
+  `string` and `Channel<T>` (E0230). The result can be any type.
+- A list, map or class cannot cross into a task. Those are shared, reference-counted
+  objects: two tasks holding the same list would append to it at the same time, and
+  Kode has no lock. Send plain values through a channel, or send text and parse it
+  with `json.parse` in the task.
 - `await` waits for the result (E0231 if the value is not a task). It can raise the task's error,
   so a function that uses `await` can fail like a function that uses `throw`.
 - A task that is never awaited is waited for and freed when its handle goes away.

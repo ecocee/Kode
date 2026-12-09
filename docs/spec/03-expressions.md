@@ -26,6 +26,10 @@ From highest to lowest precedence:
 - `x &= y`, `x |= y`, `x ^= y`, `x <<= y` and `x >>= y` are shorthand for the matching
   binary assignment.
 - `and` and `or` stop early: the right side runs only when needed.
+- The logical operators are words. `&&`, `||` and `!` are not aliases: `|| 0`
+  starts a closure with no parameters, `&` and `|` are the bitwise operators
+  above, and `!` after a value unwraps an optional. The parser points out the
+  word that was meant (E0102 for `&&` and `!`, E0110 for `||`).
 - Conditions must be `bool`. There is no truthy or falsy (E0209).
 - `if` is a statement in v0.1, not an expression.
 

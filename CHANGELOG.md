@@ -7,10 +7,32 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ### Added
 
+- **Directory traversal: `read_dir`, `is_file`, `is_dir`.** Before this a program
+  could read and write one file but not list a directory, so a scanner had to run
+  `find` or PowerShell through `exec` and parse text. `read_dir(path)` returns the
+  full path of every entry, sorted, and raises a catchable error when the directory
+  cannot be read; `is_file` and `is_dir` answer for a path without following a
+  symbolic link, so a walk cannot loop on a link. Traversal stays one level at a
+  time, so the program decides where to stop. `examples/scan.kode` is a project
+  scanner built from the three calls (`crates/kode-cli/tests/fs_dir.rs`).
 - **`int`'s minimum can be written as a literal.** `-9223372036854775808` is one
   integer literal now, not a negation of a number that is too large, and the
   base spellings work too (`-0x8000000000000000`). A bare
   `9223372036854775808` is still `E0005` (ADR 0049).
+
+### Changed
+
+- **`spawn` refuses a list, map or class with a way forward.** The rule is
+  unchanged, because tasks share nothing and Kode has no lock: two tasks holding
+  one list would append to it at the same time. The hint now says so and names the
+  two routes, `Channel<T>` and `json.stringify` (E0230,
+  `crates/kode-cli/tests/tasks_args.rs`).
+- **Reaching for `&&`, `||` or `!` names the word to write.** `true && false` said
+  "expected a value, found `&`", `true || false` said "expected a parameter name",
+  and `!true` said "expected a value, found `!`". Each now adds a hint with `and`,
+  `or` or `not`, and `||` also says that it starts a closure with no parameters.
+  No operator changed; the words remain the only logical operators
+  (`crates/kode-cli/tests/logical_operators.rs`).
 
 ### Fixed
 
