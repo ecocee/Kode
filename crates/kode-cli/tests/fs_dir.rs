@@ -133,7 +133,7 @@ fn a_missing_path_is_simply_not_a_file_and_not_a_directory() {
     let base = text(&tree("nopath"));
     let (out, err) = run(
         "nopath",
-        "print(is_file(args()[0] + \"/nope\"), is_dir(args()[0] + \"/nope\"))\n",
+        "d = args()[0]\nprint(is_file(d + \"/nope\"), is_dir(d + \"/nope\"))\n",
         &[&base],
     );
     assert_eq!(err, "");
