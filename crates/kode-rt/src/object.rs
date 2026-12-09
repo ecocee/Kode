@@ -494,4 +494,38 @@ mod tests {
             kode_release(s);
         }
     }
+
+    #[test]
+    fn sixty_three_referenced_fields_are_all_released() {
+        let _g = counting();
+        let before = local_live();
+
+        unsafe {
+            let obj = kode_obj_new(63, i64::MAX);
+            for i in 0..63usize {
+                let text = crate::string::from_bytes(format!("field{i}").as_bytes());
+                *((obj as *mut *mut Header).add(3 + i)) = text;
+            }
+            kode_release(obj);
+        }
+
+        assert_eq!(local_live(), before);
+    }
+
+    #[test]
+    fn a_zero_count_release_is_a_noop() {
+        let _g = counting();
+        let before = local_live();
+
+        let s = crate::string::from_bytes(b"zero count");
+        unsafe {
+            rc_atomic(s).store(0, Ordering::Relaxed);
+            kode_release(s);
+            assert_eq!(local_live(), before + 1);
+            rc_atomic(s).store(1, Ordering::Relaxed);
+            kode_release(s);
+        }
+
+        assert_eq!(local_live(), before);
+    }
 }

@@ -74,6 +74,7 @@ test in `tests/compile-fail/`, which is the source of truth for the exact messag
 | E0234 | a class says it implements an interface but a method is missing |
 | E0235 | a method does not match the signature the interface declares |
 | E0236 | an interface method has no body |
+| E0237 | an object or enum payload exceeds the reference-mask field limit |
 | E0239 | too many classes (the limit is 256) |
 | E0240 | a channel is used before its payload type is known |
 | E0241 | a closure parameter needs a type |

@@ -281,6 +281,18 @@ impl Checker {
                     let ty = self.resolve_type(&p.ty).unwrap_or(Type::Int);
                     f.push((p.name.clone(), ty));
                 }
+                if f.len() > crate::types::MAX_OBJECT_FIELDS {
+                    self.errors.push(Diagnostic::error(
+                        "E0237",
+                        format!(
+                            "enum variant `{}` has {} fields; at most {} fields are supported",
+                            v.name,
+                            f.len(),
+                            crate::types::MAX_OBJECT_FIELDS
+                        ),
+                        v.name_span,
+                    ).with_help("split the payload across nested types or reduce the variant field count"));
+                }
                 fields.push(f);
             }
             self.enums[ei].fields = fields;
@@ -328,6 +340,21 @@ impl Checker {
                     ty,
                     default: f.default.clone(),
                 });
+            }
+            if fields.len() > crate::types::MAX_OBJECT_FIELDS {
+                self.errors.push(
+                    Diagnostic::error(
+                        "E0237",
+                        format!(
+                            "class `{}` has {} fields; at most {} fields are supported",
+                            c.name,
+                            fields.len(),
+                            crate::types::MAX_OBJECT_FIELDS
+                        ),
+                        c.name_span,
+                    )
+                    .with_help("split the fields across nested classes or reduce the field count"),
+                );
             }
             self.classes[ci].fields = fields;
         }

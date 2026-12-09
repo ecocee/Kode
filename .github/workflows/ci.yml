@@ -185,6 +185,11 @@ jobs:
         env:
           KODE_LEAK_CHECK: "1"
 
+      - name: Memory management regressions
+        run: cargo test -p kode-cli --test memory_safety
+        env:
+          KODE_LEAK_CHECK: "1"
+
       # run-pass output and compile-fail error codes are compared by this test.
       - name: Conformance (run-pass and compile-fail)
         run: cargo test -p kode-cli --test llvm_conformance

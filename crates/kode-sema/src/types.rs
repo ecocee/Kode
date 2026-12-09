@@ -1,3 +1,5 @@
+pub const MAX_OBJECT_FIELDS: usize = 63;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Type {
     Int,
