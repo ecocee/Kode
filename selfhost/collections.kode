@@ -64,6 +64,7 @@ pub class Collections {
                     c.token_end(c.at),
                     "",
                 )
+                return -1
             }
             c.skip_newlines()
             value = exprs.expr()
