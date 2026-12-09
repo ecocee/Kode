@@ -64,14 +64,19 @@ fn read_dir_lists_sorted_full_paths() {
         &[&base],
     );
     assert_eq!(err, "", "a readable directory must not raise");
-    let want: Vec<String> = vec![
-        format!("{base}/a.txt"),
-        format!("{base}/b.kode"),
-        format!("{base}/empty"),
-        format!("{base}/link"),
-        format!("{base}/sub"),
-        format!("{base}/with space.txt"),
+    let bp = std::path::Path::new(&base);
+    let mut want: Vec<String> = vec![
+        bp.join("a.txt").to_string_lossy().into_owned(),
+        bp.join("b.kode").to_string_lossy().into_owned(),
+        bp.join("empty").to_string_lossy().into_owned(),
+        bp.join("sub").to_string_lossy().into_owned(),
+        bp.join("with space.txt").to_string_lossy().into_owned(),
     ];
+    #[cfg(unix)]
+    {
+        want.insert(3, bp.join("link").to_string_lossy().into_owned());
+    }
+    want.sort();
     assert_eq!(lines(&out), want);
 }
 
