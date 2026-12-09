@@ -1,0 +1,37 @@
+# CODEOWNERS
+#
+# Every path has an owner, so a pull request always reaches the maintainer.
+# The login is the repository owner's GitHub account: `gh api user --jq .login`.
+#
+# Rules that matter on this repository:
+# - The last matching pattern wins, so `*` comes first and the specific paths
+#   after it override it.
+# - There is one maintainer. Code-owner review is advisory here: it requests the
+#   review, and it cannot be required, because GitHub does not let an author
+#   approve their own pull request.
+
+# Everything not named below.
+*                       @ecocee
+
+# Compiler.
+/crates/                @ecocee
+/Cargo.toml             @ecocee
+/Cargo.lock             @ecocee
+/rust-toolchain.toml    @ecocee
+
+# Runtime and its ABI.
+/crates/kode-rt/        @ecocee
+/crates/kode-link/      @ecocee
+/crates/kode-llvm/      @ecocee
+
+# Language specification and the decisions behind it.
+/docs/spec/             @ecocee
+/docs/adr/              @ecocee
+/docs/cheatsheet.md     @ecocee
+/docs/STATUS.md         @ecocee
+
+# GitHub Actions, release workflows and the files they install.
+/.github/               @ecocee
+/install.sh             @ecocee
+/install.ps1            @ecocee
+/scripts/               @ecocee
