@@ -107,8 +107,23 @@ impl Linker {
                 args.push("-o".into());
                 args.push(output.into());
                 args.push(object.into());
+                // Wrap the runtime archives in a linker group so cross-archive
+                // references (a core object only needed by the net archive, such
+                // as rustls-pki-types' `is_aligned_to` or ring's C symbols)
+                // survive --gc-sections. Mach-O uses -dead_strip instead, which
+                // resolves archives in one pass but keeps referenced sections.
+                if target.exe_format == kode_target::ExeFormat::Elf
+                    || target.exe_format == kode_target::ExeFormat::Coff
+                {
+                    args.push("-Wl,--start-group".into());
+                }
                 for lib in runtime_libs {
                     args.push((*lib).into());
+                }
+                if target.exe_format == kode_target::ExeFormat::Elf
+                    || target.exe_format == kode_target::ExeFormat::Coff
+                {
+                    args.push("-Wl,--end-group".into());
                 }
                 for flag in platform_args(target, strip) {
                     args.push(flag.into());

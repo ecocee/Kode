@@ -53,6 +53,61 @@ pub unsafe extern "C" fn kode_write_file(path: *const Header, content: *const He
     }
 }
 
+/// # Safety
+/// `path` must be a valid string.
+#[no_mangle]
+pub unsafe extern "C" fn kode_read_dir(path: *const Header) -> *mut Header {
+    let dir = text(path);
+    match std::fs::read_dir(dir) {
+        Ok(entries) => {
+            let mut paths: Vec<String> = Vec::new();
+            for entry in entries {
+                match entry {
+                    Ok(e) => paths.push(e.path().to_string_lossy().into_owned()),
+                    Err(err) => {
+                        throw_msg(&format!("cannot read directory {dir}: {err}"));
+                        return std::ptr::null_mut();
+                    }
+                }
+            }
+            paths.sort();
+            string_list(paths.into_iter())
+        }
+        Err(e) => {
+            throw_msg(&format!("cannot read directory {dir}: {e}"));
+            std::ptr::null_mut()
+        }
+    }
+}
+
+/// The kind of a path, without following a symbolic link: a link is neither.
+unsafe fn kind_is(path: *const Header, want_dir: bool) -> i64 {
+    match std::fs::symlink_metadata(text(path)) {
+        Ok(meta) => {
+            if want_dir {
+                meta.is_dir() as i64
+            } else {
+                meta.is_file() as i64
+            }
+        }
+        Err(_) => 0,
+    }
+}
+
+/// # Safety
+/// `path` must be a valid string.
+#[no_mangle]
+pub unsafe extern "C" fn kode_is_file(path: *const Header) -> i64 {
+    kind_is(path, false)
+}
+
+/// # Safety
+/// `path` must be a valid string.
+#[no_mangle]
+pub unsafe extern "C" fn kode_is_dir(path: *const Header) -> i64 {
+    kind_is(path, true)
+}
+
 #[no_mangle]
 pub extern "C" fn kode_args() -> *mut Header {
     string_list(std::env::args().skip(1))

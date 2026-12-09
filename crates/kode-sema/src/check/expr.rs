@@ -1327,7 +1327,9 @@ impl Checker {
                         ),
                         callee_span,
                     )
-                    .with_help("pass plain values and a channel, and return the result"),
+                    .with_help(
+                        "pass plain values and a channel, and return the result; a list, map or class can go through `Channel<T>` or `json.stringify`",
+                    ),
                 );
                 return None;
             }

@@ -139,6 +139,21 @@ pub static ALIASES: &[Alias] = &[
         target: "write_file",
     },
     Alias {
+        module: "fs",
+        name: "read_dir",
+        target: "read_dir",
+    },
+    Alias {
+        module: "fs",
+        name: "is_file",
+        target: "is_file",
+    },
+    Alias {
+        module: "fs",
+        name: "is_dir",
+        target: "is_dir",
+    },
+    Alias {
         module: "time",
         name: "now_ms",
         target: "now_ms",

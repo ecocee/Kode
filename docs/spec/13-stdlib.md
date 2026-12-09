@@ -58,11 +58,33 @@ loop appends many pieces, push them into a builder and call `build()` once.
 | Files, program, time | |
 |---|---|
 | `read_file(path)` `write_file(path, text)` | raise an error on failure |
+| `read_dir(path)` | `[string]`: every entry of the directory as a full path, sorted; raises an error when the directory cannot be read |
+| `is_file(path)` `is_dir(path)` | `bool`; a path that does not exist, and a symbolic link, are neither |
 | `args()` | program arguments: `kode run app.kode -- a b` gives `["a", "b"]` |
 | `env(name)` | `string?` |
 | `exit(code)` | |
 | `sleep(ms)` `now_ms()` | |
 | `exec(program, args, cwd)` | runs a program without a shell and returns `ProcessResult { code, stdout, stderr }`; an empty `cwd` inherits the current directory. A program that cannot start raises an error; a non-zero exit is a `code`, not an error. |
+
+Directory traversal is one level at a time: `read_dir` lists the entries of one
+directory, and a program calls it again for each directory it wants to enter, so it
+decides where to stop. `is_file` and `is_dir` read the path without following a
+symbolic link, so a scan cannot loop on a link that points at its own parent.
+
+```
+fn walk(dir: string) {
+    for path in read_dir(dir) {
+        if is_dir(path) {
+            walk(path)
+        } else if is_file(path) {
+            print(path)
+        }
+    }
+}
+```
+
+See `examples/scan.kode` for a scanner that skips generated directories and
+binary files before it descends.
 
 ## Modules
 
@@ -75,6 +97,7 @@ print(json.stringify(data))
 print(math.sqrt(2.0), math.pi, math.floor(2.9))
 now = time.now_ms()
 text = fs.read("notes.txt")
+for entry in fs.read_dir("src") { print(entry) }
 res = http.get("http://localhost:8080/hello")
 ```
 

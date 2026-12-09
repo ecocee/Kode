@@ -172,7 +172,14 @@ impl Parser {
             let mut params = Vec::new();
             if !matches!(self.peek(), TokenKind::Pipe) {
                 loop {
-                    let (name, name_span) = self.ident("a parameter name")?;
+                    let (name, name_span) = match self.ident("a parameter name") {
+                        Ok(v) => v,
+                        Err(e) => {
+                            return Err(e.with_help(
+                                "`||` starts a closure with no parameters; write `or` for a logical condition",
+                            ))
+                        }
+                    };
                     if !matches!(self.peek(), TokenKind::Colon) {
                         return Err(Diagnostic::error(
                             "E0241",
@@ -415,11 +422,27 @@ impl Parser {
                 let end = self.expect(TokenKind::RBrace, "`}` or `,`")?.span;
                 Ok(self.mk(tok.span.join(end), ExprKind::Map(pairs)))
             }
-            other => Err(Diagnostic::error(
-                "E0102",
-                format!("expected a value, found {}", other.describe()),
-                tok.span,
-            )),
+            other => {
+                let d = Diagnostic::error(
+                    "E0102",
+                    format!("expected a value, found {}", other.describe()),
+                    tok.span,
+                );
+                // `&&`, `||` and `!` are not logical operators in Kode.
+                let d = match other {
+                    TokenKind::Amp => d.with_help(
+                        "write `and` for a logical condition; `&` is bitwise AND on ints",
+                    ),
+                    TokenKind::Pipe => {
+                        d.with_help("write `or` for a logical condition; `|` is bitwise OR on ints")
+                    }
+                    TokenKind::Bang => d.with_help(
+                        "write `not` before a condition; `!` after a value unwraps an optional",
+                    ),
+                    _ => d,
+                };
+                Err(d)
+            }
         }
     }
 
