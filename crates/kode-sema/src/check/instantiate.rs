@@ -236,6 +236,7 @@ impl Checker {
                 name: f.name.clone(),
                 ty,
                 default: f.default.clone(),
+                is_weak: f.is_weak,
             });
         }
         self.classes[ci].fields = fields;

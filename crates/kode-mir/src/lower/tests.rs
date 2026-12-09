@@ -88,7 +88,7 @@ pub(crate) fn lower_tests(
         lw.emit(Inst::Load {
             dst: msg,
             base: Operand::Local(err),
-            offset: 24,
+            offset: 40,
             ty: Ty::Ref,
         });
         print_str(&mut lw, "FAIL ");

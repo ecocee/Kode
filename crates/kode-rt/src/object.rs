@@ -19,6 +19,9 @@ pub const ITEMS_ARE_REFS: i64 = 1 << 8;
 /// Set in `kind` for lists that store one byte per item (lists of bool).
 pub const PACKED1: i64 = 1 << 9;
 
+/// Set in `kind` for weak objects, which do not keep their referents alive.
+pub const WEAK: i64 = 1 << 22;
+
 #[repr(C)]
 pub struct Header {
     pub rc: i64,
@@ -180,18 +183,23 @@ pub unsafe extern "C" fn kode_release(p: *mut Header) {
     }
 }
 
+fn fatal_refcount(what: &str) -> ! {
+    crate::error::fatal(&format!("reference count {what}"));
+}
+
 // ---- class instances: [rc][kind | nfields << 16][refmask][fields...] ----
 
 /// # Safety
 /// Always safe to call; the result is owned by the caller.
 #[no_mangle]
 pub unsafe extern "C" fn kode_obj_new(nfields: i64, refmask: i64) -> *mut Header {
-    let size = 24 + 8 * nfields as usize;
+    // Weak-capable layout: fields start at slot 5.
+    let size = 40 + 8 * nfields as usize;
 
-    let p = alloc_object(size, OBJ | (nfields << 16));
-
+    let p = alloc_object(size, OBJ | (nfields << 16) | WEAK);
     *((p as *mut i64).add(2)) = refmask;
-
+    *((p as *mut i64).add(3)) = 0;
+    AtomicI64::from_ptr((p as *mut i64).add(4)).store(0, Ordering::Relaxed);
     p
 }
 
@@ -205,13 +213,19 @@ pub unsafe extern "C" fn kode_obj_new_class(
     nfields: i64,
     refmask: i64,
     class_id: i64,
+    weakmask: i64,
 ) -> *mut Header {
-    let size = 24 + 8 * nfields as usize;
+    // Every class instance is weak-capable: it carries a weak reference
+    // count so that weak references to it can observe its destruction
+    // without accessing freed memory. `weakmask` is 0 for objects with no
+    // weak fields.
+    let size = 40 + 8 * nfields as usize;
+    let kind = OBJ | ((class_id & 0xff) << 8) | (nfields << 16) | WEAK;
 
-    let p = alloc_object(size, OBJ | ((class_id & 0xff) << 8) | (nfields << 16));
-
+    let p = alloc_object(size, kind);
     *((p as *mut i64).add(2)) = refmask;
-
+    *((p as *mut i64).add(3)) = weakmask;
+    AtomicI64::from_ptr((p as *mut i64).add(4)).store(0, Ordering::Relaxed);
     p
 }
 
@@ -244,16 +258,111 @@ pub unsafe extern "C" fn kode_enum_tag(p: *mut Header) -> i64 {
 unsafe fn drop_obj(p: *mut Header) {
     let nfields = ((*p).kind >> 16) as usize;
     let mask = *((p as *const i64).add(2));
+    let weak_layout = ((*p).kind & WEAK) != 0;
 
-    let fields = (p as *mut *mut Header).add(3);
+    if weak_layout {
+        let weakmask = *((p as *const i64).add(3));
+        let fields = (p as *mut *mut Header).add(5);
+        for i in 0..nfields.min(63) {
+            if mask & (1 << i) != 0 {
+                kode_release(*fields.add(i));
+            }
+        }
+        for i in 0..nfields.min(63) {
+            if weakmask & (1 << i) != 0 {
+                let target = *fields.add(i);
+                if !target.is_null() {
+                    kode_weak_drop(target);
+                }
+            }
+        }
+        if weak_rc_atomic(p).load(Ordering::Acquire) == 0 {
+            free_object(p, 40 + 8 * nfields);
+        }
+    } else {
+        let fields = (p as *mut *mut Header).add(3);
+        for i in 0..nfields.min(63) {
+            if mask & (1 << i) != 0 {
+                kode_release(*fields.add(i));
+            }
+        }
+        free_object(p, 24 + 8 * nfields);
+    }
+}
 
-    for i in 0..nfields.min(63) {
-        if mask & (1 << i) != 0 {
-            kode_release(*fields.add(i));
+unsafe fn weak_rc_atomic(p: *mut Header) -> &'static AtomicI64 {
+    AtomicI64::from_ptr((p as *mut i64).add(4))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn kode_weak_set(holder: *mut Header, offset: i64, value: *mut Header) {
+    let field = (holder as *mut i64).add((offset / 8) as usize);
+    let old = *field as *mut Header;
+    if old == value {
+        return;
+    }
+    if !old.is_null() {
+        kode_weak_drop(old);
+    }
+    if value.is_null() {
+        *field = 0;
+        return;
+    }
+    if rc_atomic(value).load(Ordering::Acquire) <= 0 {
+        *field = 0;
+        return;
+    }
+    weak_rc_atomic(value).fetch_add(1, Ordering::AcqRel);
+    *field = value as i64;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn kode_weak_get(holder: *mut Header, offset: i64) -> i64 {
+    let field = (holder as *mut i64).add((offset / 8) as usize);
+    let target = *field as *mut Header;
+    if target.is_null() {
+        return 0;
+    }
+    let rc = rc_atomic(target);
+    loop {
+        let cur = rc.load(Ordering::Acquire);
+        if cur <= 0 {
+            return 0;
+        }
+        if cur == i64::MAX {
+            fatal_refcount("upgrade overflow");
+        }
+        match rc.compare_exchange_weak(cur, cur + 1, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) => return target as i64,
+            Err(_) => continue,
         }
     }
+}
 
-    free_object(p, 24 + 8 * nfields);
+#[no_mangle]
+pub unsafe extern "C" fn kode_weak_drop(target: *mut Header) {
+    if target.is_null() {
+        return;
+    }
+    let weak_rc = weak_rc_atomic(target);
+    loop {
+        let cur = weak_rc.load(Ordering::Acquire);
+        if cur <= 0 {
+            return;
+        }
+        match weak_rc.compare_exchange_weak(cur, cur - 1, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) => {
+                let now = cur - 1;
+                let strong = rc_atomic(target).load(Ordering::Acquire);
+                if now == 0 && strong == 0 {
+                    let nfields = ((*target).kind >> 16) as usize;
+                    free_object(target, 40 + 8 * nfields);
+                }
+                return;
+            }
+            Err(_) => continue,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -406,9 +515,9 @@ mod tests {
 
             let obj = kode_obj_new(2, 0b11);
 
-            *((obj as *mut *mut Header).add(3)) = crate::string::from_bytes(b"name");
+            *((obj as *mut *mut Header).add(5)) = crate::string::from_bytes(b"name");
 
-            *((obj as *mut *mut Header).add(4)) = list;
+            *((obj as *mut *mut Header).add(6)) = list;
 
             kode_release(obj);
         }

@@ -31,7 +31,7 @@ const REFMASK: i64 = 0b111000;
 const MAX_DEPTH: usize = 256;
 
 unsafe fn field(p: *mut Header, i: usize) -> *mut u8 {
-    (p as *mut u8).add(24 + 8 * i)
+    (p as *mut u8).add(40 + 8 * i)
 }
 
 pub(crate) unsafe fn kind_of(p: *mut Header) -> i64 {

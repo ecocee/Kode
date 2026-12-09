@@ -325,9 +325,17 @@ impl<'a> Lowerer<'a> {
                 let v = self.expr(value);
                 if let Some(id) = self.lookup(name) {
                     self.store_local(id, v, ty);
-                } else if let Some((offset, fty)) = self.this_field(name) {
+                } else if let Some((offset, fty, is_weak)) = self.this_field(name) {
                     let this = Operand::Local(self.this_local.unwrap());
-                    if let Some(scalar) = kode_sema::types::is_opt_scalar(&fty) {
+                    if is_weak {
+                        let value = v.op.clone();
+                        self.emit(Inst::Call {
+                            dst: None,
+                            callee: Callee::Rt(RtFn::WeakSet),
+                            args: vec![this, Operand::Int(offset as i64), value],
+                        });
+                        self.release_if_owned(v);
+                    } else if let Some(scalar) = kode_sema::types::is_opt_scalar(&fty) {
                         let st = self.mty(&scalar);
                         self.emit(Inst::Store {
                             base: this.clone(),
@@ -407,6 +415,14 @@ impl<'a> Lowerer<'a> {
                         offset: offset + 8,
                         value: flag,
                     });
+                } else if fields[fi].is_weak {
+                    let value = v.op.clone();
+                    self.emit(Inst::Call {
+                        dst: None,
+                        callee: Callee::Rt(RtFn::WeakSet),
+                        args: vec![ov.op.clone(), Operand::Int(offset as i64), value],
+                    });
+                    self.release_if_owned(v);
                 } else {
                     self.store_field(ov.op.clone(), offset, fty, v);
                 }
@@ -722,7 +738,7 @@ impl<'a> Lowerer<'a> {
                             self.emit(Inst::Load {
                                 dst: f,
                                 base: Operand::Local(holder),
-                                offset: 24 + 8 * i as i32,
+                                offset: 40 + 8 * i as i32,
                                 ty: load_ty,
                             });
                             let id = self.declare_var(name, load_ty);

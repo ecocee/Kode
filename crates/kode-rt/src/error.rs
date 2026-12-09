@@ -26,8 +26,8 @@ pub fn take_err() -> *mut Header {
 pub fn make_error(msg: &str, code: i64) -> *mut Header {
     unsafe {
         let e = crate::object::kode_obj_new(2, 1);
-        *((e as *mut *mut Header).add(3)) = crate::string::from_bytes(msg.as_bytes());
-        *((e as *mut i64).add(4)) = code;
+        *((e as *mut *mut Header).add(5)) = crate::string::from_bytes(msg.as_bytes());
+        *((e as *mut i64).add(6)) = code;
         e
     }
 }
@@ -69,8 +69,8 @@ pub extern "C" fn kode_uncaught() -> ! {
     let e = kode_err_take();
     flush();
     unsafe {
-        let msg_ptr = *((e as *const *const Header).add(3));
-        let code = *((e as *const i64).add(4));
+        let msg_ptr = *((e as *const *const Header).add(5));
+        let code = *((e as *const i64).add(6));
         let msg = if msg_ptr.is_null() {
             String::new()
         } else {

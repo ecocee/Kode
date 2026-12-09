@@ -101,7 +101,7 @@ impl<'a> Lowerer<'a> {
         });
         self.emit(Inst::Store {
             base: Operand::Local(p),
-            offset: 24,
+            offset: 40,
             value: message,
         });
         Operand::Local(p)
@@ -430,7 +430,7 @@ impl<'a> Lowerer<'a> {
             self.emit(Inst::Load {
                 dst,
                 base: ov.op.clone(),
-                offset: 24 + 8 * fi as i32,
+                offset: 40 + 8 * fi as i32,
                 ty,
             });
             return self.borrow_result(ov, Operand::Local(dst), &fty);
@@ -477,7 +477,12 @@ impl<'a> Lowerer<'a> {
                         self.emit(Inst::Call {
                             dst: Some(p),
                             callee: Callee::Rt(RtFn::ObjNewClass),
-                            args: vec![Operand::Int(0), Operand::Int(0), Operand::Int(tag as i64)],
+                            args: vec![
+                                Operand::Int(0),
+                                Operand::Int(0),
+                                Operand::Int(tag as i64),
+                                Operand::Int(0),
+                            ],
                         });
                         return self.owned(Operand::Local(p));
                     }
@@ -495,6 +500,48 @@ impl<'a> Lowerer<'a> {
         let ci_offsets = self.field_offsets(ci);
         let offset = ci_offsets.0[fi];
         let ov = self.expr(obj);
+
+        // Weak field: upgrade through the weak reference protocol instead of
+        // loading the raw pointer, so a freed referent reads as `none`.
+        if class.fields[fi].is_weak {
+            if safe {
+                let t = self.new_temp(Ty::Ref);
+                self.emit(Inst::Assign {
+                    dst: t,
+                    rv: Rvalue::Use(Operand::NullRef),
+                });
+                let isnull = self.new_temp(Ty::Bool);
+                self.emit(Inst::Assign {
+                    dst: isnull,
+                    rv: Rvalue::Binary(BinOp::Eq, ov.op.clone(), Operand::NullRef),
+                });
+                let load_bb = self.new_block();
+                let join = self.new_block();
+                self.term(Terminator::Branch {
+                    cond: Operand::Local(isnull),
+                    then_bb: join,
+                    else_bb: load_bb,
+                });
+                self.switch(load_bb);
+                self.emit(Inst::Call {
+                    dst: Some(t),
+                    callee: Callee::Rt(RtFn::WeakGet),
+                    args: vec![ov.op.clone(), Operand::Int(offset as i64)],
+                });
+                self.term(Terminator::Goto(join));
+                self.switch(join);
+                self.release_if_owned(ov);
+                return self.owned(Operand::Local(t));
+            }
+            let dst = self.new_temp(Ty::Ref);
+            self.emit(Inst::Call {
+                dst: Some(dst),
+                callee: Callee::Rt(RtFn::WeakGet),
+                args: vec![ov.op.clone(), Operand::Int(offset as i64)],
+            });
+            self.release_if_owned(ov);
+            return self.owned(Operand::Local(dst));
+        }
 
         // `p.n` where `n` is `int?`: the value and its flag (ADR 0041 §2).
         if let Some(scalar) = kode_sema::types::is_opt_scalar(fty) {
@@ -886,7 +933,8 @@ impl<'a> Lowerer<'a> {
     /// 8-byte slot, except an optional scalar: the value and its `present`
     /// flag are two slots (ADR 0041 §2).
     pub(crate) fn field_offsets(&self, ci: usize) -> (Vec<i32>, i32) {
-        let mut at = 24i32;
+        let base = 40i32;
+        let mut at = base;
         let mut offsets = Vec::new();
         for f in &self.checked.classes[ci].fields {
             offsets.push(at);
@@ -896,7 +944,7 @@ impl<'a> Lowerer<'a> {
                 8
             };
         }
-        (offsets, (at - 24) / 8)
+        (offsets, (at - base) / 8)
     }
 
     pub(crate) fn construct(&mut self, e: &Expr, ci: usize, args: &[Arg]) -> V {
@@ -907,9 +955,16 @@ impl<'a> Lowerer<'a> {
             .iter()
             .enumerate()
             .filter(|(_, f)| {
-                self.mty(&f.ty) == Ty::Ref && kode_sema::types::is_opt_scalar(&f.ty).is_none()
+                !f.is_weak
+                    && self.mty(&f.ty) == Ty::Ref
+                    && kode_sema::types::is_opt_scalar(&f.ty).is_none()
             })
-            .fold(0, |m, (i, _)| m | (1 << ((offsets[i] - 24) / 8)));
+            .fold(0, |m, (i, _)| m | (1 << ((offsets[i] - 40) / 8)));
+        let weakmask: i64 = fields
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.is_weak)
+            .fold(0, |m, (i, _)| m | (1 << ((offsets[i] - 40) / 8)));
         let p = self.new_temp(Ty::Ref);
         self.emit(Inst::Call {
             dst: Some(p),
@@ -918,6 +973,7 @@ impl<'a> Lowerer<'a> {
                 Operand::Int(slots_total as i64),
                 Operand::Int(mask),
                 Operand::Int(ci as i64),
+                Operand::Int(weakmask),
             ],
         });
         let obj = self.owned(Operand::Local(p));
@@ -944,6 +1000,21 @@ impl<'a> Lowerer<'a> {
                     offset: offsets[i] + 8,
                     value: flag,
                 });
+                continue;
+            }
+            if f.is_weak {
+                let op = self.expr(arg);
+                let value = if matches!(op.op, Operand::NullRef) {
+                    Operand::NullRef
+                } else {
+                    op.op.clone()
+                };
+                self.emit(Inst::Call {
+                    dst: None,
+                    callee: Callee::Rt(RtFn::WeakSet),
+                    args: vec![Operand::Local(p), Operand::Int(offsets[i] as i64), value],
+                });
+                self.release_if_owned(op);
                 continue;
             }
             let op = if self.mty(&f.ty) == Ty::Ref {
@@ -976,6 +1047,7 @@ impl<'a> Lowerer<'a> {
                 Operand::Int(fields.len() as i64),
                 Operand::Int(mask),
                 Operand::Int(vi as i64),
+                Operand::Int(0),
             ],
         });
         let obj = self.owned(Operand::Local(p));
@@ -990,7 +1062,7 @@ impl<'a> Lowerer<'a> {
             };
             self.emit(Inst::Store {
                 base: Operand::Local(p),
-                offset: 24 + 8 * i as i32,
+                offset: 40 + 8 * i as i32,
                 value: op,
             });
         }

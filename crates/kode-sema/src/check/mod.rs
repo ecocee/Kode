@@ -28,6 +28,7 @@ pub struct FieldInfo {
     pub name: String,
     pub ty: Type,
     pub default: Option<Expr>,
+    pub is_weak: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -143,6 +144,7 @@ pub struct Checked {
     /// For `Shape.Circle(..)`: (enum, variant).
     pub enum_ctor_calls: HashMap<ExprId, (usize, usize)>,
     pub warnings: Vec<Diagnostic>,
+    pub weak_fields: HashMap<(usize, String), bool>,
 }
 
 pub(crate) struct Checker {
@@ -210,6 +212,9 @@ pub(crate) struct Checker {
     pub loop_depth: usize,
     pub cur_class: Option<usize>,
     pub cur_fn: Option<usize>,
+    /// Fields marked `weak` on a class, keyed by (class index, field name).
+    /// Populated during class checking; consumed by MIR lowering later.
+    pub weak_fields: HashMap<(usize, String), bool>,
 }
 
 impl Checker {
@@ -250,6 +255,7 @@ impl Checker {
                     name: "message".into(),
                     ty: Type::Str,
                     default: None,
+                    is_weak: false,
                 },
                 FieldInfo {
                     name: "code".into(),
@@ -259,6 +265,7 @@ impl Checker {
                         span: Span::default(),
                         kind: ExprKind::Int(0),
                     }),
+                    is_weak: false,
                 },
             ],
             methods: HashMap::new(),
@@ -275,31 +282,37 @@ impl Checker {
                     name: "kind".into(),
                     ty: Type::Enum("JsonKind".into()),
                     default: None,
+                    is_weak: false,
                 },
                 FieldInfo {
                     name: "int_value".into(),
                     ty: Type::Int,
                     default: None,
+                    is_weak: false,
                 },
                 FieldInfo {
                     name: "float_value".into(),
                     ty: Type::Float,
                     default: None,
+                    is_weak: false,
                 },
                 FieldInfo {
                     name: "string_value".into(),
                     ty: Type::Opt(Box::new(Type::Str)),
                     default: None,
+                    is_weak: false,
                 },
                 FieldInfo {
                     name: "list_value".into(),
                     ty: Type::Opt(Box::new(Type::List(Box::new(json.clone())))),
                     default: None,
+                    is_weak: false,
                 },
                 FieldInfo {
                     name: "map_value".into(),
                     ty: Type::Opt(Box::new(Type::Map(Box::new(json)))),
                     default: None,
+                    is_weak: false,
                 },
             ],
             methods: HashMap::new(),
@@ -312,16 +325,19 @@ impl Checker {
                     name: "status".into(),
                     ty: Type::Int,
                     default: None,
+                    is_weak: false,
                 },
                 FieldInfo {
                     name: "body".into(),
                     ty: Type::Str,
                     default: None,
+                    is_weak: false,
                 },
                 FieldInfo {
                     name: "headers".into(),
                     ty: Type::Map(Box::new(Type::Str)),
                     default: None,
+                    is_weak: false,
                 },
             ],
             methods: HashMap::new(),
@@ -337,16 +353,19 @@ impl Checker {
                     name: "code".into(),
                     ty: Type::Int,
                     default: None,
+                    is_weak: false,
                 },
                 FieldInfo {
                     name: "stdout".into(),
                     ty: Type::Str,
                     default: None,
+                    is_weak: false,
                 },
                 FieldInfo {
                     name: "stderr".into(),
                     ty: Type::Str,
                     default: None,
+                    is_weak: false,
                 },
             ],
             methods: HashMap::new(),
@@ -359,31 +378,37 @@ impl Checker {
                     name: "method".into(),
                     ty: Type::Str,
                     default: None,
+                    is_weak: false,
                 },
                 FieldInfo {
                     name: "path".into(),
                     ty: Type::Str,
                     default: None,
+                    is_weak: false,
                 },
                 FieldInfo {
                     name: "params".into(),
                     ty: Type::Map(Box::new(Type::Str)),
                     default: None,
+                    is_weak: false,
                 },
                 FieldInfo {
                     name: "query".into(),
                     ty: Type::Map(Box::new(Type::Str)),
                     default: None,
+                    is_weak: false,
                 },
                 FieldInfo {
                     name: "headers".into(),
                     ty: Type::Map(Box::new(Type::Str)),
                     default: None,
+                    is_weak: false,
                 },
                 FieldInfo {
                     name: "body".into(),
                     ty: Type::Str,
                     default: None,
+                    is_weak: false,
                 },
             ],
             methods: HashMap::new(),
@@ -396,16 +421,19 @@ impl Checker {
                     name: "status".into(),
                     ty: Type::Int,
                     default: None,
+                    is_weak: false,
                 },
                 FieldInfo {
                     name: "body".into(),
                     ty: Type::Str,
                     default: None,
+                    is_weak: false,
                 },
                 FieldInfo {
                     name: "content_type".into(),
                     ty: Type::Str,
                     default: None,
+                    is_weak: false,
                 },
             ],
             methods: HashMap::new(),
@@ -417,6 +445,7 @@ impl Checker {
                 name: "id".into(),
                 ty: Type::Int,
                 default: None,
+                is_weak: false,
             }],
             methods: HashMap::new(),
             implements: Vec::new(),
@@ -491,6 +520,7 @@ impl Checker {
             loop_depth: 0,
             cur_class: None,
             cur_fn: None,
+            weak_fields: HashMap::new(),
         }
     }
 
@@ -643,5 +673,6 @@ pub fn check(program: &Program, modules: &[ModuleInfo]) -> Result<Checked, Vec<D
         enum_ctor_calls: c.enum_ctor_calls,
         throws,
         warnings: c.warnings,
+        weak_fields: c.weak_fields,
     })
 }

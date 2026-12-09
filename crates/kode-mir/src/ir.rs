@@ -150,6 +150,9 @@ pub enum RtFn {
     ChanSend,
     ChanRecv,
     ChanClose,
+    WeakSet,
+    WeakGet,
+    WeakDrop,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

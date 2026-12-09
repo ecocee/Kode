@@ -28,9 +28,9 @@ unsafe fn text(p: *const Header) -> String {
 
 unsafe fn result(code: i64, out: &[u8], err: &[u8]) -> *mut Header {
     let p = kode_obj_new(FIELDS, MASK);
-    *((p as *mut i64).add(3)) = code;
-    *((p as *mut *mut Header).add(4)) = from_external(out);
-    *((p as *mut *mut Header).add(5)) = from_external(err);
+    *((p as *mut i64).add(5)) = code;
+    *((p as *mut *mut Header).add(6)) = from_external(out);
+    *((p as *mut *mut Header).add(7)) = from_external(err);
     p
 }
 

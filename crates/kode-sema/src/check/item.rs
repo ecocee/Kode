@@ -335,10 +335,28 @@ impl Checker {
                     ));
                 }
                 let ty = self.resolve_type(&f.ty).unwrap_or(Type::Int);
+                if f.is_weak {
+                    let is_class = match &ty {
+                        Type::Class(_) => true,
+                        Type::Opt(inner) => matches!(inner.as_ref(), Type::Class(_)),
+                        _ => false,
+                    };
+                    if !is_class {
+                        self.errors.push(Diagnostic::error(
+                            "E0415",
+                            format!(
+                                "`weak` can only be used on class fields, not `{}`",
+                                ty.name()
+                            ),
+                            f.name_span,
+                        ));
+                    }
+                }
                 fields.push(FieldInfo {
                     name: f.name.clone(),
                     ty,
                     default: f.default.clone(),
+                    is_weak: f.is_weak,
                 });
             }
             if fields.len() > crate::types::MAX_OBJECT_FIELDS {
