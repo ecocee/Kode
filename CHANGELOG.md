@@ -49,6 +49,11 @@ language: a patch release fixes bugs, a minor release may add syntax.
   It used to return U+FFFD, so `chr(-1)` or `chr(1114112)` printed a replacement
   character instead of failing, unlike `char_at`, `slice` and `bytes.set`. The
   value is now a catchable error naming the argument (ADR 0048).
+- **`./scripts/selfhost.sh corpus` passes on macOS with a UTF-8 locale.** The
+  ledger is written by looping over a glob, and glob order follows the locale:
+  under `en_US.UTF-8` `channels.kode` sorts after `channels_threads.kode`, so a
+  clean checkout reported the committed ledger as stale. The script now runs
+  with `LC_ALL=C`, the byte order the ledger was generated in.
 
 ## 0.3.11 — 2026-12-07
 
