@@ -1,0 +1,6 @@
+fn fall_through(n: int) -> int {
+    if n > 0 {
+        return 1
+    }
+    print("this path does not return")
+}
