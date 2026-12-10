@@ -4,7 +4,7 @@
 
 - Strong two-object cycles leak two objects; 10,000-object rings leak 10,000 objects.
 - The previous 64-field representation could leave a field 63 reference leak; 65 fields could abort MIR lowering because `i64` was shifted beyond its range.
-- Classes and enum payload variants are no longer capped at 63 fields; the reference mask is a bitset (ADR 0050).
+- Kode now rejects classes and enum payload variants above 63 fields with stable diagnostic `E0237`.
 
 ## Reproduced baseline
 

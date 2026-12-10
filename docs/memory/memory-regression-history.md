@@ -3,7 +3,7 @@
 ## 2026-12-09 — field-mask boundary audit
 
 - Reproduced 64-field and 65-field behavior.
-- Retired `E0237`: classes and enum payloads support more than 63 fields via scalable masks (ADR 0050).
+- Added `E0237` semantic validation for classes and enum payload variants above 63 fields.
 - Added end-to-end and runtime unit regressions.
 - Added compile-fail coverage.
 

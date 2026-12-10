@@ -64,6 +64,3 @@ class Wide {
     f62: string = "62"
     f63: string = "63"
 }
-
-v = Wide()
-print(v.f63)

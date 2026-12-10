@@ -101,7 +101,7 @@ fi
 # these two values before it is installed, so an SDK can never ship a pack whose
 # lists are indexed with different offsets than the compiler writes.
 abi=0006
-layout="kode-layout/abi=0006/layout=3/hdr=16/rc=0/kind=8/refmask=16/weakmask=24/weakrc=32/field=40/mask=bitset64/ext=16/list=list-v1/len=16/cap=24/data=32/map=map-v1/mapptr=16"
+layout="kode-layout/abi=0006/layout=2/hdr=16/rc=0/kind=8/refmask=16/weakmask=24/weakrc=32/field=40/list=list-v1/len=16/cap=24/data=32/map=map-v1/mapptr=16"
 
 mkdir -p "$output/bin" "$output/lib" "$output/share"
 

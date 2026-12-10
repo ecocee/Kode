@@ -30,7 +30,7 @@ rustup="${RUSTUP_HOME:-$HOME/.rustup}"
 # The compiler's runtime record. package.sh cross-checks every pack against the
 # SDK's own VERSION line, so a pack built from another ABI cannot ship.
 abi="${KODE_RUNTIME_ABI:-0006}"
-layout="${KODE_LAYOUT_TAG:-kode-layout/abi=0006/layout=3/hdr=16/rc=0/kind=8/refmask=16/weakmask=24/weakrc=32/field=40/mask=bitset64/ext=16/list=list-v1/len=16/cap=24/data=32/map=map-v1/mapptr=16}"
+layout="${KODE_LAYOUT_TAG:-kode-layout/abi=0006/layout=2/hdr=16/rc=0/kind=8/refmask=16/weakmask=24/weakrc=32/field=40/list=list-v1/len=16/cap=24/data=32/map=map-v1/mapptr=16}"
 kode_min="${KODE_MIN:-0.3.6}"
 # LLD used for the link probe that decides whether a pack may be called verified.
 lld="${KODE_LLD:-}"

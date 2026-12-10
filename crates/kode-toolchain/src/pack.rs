@@ -384,7 +384,7 @@ mod tests {
 name = linux-x64
 triple = x86_64-unknown-linux-gnu
 abi = 0006
-layout = kode-layout/abi=0006/layout=3/hdr=16/rc=0/kind=8/refmask=16/weakmask=24/weakrc=32/field=40/mask=bitset64/ext=16/list=list-v1/len=16/cap=24/data=32/map=map-v1/mapptr=16
+layout = kode-layout/abi=0006/layout=2/hdr=16/rc=0/kind=8/refmask=16/weakmask=24/weakrc=32/field=40/list=list-v1/len=16/cap=24/data=32/map=map-v1/mapptr=16
 min_os = glibc-2.17
 kode_min = 0.3.6
 archives = libkode_rt.a
