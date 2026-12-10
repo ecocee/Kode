@@ -57,10 +57,9 @@ program, runtime archive embedded in `kode`. No VM, no GC, no shared runtime.
   `MEMORY_SAFETY_AUDIT.md` M5).
 - `weak` fields are implemented (`selfhost` and runtime); strong cycles still leak
   by design (`benchmarks/leaks/`).
-- `refmask` is one `i64`, so a class is capped at 63 fields. `E0237` rejects a
-  class with more than 63 fields at check time, which prevents the old 64th-field
-  leak and the 65-field shift panic in `MEMORY_SAFETY_AUDIT.md` (M2, M3); the
-  remaining issue is the cap itself, not a reachable memory bug.
+- The reference mask is now a scalable bitset (layout v3, ADR 0050): objects with
+  up to 64 slots keep the 40-byte base layout; larger objects store extra 64-bit
+  words after the weak count. `E0237` is retired for classes and enum payloads.
 
 ### 2.3 ABI
 
@@ -129,7 +128,7 @@ ownership-balance verifier** in CI.
 | # | Limit | Evidence | Severity |
 |---|---|---|---|
 | A1 | Strong cycles leak; `weak` only makes them avoidable | `benchmarks/leaks/report.md`, ADR 0038 | High (by design; must be documented) |
-| A2 | Classes are capped at 63 fields by `E0237`; the `i64` mask does not scale | §2.2; `1 << i`, `min(63)` | Medium |
+| A2 | (Resolved) Classes scale past 64 fields via the bitset descriptor (ADR 0050) | §2.2; layout v3 | Medium |
 | A3 | ABI tag does not cover class layout or weak fields | §2.3 | High |
 | A4 | RC on every heap value costs time and bytes | §2.2; +16 B per instance | Medium |
 | A5 | No MIR ownership verifier; lowering bugs reach LLVM | audit M7 | High |
