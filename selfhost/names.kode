@@ -324,10 +324,6 @@ fn declare_fields(ast: Ast, names: Names, diags: [Diag], id: int) {
             }
         }
     }
-    if field_count > 63 {
-        message = "class `${ast.attr_text(id, "name")}` has ${field_count} fields; at most 63 fields are supported"
-        diag_at(ast, diags, "E0237", message, id, "name_span", "split the fields across nested classes or reduce the field count")
-    }
 
 }
 

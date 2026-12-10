@@ -15,7 +15,7 @@ python3 benchmarks/memory/run.py
 - Runtime retain/release, nested objects, maps, lists and field masks.
 - End-to-end classes, collections, closures, channels and early returns.
 - Strong-cycle leak baselines.
-- Stable `E0237` diagnostics for 64-plus-field classes and enum payloads.
+- Classes and enum payloads beyond 64 slots are supported via scalable reference masks (ADR 0050).
 - Allocation-heavy RSS and wall-time benchmarks.
 
 The leak suite is intentionally non-random and uses exact live-object counts, not RSS alone.

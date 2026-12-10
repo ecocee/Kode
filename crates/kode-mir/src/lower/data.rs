@@ -427,10 +427,11 @@ impl<'a> Lowerer<'a> {
             let ov = self.expr(obj);
             let ty = self.mty(&fty);
             let dst = self.new_temp(ty);
+            let slots = self.checked.enums[ei].fields[vi].len() as i32;
             self.emit(Inst::Load {
                 dst,
                 base: ov.op.clone(),
-                offset: 40 + 8 * fi as i32,
+                offset: Self::payload_base(slots) + 8 * fi as i32,
                 ty,
             });
             return self.borrow_result(ov, Operand::Local(dst), &fty);
@@ -933,10 +934,21 @@ impl<'a> Lowerer<'a> {
     /// 8-byte slot, except an optional scalar: the value and its `present`
     /// flag are two slots (ADR 0041 §2).
     pub(crate) fn field_offsets(&self, ci: usize) -> (Vec<i32>, i32) {
-        let base = 40i32;
+        let fields = &self.checked.classes[ci].fields;
+        let slots_total: i32 = fields
+            .iter()
+            .map(|f| {
+                if kode_sema::types::is_opt_scalar(&f.ty).is_some() {
+                    2
+                } else {
+                    1
+                }
+            })
+            .sum();
+        let base = Self::payload_base(slots_total);
         let mut at = base;
         let mut offsets = Vec::new();
-        for f in &self.checked.classes[ci].fields {
+        for f in fields {
             offsets.push(at);
             at += if kode_sema::types::is_opt_scalar(&f.ty).is_some() {
                 16
@@ -944,38 +956,62 @@ impl<'a> Lowerer<'a> {
                 8
             };
         }
-        (offsets, (at - base) / 8)
+        (offsets, slots_total)
+    }
+
+    /// Byte offset of the first field. Up to 64 slots the object is unchanged:
+    /// a 40-byte header, one reference mask and one weak mask. Each further 64
+    /// slots adds one reference and one weak mask word after the weak count.
+    pub(crate) fn payload_base(slots: i32) -> i32 {
+        let words = (slots as usize).max(1).div_ceil(64);
+        40 + 16 * (words as i32 - 1)
     }
 
     pub(crate) fn construct(&mut self, e: &Expr, ci: usize, args: &[Arg]) -> V {
         let checked = self.checked;
         let fields = &checked.classes[ci].fields;
         let (offsets, slots_total) = self.field_offsets(ci);
-        let mask: i64 = fields
-            .iter()
-            .enumerate()
-            .filter(|(_, f)| {
-                !f.is_weak
-                    && self.mty(&f.ty) == Ty::Ref
-                    && kode_sema::types::is_opt_scalar(&f.ty).is_none()
-            })
-            .fold(0, |m, (i, _)| m | (1 << ((offsets[i] - 40) / 8)));
-        let weakmask: i64 = fields
-            .iter()
-            .enumerate()
-            .filter(|(_, f)| f.is_weak)
-            .fold(0, |m, (i, _)| m | (1 << ((offsets[i] - 40) / 8)));
+        let base = Self::payload_base(slots_total);
+        let words = (slots_total as usize).max(1).div_ceil(64);
+        let mut ref_words = vec![0i64; words];
+        let mut weak_words = vec![0i64; words];
+        for (i, f) in fields.iter().enumerate() {
+            let slot = ((offsets[i] - base) / 8) as usize;
+            let bit = 1i64 << (slot % 64);
+            if f.is_weak {
+                weak_words[slot / 64] |= bit;
+            } else if self.mty(&f.ty) == Ty::Ref
+                && kode_sema::types::is_opt_scalar(&f.ty).is_none()
+            {
+                ref_words[slot / 64] |= bit;
+            }
+        }
         let p = self.new_temp(Ty::Ref);
         self.emit(Inst::Call {
             dst: Some(p),
             callee: Callee::Rt(RtFn::ObjNewClass),
             args: vec![
                 Operand::Int(slots_total as i64),
-                Operand::Int(mask),
+                Operand::Int(ref_words[0]),
                 Operand::Int(ci as i64),
-                Operand::Int(weakmask),
+                Operand::Int(weak_words[0]),
             ],
         });
+        // Extra mask words live after the weak count; the runtime derives where
+        // from the slot count in `kind`.
+        #[allow(clippy::needless_range_loop)]
+        for w in 1..words {
+            self.emit(Inst::Store {
+                base: Operand::Local(p),
+                offset: 40 + 8 * (w as i32 - 1),
+                value: Operand::Int(ref_words[w]),
+            });
+            self.emit(Inst::Store {
+                base: Operand::Local(p),
+                offset: 40 + 8 * ((words - 1) as i32) + 8 * (w as i32 - 1),
+                value: Operand::Int(weak_words[w]),
+            });
+        }
         let obj = self.owned(Operand::Local(p));
         let slots = checked.call_args[&e.id].clone();
         for (i, f) in fields.iter().enumerate() {
@@ -1034,22 +1070,33 @@ impl<'a> Lowerer<'a> {
     pub(crate) fn construct_enum(&mut self, e: &Expr, ei: usize, vi: usize, args: &[Arg]) -> V {
         let checked = self.checked;
         let fields = checked.enums[ei].fields[vi].clone();
-        let mask: i64 = fields
-            .iter()
-            .enumerate()
-            .filter(|(_, (_, t))| mir_ty(checked, t) == Ty::Ref)
-            .fold(0, |m, (i, _)| m | (1 << i));
+        let base = Self::payload_base(fields.len() as i32);
+        let words = fields.len().max(1).div_ceil(64);
+        let mut ref_words = vec![0i64; words];
+        for (i, (_, t)) in fields.iter().enumerate() {
+            if mir_ty(checked, t) == Ty::Ref {
+                ref_words[i / 64] |= 1i64 << (i % 64);
+            }
+        }
         let p = self.new_temp(Ty::Ref);
         self.emit(Inst::Call {
             dst: Some(p),
             callee: Callee::Rt(RtFn::ObjNewClass),
             args: vec![
                 Operand::Int(fields.len() as i64),
-                Operand::Int(mask),
+                Operand::Int(ref_words[0]),
                 Operand::Int(vi as i64),
                 Operand::Int(0),
             ],
         });
+        #[allow(clippy::needless_range_loop)]
+        for w in 1..words {
+            self.emit(Inst::Store {
+                base: Operand::Local(p),
+                offset: 40 + 8 * (w as i32 - 1),
+                value: Operand::Int(ref_words[w]),
+            });
+        }
         let obj = self.owned(Operand::Local(p));
         let slots = checked.call_args[&e.id].clone();
         for (i, (_, ty)) in fields.iter().enumerate() {
@@ -1062,7 +1109,7 @@ impl<'a> Lowerer<'a> {
             };
             self.emit(Inst::Store {
                 base: Operand::Local(p),
-                offset: 40 + 8 * i as i32,
+                offset: base + 8 * i as i32,
                 value: op,
             });
         }

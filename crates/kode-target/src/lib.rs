@@ -29,7 +29,7 @@ pub const LIST_DATA_OFFSET: u64 = 32;
 
 /// Revision of the tag's own key set. Bump it when the keys change, even if no
 /// offset does.
-pub const LAYOUT_TAG_REV: &str = "2";
+pub const LAYOUT_TAG_REV: &str = "3";
 /// Layout revision of maps. A map is `[rc][kind][pointer]`; the pairs live in a
 /// heap `MapInner`.
 pub const MAP_LAYOUT_REV: &str = "map-v1";
@@ -53,7 +53,7 @@ pub const OBJECT_FIELD_OFFSET: u64 = 40;
 /// about to link and compare it with what it is about to emit. That is the
 /// difference between *validating* the ABI and printing the number the compiler
 /// expected to see.
-pub const LAYOUT_TAG: &str = "kode-layout/abi=0006/layout=2/hdr=16/rc=0/kind=8/refmask=16/weakmask=24/weakrc=32/field=40/list=list-v1/len=16/cap=24/data=32/map=map-v1/mapptr=16";
+pub const LAYOUT_TAG: &str = "kode-layout/abi=0006/layout=3/hdr=16/rc=0/kind=8/refmask=16/weakmask=24/weakrc=32/field=40/mask=bitset64/ext=16/list=list-v1/len=16/cap=24/data=32/map=map-v1/mapptr=16";
 
 /// What a published record starts with. `abi=` is what makes it unambiguous:
 /// the bare `kode-layout/` prefix also appears in this crate's own code, so
@@ -511,6 +511,8 @@ mod tests {
             ("weakmask", "24"),
             ("weakrc", "32"),
             ("field", "40"),
+            ("mask", "bitset64"),
+            ("ext", "16"),
             ("list", LIST_LAYOUT_REV),
             ("len", "16"),
             ("cap", "24"),

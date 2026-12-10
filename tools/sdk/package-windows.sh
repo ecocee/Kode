@@ -98,7 +98,7 @@ done
 # Runtime packs. A pack is shipped whole or not at all, and it must be verified
 # and match the compiler's list layout.
 abi=0006
-layout="kode-layout/abi=0006/layout=2/hdr=16/rc=0/kind=8/refmask=16/weakmask=24/weakrc=32/field=40/list=list-v1/len=16/cap=24/data=32/map=map-v1/mapptr=16"
+layout="kode-layout/abi=0006/layout=3/hdr=16/rc=0/kind=8/refmask=16/weakmask=24/weakrc=32/field=40/mask=bitset64/ext=16/list=list-v1/len=16/cap=24/data=32/map=map-v1/mapptr=16"
 if [ -n "$packs" ]; then
   [ -d "$packs" ] || { echo "package-windows: --packs is not a directory" >&2; exit 1; }
   shipped=0
