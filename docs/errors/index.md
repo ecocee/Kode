@@ -21,7 +21,7 @@ test in `tests/compile-fail/`, which is the source of truth for the exact messag
 |---|---|
 | E0101 | expected the end of the line |
 | E0102 | expected a value |
-| E0103 | expected a specific token such as `)` or `{` |
+| E0103 | expected a specific token such as `)` or `{`; when a `(`, `[` or `{` is never closed, the report points at the delimiter that opened the group and names the one to add |
 | E0105 | function defined inside a block |
 | E0106 | block is never closed |
 | E0107 | expected `=` after a declared type |

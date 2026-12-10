@@ -95,6 +95,10 @@ pub class Assigns {
         // `x =` and the value on the next line is one assignment.
         c.skip_newlines()
         value = exprs.expr()
+        if value < 0 {
+            c.recover_line()
+            return -1
+        }
         id = ast.add("Assign")
         ast.kid(id, target)
         if value >= 0 and op.len() > 0 {
@@ -149,10 +153,11 @@ pub class Assigns {
 
     /// `print(x)`, `xs.add(1)`: an expression statement.
     fn expression_stmt(value: int) -> int {
-        stmt = ast.add("ExprStmt")
-        if value >= 0 {
-            ast.kid(stmt, value)
+        if value < 0 {
+            return -1
         }
+        stmt = ast.add("ExprStmt")
+        ast.kid(stmt, value)
         return stmt
     }
 

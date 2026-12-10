@@ -36,6 +36,13 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ### Fixed
 
+- **An unclosed `(`, `[` or `{` is reported where it was opened.** A call that
+  never closes its `(` reported "expected `)` or `,`, found `}`" at the `}` on the
+  next line, or at the end of the file, and gave no hint; the opening delimiter
+  was never named. It now reports E0103 ("this `(` is never closed") at the `(`
+  and adds a hint naming the missing delimiter. The enclosing block, which is
+  closed, is no longer reported as unclosed as well
+  (`crates/kode-cli/tests/delimiters.rs`).
 - **A file that starts with a UTF-8 byte-order mark compiles.** The lexer
   reported the mark as `E0007: unexpected character`, so a `.kode` file saved by
   an editor that writes a BOM failed before its first token. The mark is now
