@@ -71,15 +71,15 @@ Generated classes with 63, 64 and 65 string fields, each field assigned a
 runtime-built string, then run with the leak checker:
 
 ```text
-N=63  kode check: exit 0   KODE_LEAK_CHECK=1 kode run: exit 0, "fields 2", no leak
-N=64  kode check: exit 1   error[E0237]: class `Big64` has 64 fields; at most 63 fields are supported
-N=65  kode check: exit 1   error[E0237]: class `Big65` has 65 fields; at most 63 fields are supported
+N=63  kode check: exit 0   KODE_LEAK_CHECK=1 kode run: exit 0, no leak
+N=64  kode check: exit 0   KODE_LEAK_CHECK=1 kode run: exit 0, no leak
+N=65  kode check: exit 0   KODE_LEAK_CHECK=1 kode run: exit 0, no leak
+N=1000 kode check: exit 0  KODE_LEAK_CHECK=1 kode run: exit 0, no leak
 ```
 
-Finding: the old leak (64th field) and the old MIR shift panic (65+ fields) are
-**no longer reachable**. `E0237` (`MAX_OBJECT_FIELDS = 63`) rejects the program
-before lowering. The remaining issue is the **hard cap**, not a memory-safety
-bug. Phase 1 replaces the cap with a scalable descriptor.
+Finding: PR-02 landed the scalable descriptor (layout v3, ADR 0050). The
+64th-field leak and the 65+ shift panic are fixed; `E0237` is retired for
+classes and enum payloads.
 
 ### 2.2 ABI validation gap (reproduced)
 
@@ -118,7 +118,7 @@ Owner: `agent` = implementation task; `maintainer` = decision or gate.
 | ID | Area | Issue | Sev | Evidence | Owner | Verification | Phase | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | PR-01 | ABI | Layout tag covers list/header only; class base and weak fields are not encoded, so a stale archive is accepted | Critical | §2.2: old archive accepted, SIGBUS | agent | Tag encodes class/weak/list/map offsets; an old-archive fixture is refused; new-build test | 1 | **Open (reproduced)** |
-| PR-02 | Memory | Reference mask is one `i64`; a class is capped at 63 fields by `E0237` | Medium | §2.1 | agent | Scalable descriptor; 62/63/64/65 plus 1,000-field tests; no cap | 1 | **Open (cap)** |
+| PR-02 | Memory | Reference mask is one `i64`; a class is capped at 63 fields by `E0237` | Medium | §2.1 | agent | Scalable descriptor; 62/63/64/65 plus 1,000-field tests; no cap | 1 | **Done (layout v3)** |
 | PR-03 | MIR | No ownership/retain-release verifier; lowering bugs reach LLVM | High | audit M7; `verify.rs` is structural only | agent | Verifier rejects a seeded imbalance and an invalid state | 1 | Open |
 | PR-04 | CI | No ASan, UBSan, LSan or TSan | High | no sanitizer job or flag | agent | Sanitizer jobs green on generated programs and the runtime ABI | 1 | Open |
 | PR-05 | CI | No fuzzing for lexer, parser, diagnostics or MIR verifier | High | no fuzz target | agent | Fuzz targets with a corpus; no crash in a timed run | 1 | Open |
@@ -140,8 +140,7 @@ Notes:
 
 - The earlier audit's M4 (`weak`) and M5 (retain race) are **closed**: `weak` is
   implemented and retain/release/weak use compare-and-swap loops.
-- M2/M3 (64-field leak, 65-field panic) are **closed by `E0237`**, but PR-02
-  keeps the cap as a limitation to remove.
+- M2/M3 (64-field leak, 65-field panic) are **closed by the scalable descriptor (PR-02)**.
 
 ---
 
@@ -179,8 +178,8 @@ the default semantics of a passing program do not change.
    on Linux x86-64; macOS runs UBSan. Windows stays out of scope for Phase 1.
 4. **Fuzzing budget.** Recommendation: a short per-PR smoke run and a longer
    nightly run; no fuzz target in the release path.
-5. **Keep `E0237` meanwhile?** Recommendation: keep it until the descriptor
-   lands, then raise the cap to the descriptor's limit and test the boundary.
+5. **`E0237` retired.** PR-02 removed the cap; classes and enum payloads support
+   up to 65535 slots (ADR 0050).
 
 ---
 
