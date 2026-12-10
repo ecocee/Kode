@@ -28,6 +28,9 @@
 # so a broken comparison cannot look like a working port.
 
 set -euo pipefail
+# Globs and `sort` follow LC_COLLATE. The ledger and every comparison here
+# assume byte order, which is what CI's locale gives.
+export LC_ALL=C
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
