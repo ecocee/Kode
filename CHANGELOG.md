@@ -45,6 +45,14 @@ language: a patch release fixes bugs, a minor release may add syntax.
   `E0005` as "integer literal is too large" and a decimal literal already used
   it; `kode explain E0005` now matches what the compiler prints. A prefix with
   no digits after it stays `E0006`.
+- **The self-host checker accepts statements after a `return`.** `always_returns`
+  in the port looked only at a block's last statement, so a function that returned
+  early and then held unreachable code was rejected with `E0305`, while the Rust
+  compiler accepted it. The port now matches the oracle: any top-level
+  `return`/`throw`, an `if` with both branches returning, or a `match` with every
+  arm returning makes the block diverge; a conditional return still does not
+  (`tests/run-pass/return_analysis.kode`,
+  `tests/compile-fail/e0305_conditional_return.kode`).
 - **`chr(n)` raises an error for a value that is not a Unicode scalar value.**
   It used to return U+FFFD, so `chr(-1)` or `chr(1114112)` printed a replacement
   character instead of failing, unlike `char_at`, `slice` and `bytes.set`. The

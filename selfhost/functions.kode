@@ -395,7 +395,10 @@ fn body_expr(ast: Ast, id: int) -> int {
 }
 
 /// Does every path through `id` end in `return` or `throw`? A `Block` answers with
-/// its last statement, an `if` needs both branches, and a `match` needs every arm. A
+/// any statement that guarantees a return: once control reaches a top-level
+/// `return`, the statements after it are unreachable, so the block returns on
+/// every path. An `if` still needs both branches, and a `match` needs every arm,
+/// so a conditional or partial return is never treated as a guaranteed one. A
 /// `try` never counts, even when every branch returns: the oracle still asks for a
 /// `return` after it, which is why `try` is not in this list.
 pub fn always_returns(ast: Ast, id: int) -> bool {
@@ -410,11 +413,12 @@ pub fn always_returns(ast: Ast, id: int) -> bool {
         return false
     }
     if kind == "Block" {
-        kids = ast.nodes[id].kids
-        if kids.len() == 0 {
-            return false
+        for kid in ast.nodes[id].kids {
+            if always_returns(ast, kid) {
+                return true
+            }
         }
-        return always_returns(ast, kids[kids.len() - 1])
+        return false
     }
     if kind == "If" {
         has_then = false

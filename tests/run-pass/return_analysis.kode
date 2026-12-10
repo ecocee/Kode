@@ -1,0 +1,38 @@
+// A `return` makes the statements after it in the same block unreachable. The
+// checker must accept the function (the block still returns on every path), and
+// the program must not run the dead code.
+
+fn after_return(n: int) -> int {
+    return n
+    print("dead after return")
+}
+
+fn both_branches(n: int) -> int {
+    if n > 0 {
+        return 1
+        print("dead in then")
+    } else {
+        return 2
+    }
+    print("dead after if")
+}
+
+fn nested(n: int) -> int {
+    if n > 0 {
+        if n > 10 {
+            return 10
+        } else {
+            return 20
+        }
+    } else {
+        return 30
+    }
+    print("dead after nested if")
+}
+
+print(after_return(7))
+print(both_branches(1))
+print(both_branches(-1))
+print(nested(11))
+print(nested(5))
+print(nested(-1))
