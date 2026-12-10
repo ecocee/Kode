@@ -59,7 +59,7 @@ pub extern "C" fn kode_rt_abi_0006() {}
 /// even though nothing in the runtime reads it.
 #[no_mangle]
 pub static KODE_RT_LAYOUT: [u8; kode_target::LAYOUT_TAG.len() + 1] =
-    *b"kode-layout/abi=0006/list=list-v1/len=16/cap=24/data=32/hdr=16\0";
+    *b"kode-layout/abi=0006/layout=2/hdr=16/rc=0/kind=8/refmask=16/weakmask=24/weakrc=32/field=40/list=list-v1/len=16/cap=24/data=32/map=map-v1/mapptr=16\0";
 
 /// Called once when the program ends. With `KODE_LEAK_CHECK=1` it reports
 /// objects that were never freed (used by the test suite).

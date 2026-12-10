@@ -159,7 +159,11 @@ pub(crate) fn runtime_libs(
     target: &kode_target::TargetSpec,
 ) -> Result<Vec<PathBuf>, String> {
     if let Ok(p) = std::env::var("KODE_RT_LIB") {
-        return Ok(vec![PathBuf::from(p)]);
+        let path = PathBuf::from(p);
+        let bytes = std::fs::read(&path)
+            .map_err(|e| format!("cannot read the runtime archive {}: {e}", path.display()))?;
+        kode_target::check_layout(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        return Ok(vec![path]);
     }
 
     // Core plus networking, in the order the linker sees them. The third archive

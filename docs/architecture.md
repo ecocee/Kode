@@ -177,9 +177,13 @@ channels safe (ADR 0026).
 Two contracts are worth knowing:
 
 - **Layout and ABI.** The runtime exposes a marker string
-  (`kode-layout/abi=0006/list=list-v1/len=16/cap=24/data=32/hdr=16`) that the
-  compiler and `kode doctor` both check, so a mismatched runtime is refused
-  instead of misread. Changing that layout is an ABI change and needs an ADR.
+  (`kode-layout/abi=0006/layout=2/hdr=16/rc=0/kind=8/refmask=16/weakmask=24/weakrc=32/field=40/list=list-v1/len=16/cap=24/data=32/map=map-v1/mapptr=16`)
+  that the compiler and `kode doctor` both check, so a mismatched runtime is
+  refused instead of misread. The record covers the class base (fields at 40,
+  after the weak mask and weak count), lists and maps. The compiler compares
+  the whole record, including archives given through `KODE_RT_LIB` and pack
+  archives, not only the one embedded in the compiler. Changing that layout is
+  an ABI change and needs an ADR.
 - **Leak checks.** With `KODE_LEAK_CHECK=1`, the runtime counts live objects and
   reports any that survive to exit (`crates/kode-rt/src/lib.rs`). The conformance
   suite sets it for every run-pass program, so a retain/release regression fails
