@@ -99,13 +99,22 @@ impl<'a> Lowerer<'a> {
         if let Some(&idx) = self.checked.fn_index.get(name) {
             return self.fn_value(idx);
         }
-        let (offset, ty) = self
+        let (offset, ty, is_weak) = self
             .this_field(name)
             .expect("the type checker resolved this name");
         let this = Operand::Local(
             self.this_local
                 .expect("a field is only visible inside a method"),
         );
+        if is_weak {
+            let dst = self.new_temp(Ty::Ref);
+            self.emit(Inst::Call {
+                dst: Some(dst),
+                callee: Callee::Rt(RtFn::WeakGet),
+                args: vec![this, Operand::Int(offset as i64)],
+            });
+            return V::val(Operand::Local(dst));
+        }
         if let Some(scalar) = kode_sema::types::is_opt_scalar(&ty) {
             let vty = self.mty(&scalar);
             let dst = self.new_temp(vty);
@@ -135,12 +144,12 @@ impl<'a> Lowerer<'a> {
     }
 
     /// Offset and type of a field of the current class.
-    pub fn this_field(&self, name: &str) -> Option<(i32, Type)> {
+    pub fn this_field(&self, name: &str) -> Option<(i32, Type, bool)> {
         let ci = self.cur_class?;
         let fields = &self.checked.classes[ci].fields;
         let i = fields.iter().position(|f| f.name == name)?;
         let (offsets, _) = self.field_offsets(ci);
-        Some((offsets[i], fields[i].ty.clone()))
+        Some((offsets[i], fields[i].ty.clone(), fields[i].is_weak))
     }
 
     /// `|x: int| x * 2`: a heap object `[rc][kind][refmask][code][captures...]`.
@@ -183,7 +192,7 @@ impl<'a> Lowerer<'a> {
         let idx = self.strings.closure(spec);
         self.emit(Inst::Store {
             base: Operand::Local(obj),
-            offset: 24,
+            offset: 40,
             value: Operand::ClosureFn(idx),
         });
         for (i, (name, ty)) in info.captures.iter().enumerate() {
@@ -195,7 +204,7 @@ impl<'a> Lowerer<'a> {
             };
             self.emit(Inst::Store {
                 base: Operand::Local(obj),
-                offset: 32 + 8 * i as i32,
+                offset: 48 + 8 * i as i32,
                 value: op,
             });
         }
@@ -213,7 +222,7 @@ impl<'a> Lowerer<'a> {
         });
         self.emit(Inst::Store {
             base: Operand::Local(obj),
-            offset: 24,
+            offset: 40,
             value: Operand::FnVal(k),
         });
         self.owned(Operand::Local(obj))
@@ -637,7 +646,7 @@ impl<'a> Lowerer<'a> {
         self.emit(Inst::Load {
             dst: f,
             base: v,
-            offset: 24 + 8 * i as i32,
+            offset: 40 + 8 * i as i32,
             ty: load_ty,
         });
         match ty {
@@ -877,16 +886,21 @@ impl<'a> Lowerer<'a> {
         self.emit(Inst::Call {
             dst: Some(p),
             callee: Callee::Rt(RtFn::ObjNewClass),
-            args: vec![Operand::Int(2), Operand::Int(0), Operand::Int(0)],
+            args: vec![
+                Operand::Int(2),
+                Operand::Int(0),
+                Operand::Int(0),
+                Operand::Int(0),
+            ],
         });
         self.emit(Inst::Store {
             base: Operand::Local(p),
-            offset: 24,
+            offset: 40,
             value: value.clone(),
         });
         self.emit(Inst::Store {
             base: Operand::Local(p),
-            offset: 32,
+            offset: 48,
             value: Operand::Bool(true),
         });
         self.emit(Inst::Assign {
@@ -935,13 +949,13 @@ impl<'a> Lowerer<'a> {
         self.emit(Inst::Load {
             dst: value,
             base: r.clone(),
-            offset: 24,
+            offset: 40,
             ty: scalar,
         });
         self.emit(Inst::Load {
             dst: flag,
             base: r.clone(),
-            offset: 32,
+            offset: 48,
             ty: Ty::Bool,
         });
         self.term(Terminator::Goto(join));
@@ -1140,7 +1154,7 @@ impl<'a> Lowerer<'a> {
         });
         self.emit(Inst::Store {
             base: Operand::Local(p),
-            offset: 24,
+            offset: 40,
             value: Operand::Local(id),
         });
         self.owned(Operand::Local(p))
@@ -1237,7 +1251,7 @@ impl<'a> Lowerer<'a> {
             };
             self.emit(Inst::Store {
                 base: Operand::Local(p),
-                offset: 24 + 8 * i as i32,
+                offset: 40 + 8 * i as i32,
                 value: op,
             });
         }

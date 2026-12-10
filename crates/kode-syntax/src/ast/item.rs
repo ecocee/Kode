@@ -64,6 +64,7 @@ pub struct FieldDecl {
     pub name_span: Span,
     pub ty: TypeAnn,
     pub default: Option<Expr>,
+    pub is_weak: bool,
 }
 
 #[derive(Debug, Clone)]

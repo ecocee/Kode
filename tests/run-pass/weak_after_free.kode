@@ -1,0 +1,10 @@
+class Parent { name: string = "root" }
+class Child {
+    parent: weak Parent? = none
+}
+
+c = Child()
+p: Parent? = Parent()
+c.parent = p
+p = none
+print(c.parent == none)

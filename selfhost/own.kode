@@ -57,9 +57,9 @@ pub fn new_object(owned: Owned, count: int) -> int {
     return owned.counts.len() - 1
 }
 
-/// The field a byte offset names: the header is 24 bytes and a field is 8.
+/// The field a byte offset names: the header is 40 bytes and a field is 8.
 pub fn field_index(offset: int) -> int {
-    return (offset - 24) / 8
+    return (offset - 40) / 8
 }
 
 /// An object's reference fields and list items go with it: the object held one count of

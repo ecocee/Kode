@@ -45,6 +45,7 @@ pub enum TokenKind {
         Test,
         Spawn,
         Await,
+        Weak,
         // punctuation
     LParen,
         RParen,
@@ -238,6 +239,9 @@ pub fn token_name(kind: TokenKind) -> string {
         }
         TokenKind.Await => {
             name = "Await"
+        }
+        TokenKind.Weak => {
+            name = "Weak"
         }
         TokenKind.LParen => {
             name = "LParen"

@@ -234,6 +234,17 @@ pub class Types {
         ast.kid(owner, p)
         if c.peek() == TokenKind.Colon {
             c.advance()
+            if c.peek() == TokenKind.Weak {
+                c.fail(
+                    "E0416",
+                    "`weak` is not allowed on parameters",
+                    c.token_start(c.at),
+                    c.token_end(c.at),
+                    "remove `weak`; parameters are always strong references",
+                )
+                c.advance()
+                return
+            }
         } else {
             c.fail(
                 "E0111",

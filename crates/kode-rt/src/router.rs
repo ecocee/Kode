@@ -61,7 +61,7 @@ pub unsafe extern "C" fn kode_router_add(
     pattern: *mut Header,
     handler: usize,
 ) {
-    let id = *((router as *const i64).add(3));
+    let id = *((router as *const i64).add(5));
     let method = String::from_utf8_lossy(bytes(method)).to_ascii_uppercase();
     let pattern = String::from_utf8_lossy(bytes(pattern)).to_string();
     let segs = pattern_segments(&pattern);
@@ -171,7 +171,7 @@ unsafe fn put(map: *mut Header, key: &str, value: &str) {
 }
 
 unsafe fn set_field(obj: *mut Header, index: usize, value: *mut Header) {
-    *((obj as *mut *mut Header).add(3 + index)) = value;
+    *((obj as *mut *mut Header).add(5 + index)) = value;
 }
 
 unsafe fn build_request(
@@ -209,9 +209,9 @@ unsafe fn build_request(
 }
 
 unsafe fn read_response(resp: *mut Header) -> (i64, Vec<u8>, Vec<u8>) {
-    let status = *((resp as *const i64).add(3));
-    let body = *((resp as *const *mut Header).add(4));
-    let ctype = *((resp as *const *mut Header).add(5));
+    let status = *((resp as *const i64).add(5));
+    let body = *((resp as *const *mut Header).add(6));
+    let ctype = *((resp as *const *mut Header).add(7));
     let body = if body.is_null() {
         Vec::new()
     } else {
@@ -226,8 +226,8 @@ unsafe fn read_response(resp: *mut Header) -> (i64, Vec<u8>, Vec<u8>) {
 }
 
 unsafe fn read_error(err: *mut Header) -> (Vec<u8>, i64) {
-    let message = *((err as *const *mut Header).add(3));
-    let code = *((err as *const i64).add(4));
+    let message = *((err as *const *mut Header).add(5));
+    let code = *((err as *const i64).add(6));
     (
         if message.is_null() {
             Vec::new()
@@ -331,7 +331,7 @@ pub unsafe extern "C" fn kode_http_serve_tls_router(
 ) {
     let cert = crate::http::tls_path(cert, "certificate");
     let key = crate::http::tls_path(key, "private key");
-    let id = *((router as *const i64).add(3));
+    let id = *((router as *const i64).add(5));
     let (listener, config) = crate::http::tls_listener(port, &cert, &key);
     crate::http_wire::tls_event_loop(listener, config, move |req| {
         dispatch(id, &req.method, &req.target, &req.headers, &req.body)
@@ -344,7 +344,7 @@ pub unsafe extern "C" fn kode_http_serve_tls_router(
 /// `router` must be a valid `Router` object.
 #[no_mangle]
 pub unsafe extern "C" fn kode_http_serve_router(port: i64, router: *mut Header) {
-    let id = *((router as *const i64).add(3));
+    let id = *((router as *const i64).add(5));
     let port = checked_port(port);
     let listener = TcpListener::bind(("0.0.0.0", port))
         .unwrap_or_else(|e| fatal(&format!("cannot listen on port {port}: {e}")));
@@ -360,7 +360,7 @@ pub unsafe extern "C" fn kode_http_serve_router(port: i64, router: *mut Header) 
 /// `req` must be a valid `Request`.
 #[no_mangle]
 pub unsafe extern "C" fn kode_request_json(req: *mut Header) -> *mut Header {
-    let body = *((req as *const *mut Header).add(8));
+    let body = *((req as *const *mut Header).add(10));
     let text = match std::str::from_utf8(bytes(body)) {
         Ok(text) => text,
         Err(_) => {
@@ -394,11 +394,11 @@ pub unsafe extern "C" fn kode_response_new(
     ctype: *mut Header,
 ) -> *mut Header {
     let p = kode_obj_new(RESPONSE_FIELDS, RESPONSE_MASK);
-    *((p as *mut i64).add(3)) = status;
+    *((p as *mut i64).add(5)) = status;
     kode_retain(body);
-    *((p as *mut *mut Header).add(4)) = body;
+    *((p as *mut *mut Header).add(6)) = body;
     kode_retain(ctype);
-    *((p as *mut *mut Header).add(5)) = ctype;
+    *((p as *mut *mut Header).add(7)) = ctype;
     p
 }
 
@@ -410,10 +410,10 @@ pub unsafe extern "C" fn kode_response_new(
 pub unsafe extern "C" fn kode_response_text(body: *mut Header) -> *mut Header {
     let ctype = from_bytes(b"text/plain; charset=utf-8");
     let p = kode_obj_new(RESPONSE_FIELDS, RESPONSE_MASK);
-    *((p as *mut i64).add(3)) = 200;
+    *((p as *mut i64).add(5)) = 200;
     kode_retain(body);
-    *((p as *mut *mut Header).add(4)) = body;
-    *((p as *mut *mut Header).add(5)) = ctype;
+    *((p as *mut *mut Header).add(6)) = body;
+    *((p as *mut *mut Header).add(7)) = ctype;
     p
 }
 
@@ -433,8 +433,8 @@ pub unsafe extern "C" fn kode_response_json(value: *mut Header) -> *mut Header {
     let body = from_bytes(text.as_bytes());
     let ctype = from_bytes(b"application/json");
     let p = kode_obj_new(RESPONSE_FIELDS, RESPONSE_MASK);
-    *((p as *mut i64).add(3)) = 200;
-    *((p as *mut *mut Header).add(4)) = body;
-    *((p as *mut *mut Header).add(5)) = ctype;
+    *((p as *mut i64).add(5)) = 200;
+    *((p as *mut *mut Header).add(6)) = body;
+    *((p as *mut *mut Header).add(7)) = ctype;
     p
 }

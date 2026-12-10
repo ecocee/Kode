@@ -102,7 +102,7 @@ const RT: &[(RtFn, &str, &[&str], Option<&str>)] = &[
     (
         RtFn::ObjNewClass,
         "kode_obj_new_class",
-        &[I64, I64, I64],
+        &[I64, I64, I64, I64],
         Some(I64),
     ),
     (RtFn::ErrThrow, "kode_err_throw", &[I64], None),
@@ -116,6 +116,9 @@ const RT: &[(RtFn, &str, &[&str], Option<&str>)] = &[
     (RtFn::ChanSend, "kode_chan_send", &[I64, I64, I64], None),
     (RtFn::ChanRecv, "kode_chan_recv", &[I64], Some(I64)),
     (RtFn::ChanClose, "kode_chan_close", &[I64], None),
+    (RtFn::WeakSet, "kode_weak_set", &[I64, I64, I64], None),
+    (RtFn::WeakGet, "kode_weak_get", &[I64, I64], Some(I64)),
+    (RtFn::WeakDrop, "kode_weak_drop", &[I64], None),
 ];
 
 fn rt_entry(f: RtFn) -> (&'static str, &'static [&'static str], Option<&'static str>) {
@@ -423,7 +426,7 @@ impl<'a> Emitter<'a> {
                 let field = self.tmp();
                 let fnptr = self.tmp();
                 let _ = writeln!(self.out, "  {ptr} = inttoptr i64 {clo} to ptr");
-                let _ = writeln!(self.out, "  {field} = getelementptr i8, ptr {ptr}, i64 24");
+                let _ = writeln!(self.out, "  {field} = getelementptr i8, ptr {ptr}, i64 40");
                 let _ = writeln!(self.out, "  {code} = load i64, ptr {field}, align 8");
                 let _ = writeln!(self.out, "  {fnptr} = inttoptr i64 {code} to ptr");
                 let mut vals = vec![clo.clone()];

@@ -81,6 +81,14 @@ impl Parser {
                 .with_help(format!("write it like `{pname}: int`")));
             }
             self.bump();
+            if matches!(self.peek(), TokenKind::Weak) {
+                let sp = self.span();
+                self.bump();
+                return Err(
+                    Diagnostic::error("E0416", "`weak` is not allowed on parameters", sp)
+                        .with_help("remove `weak`; parameters are always strong references"),
+                );
+            }
             let ty = self.type_ann()?;
             params.push(Param {
                 name: pname,
@@ -196,6 +204,12 @@ impl Parser {
                 TokenKind::Ident(_) if matches!(self.peek_at(1), Some(TokenKind::Colon)) => {
                     let (fname, fspan) = self.ident("a field name")?;
                     self.bump(); // :
+                    let is_weak = if matches!(self.peek(), TokenKind::Weak) {
+                        self.bump();
+                        true
+                    } else {
+                        false
+                    };
                     let ty = self.type_ann()?;
                     let default = if matches!(self.peek(), TokenKind::Assign) {
                         self.bump();
@@ -208,6 +222,7 @@ impl Parser {
                         name_span: fspan,
                         ty,
                         default,
+                        is_weak,
                     });
                 }
                 other => {
@@ -294,6 +309,14 @@ impl Parser {
                 .with_help(format!("write it like `{pname}: int`")));
             }
             self.bump();
+            if matches!(self.peek(), TokenKind::Weak) {
+                let sp = self.span();
+                self.bump();
+                return Err(
+                    Diagnostic::error("E0416", "`weak` is not allowed on parameters", sp)
+                        .with_help("remove `weak`; parameters are always strong references"),
+                );
+            }
             let ty = self.type_ann()?;
             params.push(Param {
                 name: pname,

@@ -55,6 +55,7 @@ pub enum TokenKind {
     Test,
     Spawn,
     Await,
+    Weak,
     // punctuation
     LParen,
     RParen,
@@ -153,6 +154,7 @@ impl TokenKind {
             TokenKind::Test => "Test",
             TokenKind::Spawn => "Spawn",
             TokenKind::Await => "Await",
+            TokenKind::Weak => "Weak",
             TokenKind::LParen => "LParen",
             TokenKind::RParen => "RParen",
             TokenKind::LBrace => "LBrace",
@@ -245,6 +247,7 @@ pub fn keyword(word: &str) -> Option<TokenKind> {
         "test" => TokenKind::Test,
         "spawn" => TokenKind::Spawn,
         "await" => TokenKind::Await,
+        "weak" => TokenKind::Weak,
         _ => return None,
     })
 }
@@ -293,6 +296,7 @@ impl TokenKind {
             TokenKind::Test => "test",
             TokenKind::Spawn => "spawn",
             TokenKind::Await => "await",
+            TokenKind::Weak => "weak",
             TokenKind::LParen => "(",
             TokenKind::RParen => ")",
             TokenKind::LBrace => "{",

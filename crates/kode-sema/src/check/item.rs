@@ -281,6 +281,18 @@ impl Checker {
                     let ty = self.resolve_type(&p.ty).unwrap_or(Type::Int);
                     f.push((p.name.clone(), ty));
                 }
+                if f.len() > crate::types::MAX_OBJECT_FIELDS {
+                    self.errors.push(Diagnostic::error(
+                        "E0237",
+                        format!(
+                            "enum variant `{}` has {} fields; at most {} fields are supported",
+                            v.name,
+                            f.len(),
+                            crate::types::MAX_OBJECT_FIELDS
+                        ),
+                        v.name_span,
+                    ).with_help("split the payload across nested types or reduce the variant field count"));
+                }
                 fields.push(f);
             }
             self.enums[ei].fields = fields;
@@ -323,11 +335,44 @@ impl Checker {
                     ));
                 }
                 let ty = self.resolve_type(&f.ty).unwrap_or(Type::Int);
+                if f.is_weak {
+                    let is_class = match &ty {
+                        Type::Class(_) => true,
+                        Type::Opt(inner) => matches!(inner.as_ref(), Type::Class(_)),
+                        _ => false,
+                    };
+                    if !is_class {
+                        self.errors.push(Diagnostic::error(
+                            "E0415",
+                            format!(
+                                "`weak` can only be used on class fields, not `{}`",
+                                ty.name()
+                            ),
+                            f.name_span,
+                        ));
+                    }
+                }
                 fields.push(FieldInfo {
                     name: f.name.clone(),
                     ty,
                     default: f.default.clone(),
+                    is_weak: f.is_weak,
                 });
+            }
+            if fields.len() > crate::types::MAX_OBJECT_FIELDS {
+                self.errors.push(
+                    Diagnostic::error(
+                        "E0237",
+                        format!(
+                            "class `{}` has {} fields; at most {} fields are supported",
+                            c.name,
+                            fields.len(),
+                            crate::types::MAX_OBJECT_FIELDS
+                        ),
+                        c.name_span,
+                    )
+                    .with_help("split the fields across nested classes or reduce the field count"),
+                );
             }
             self.classes[ci].fields = fields;
         }

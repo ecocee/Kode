@@ -235,9 +235,9 @@ fn read_chunked(reader: &mut impl BufRead) -> Result<Vec<u8>, String> {
 
 unsafe fn response(status: i64, body: &[u8], headers: *mut Header) -> *mut Header {
     let p = kode_obj_new(3, 0b110);
-    *((p as *mut i64).add(3)) = status;
-    *((p as *mut *mut Header).add(4)) = from_external(body);
-    *((p as *mut *mut Header).add(5)) = headers;
+    *((p as *mut i64).add(5)) = status;
+    *((p as *mut *mut Header).add(6)) = from_external(body);
+    *((p as *mut *mut Header).add(7)) = headers;
     p
 }
 

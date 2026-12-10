@@ -110,6 +110,9 @@ pub fn keyword_of(word: string) -> TokenKind {
         "await" => {
             kind = TokenKind.Await
         }
+        "weak" => {
+            kind = TokenKind.Weak
+        }
         // Anything else stays an identifier, which is what `kind` starts as.
         _ => {}
     }

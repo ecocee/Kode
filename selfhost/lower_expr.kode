@@ -2,7 +2,7 @@
 // operand the statement walk can use.
 
 from "./ast" import Ast
-from "./classes" import defaulted, find_class, find_field, find_method, ref_mask, slot_of
+from "./classes" import defaulted, find_class, find_field, find_method, ref_mask, slot_of, weak_mask
 from "./consts" import find_const
 from "./lower_core" import Builder
 from "./mir" import Instr, Operand, Piece, Value
@@ -243,7 +243,7 @@ fn lower_new(b: Builder, ci: int) -> Operand {
         return Operand(value: Value(kind: "?"))
     }
     object = b.temp("", "ref")
-    b.emit(Instr(kind: "call", dest: object, callee: "rt::ObjNewClass", args: [int_operand(info.fields.len()), int_operand(ref_mask(info)), int_operand(7)]))
+    b.emit(Instr(kind: "call", dest: object, callee: "rt::ObjNewClass", args: [int_operand(info.fields.len()), int_operand(ref_mask(info)), int_operand(7), int_operand(weak_mask(info))]))
     for field in info.fields {
         b.emit(Instr(kind: "store", args: [Operand(is_temp: true, index: object), Operand(value: lower_literal(b, field.ast, field.default_node))], offset: field.offset))
     }

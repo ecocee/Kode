@@ -149,7 +149,7 @@ fn lower_closure(
         lw.emit(Inst::Load {
             dst: id,
             base: Operand::Local(clo),
-            offset: 32 + 8 * i as i32,
+            offset: 48 + 8 * i as i32,
             ty: *ty,
         });
     }
@@ -223,7 +223,7 @@ fn make_thunk(checked: &Checked, idx: usize) -> MirFunc {
         insts.push(Inst::Load {
             dst: id,
             base: Operand::Local(0),
-            offset: 24 + 8 * i as i32,
+            offset: 40 + 8 * i as i32,
             ty: t,
         });
         args.push(Operand::Local(id));

@@ -229,7 +229,7 @@ fn declare_class(ast: Ast, names: Names, diags: [Diag], id: int) {
         names.generic_params.add(one)
     }
     declare_generic_methods(ast, diags, id)
-    declare_fields(ast, diags, id)
+    declare_fields(ast, names, diags, id)
     declare_field_params(ast, diags, id)
 }
 
@@ -288,12 +288,14 @@ fn declare_field_params(ast: Ast, diags: [Diag], id: int) {
     }
 }
 
-fn declare_fields(ast: Ast, diags: [Diag], id: int) {
+fn declare_fields(ast: Ast, names: Names, diags: [Diag], id: int) {
     seen: [string] = []
+    field_count = 0
     for kid in ast.nodes[id].kids {
         if ast.nodes[kid].kind != "Field" {
             continue
         }
+        field_count = field_count + 1
         name = ast.attr_text(kid, "name")
         if seen.contains(name) {
             message = "the field `${name}` appears twice"
@@ -301,7 +303,32 @@ fn declare_fields(ast: Ast, diags: [Diag], id: int) {
         } else {
             seen.add(name)
         }
+        if ast.weak_fields.contains(kid) {
+            type_name = ""
+            is_class = false
+            for part in ast.nodes[kid].kids {
+                kind = ast.nodes[part].kind
+                if kind.slice(0, 4) == "Type" {
+                    type_name = ast.src.slice(ast.nodes[part].start, ast.nodes[part].end)
+                }
+            }
+            if type_name.ends_with("?") {
+                base = type_name.slice(0, type_name.len() - 1)
+                is_class = names.classes.contains(base)
+            } else {
+                is_class = names.classes.contains(type_name)
+            }
+            if not is_class {
+                message = "`weak` can only be used on class fields, not `${type_name}`"
+                diag_at(ast, diags, "E0415", message, kid, "name_span", "")
+            }
+        }
     }
+    if field_count > 63 {
+        message = "class `${ast.attr_text(id, "name")}` has ${field_count} fields; at most 63 fields are supported"
+        diag_at(ast, diags, "E0237", message, id, "name_span", "split the fields across nested classes or reduce the field count")
+    }
+
 }
 
 fn declare_named(ast: Ast, names: Names, diags: [Diag], id: int) {

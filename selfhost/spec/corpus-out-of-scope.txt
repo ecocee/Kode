@@ -84,6 +84,9 @@ collections_memory.kode	an assignment to something other than a name
 collections_memory.kode	a statement that is not a call
 collections_memory.kode	an index on a value this slice cannot type
 collections_memory.kode	a `len` of a `?`
+concurrency_stress.kode	statement `For`
+concurrency_stress.kode	a list whose elements this slice cannot type
+concurrency_stress.kode	a `for` over a value this slice cannot type
 control_flow.kode	statement `For`
 enum_is.kode	a parameter of type `Shape`
 enum_is.kode	an expression of kind `Is`
@@ -325,3 +328,6 @@ tasks.kode	an expression of kind `Catch`
 variables_scope.kode	`z` holding a `float`
 variables_scope.kode	a read of `z`, which this slice cannot bind
 variables_scope.kode	statement `For`
+weak_after_free.kode	`parent` holding a `str`
+weak_after_free.kode	an expression of kind `None`
+weak_parent.kode	an expression of kind `Unwrap`

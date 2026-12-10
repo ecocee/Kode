@@ -82,7 +82,7 @@ jobs:
       matrix:
         include:
           - name: linux-x86_64
-            os: ubuntu-latest
+            os: ubuntu-24.04
             arch: x86_64
           # Native arm64 runner. Public repositories only; see docs/platforms.md.
           - name: linux-aarch64
@@ -187,6 +187,11 @@ jobs:
 
       - name: Test (with leak checks)
         run: cargo test --workspace
+        env:
+          KODE_LEAK_CHECK: "1"
+
+      - name: Memory management regressions
+        run: cargo test -p kode-cli --test memory_safety
         env:
           KODE_LEAK_CHECK: "1"
 
@@ -306,7 +311,7 @@ jobs:
   # a parity regression the moment it lands, not to test four architectures of it.
   selfhost:
     name: selfhost (stage0 -> stage1 -> parse -> check -> mir -> run -> report -> corpus)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # The port can hang on a program it mis-lowers, so the job has a ceiling
     # rather than the runner's six hours.
     timeout-minutes: 30
@@ -432,7 +437,7 @@ jobs:
       matrix:
         include:
           - platform: linux-x86_64
-            runner: ubuntu-latest
+            runner: ubuntu-24.04
             asset_os: linux
             asset_arch: x86_64
           - platform: macos-arm64
