@@ -11,7 +11,7 @@ them.
 | --- | --- | --- | --- | --- |
 | 0 | Decisions, spec 11, link check, boundaries | `docs/restructure-phase-0` | [#41](https://github.com/ecocee/Kode/pull/41) | In review |
 | 1 | Documentation hierarchy | `docs/restructure-phase-1` | — | Checklist ready |
-| 2 | Test organization | `test/restructure-phase-2` | — | Blocked on phase 1 |
+| 2 | Test organization | `test/restructure-phase-2` | — | Checklist ready |
 | 3 | Runtime subsystems | `refactor/runtime-subsystems` | — | Blocked on phase 2 |
 | 4 | Kode-source standard library | `feat/std-source-library` | — | Blocked on phase 3 |
 | 5 | Examples and release integration | `chore/examples-release` | — | Blocked on phase 4 |
@@ -312,3 +312,115 @@ renderer that silently drops a page is not a passing check.
 | ADR links to `../PLAN-v1.md` break | Update the ADRs listed above; the link checker catches the rest |
 | Changelog history gets noisy | Update only the path text; do not rewrite entries |
 | Wiki links break | Wiki uses absolute GitHub URLs; check after the PR, do not publish here |
+
+
+---
+
+# Phase 2 checklist — test organization
+
+This is the exact plan for `test/restructure-phase-2`. **Nothing here has been
+executed.** The goal is one predictable location and one command per suite.
+
+## 1. Current test surfaces (evidence)
+
+| Surface | Location | Runner |
+| --- | --- | --- |
+| Language run-pass | `tests/run-pass/*.kode` + `*.out` | `crates/kode-cli/tests/conformance.rs::run_pass` |
+| Language compile-fail | `tests/compile-fail/*.kode` + `*.err` | `conformance.rs::compile_fail` |
+| `kode test` blocks | `tests/kode-test/*.kode` | `conformance.rs::kode_test_command` |
+| Compile-pass | `tests/compile-pass/*.kode` | **no runner today** (only docs mention it) |
+| Runtime / memory | `crates/kode-cli/tests/memory_safety.rs` | `cargo test -p kode-cli --test memory_safety` |
+| LLVM conformance | `crates/kode-cli/tests/llvm_conformance.rs` | `cargo test -p kode-cli --test llvm_conformance` |
+| HTTP client | `crates/kode-cli/tests/http_client.rs` | `cargo test -p kode-cli --test http_client` |
+| HTTP router | `crates/kode-cli/tests/router_server.rs` | runs `examples/api.kode` |
+| PostgreSQL client | `crates/kode-cli/tests/pg_client.rs` | needs `KODE_TEST_PG_URL` |
+| Loose integration programs | `tests/db_postsleep.kode`, `tests/pg_pool_test.kode` | manual, not discovered |
+| HTTP server fixture | `tests/http/server.kode` | manual, referenced by `docs/spec/13-stdlib.md` |
+
+## 2. Exact `git mv` list
+
+```sh
+mkdir -p tests/integration/http
+git mv tests/db_postsleep.kode tests/integration/db_postsleep.kode
+git mv tests/pg_pool_test.kode tests/integration/pg_pool_test.kode
+git mv tests/http/server.kode tests/integration/http/server.kode
+rmdir tests/http
+```
+
+Do not move `tests/run-pass/`, `tests/compile-fail/`, `tests/compile-pass/` or
+`tests/kode-test/`. Their paths are part of the conformance contract.
+
+## 3. New files
+
+- `tests/README.md` — one table: suite, command, what it needs (service, env
+  var, platform), and the approximate run time.
+- `tests/std/README.md` — the rule for standard-library tests: one folder per
+  module, one `.kode` file per behavior, optional `.out`, same format as
+  `run-pass`. Do not create empty module folders.
+
+## 4. Code and harness changes
+
+| File | Change |
+| --- | --- |
+| `crates/kode-cli/tests/conformance.rs` | Add a `compile_pass` test that runs `kode check --strict` on every `tests/compile-pass/*.kode` and fails on any error. This closes the gap where the folder exists but nothing runs it. |
+| `crates/kode-cli/tests/conformance.rs` | No path constant change: `tests_dir` already resolves `../../tests`. Integration files are not discovered, so the move does not change the harness. |
+| `tests/integration/pg_pool_test.kode` | Update the header command to the new path. |
+| `docs/spec/13-stdlib.md` | `kode run tests/http/server.kode -- 8080` → `kode run tests/integration/http/server.kode -- 8080`. |
+| `docs/design/testing.md` | Replace the flat table with the same table as `tests/README.md`; point `compile-pass` at the new `conformance.rs` test. |
+| `crates/kode-cli/tests/pg_client.rs` | No path change: it writes a temporary `.kode` file. Confirm after the move. |
+| `crates/kode-cli/tests/http_client.rs` | No path change: it writes a temporary `.kode` file. Confirm after the move. |
+| `crates/kode-cli/tests/router_server.rs` | No path change: it runs `examples/api.kode`. Confirm after the move. |
+
+## 5. Scripts and CI
+
+| File | Change |
+| --- | --- |
+| `scripts/status.sh` | No change. It counts `tests/run-pass` and `tests/compile-fail` only. Do not add integration programs to the Kode line count. |
+| `scripts/selfhost.sh` | No change. `CORPUS` is `tests/run-pass tests/compile-fail examples benchmarks selfhost/spec`. |
+| `.github/workflows/ci.yml` | No path change. `cargo test --workspace` picks up the new `compile_pass` test. The `kode fmt tests/run-pass examples --check` line stays. |
+| `.github/workflows/ci.yml` | Optional: add `cargo test -p kode-cli --test conformance compile_pass` as a named step only if the job log needs clarity. The workspace run already covers it. |
+| `benchmarks/leaks/run.sh` | Comment says the leak programs must not live in `tests/run-pass`. No change. |
+
+## 6. Documentation links after the move
+
+- `docs/spec/13-stdlib.md` — the `tests/http/server.kode` example path.
+- `docs/design/testing.md` — all example paths.
+- `docs/self-hosting.md` — counts stay; paths `tests/run-pass` and
+  `tests/compile-fail` do not move.
+- `docs/KODE_AUDIT.md` — historical paths; do not rewrite the dated snapshot.
+- `docs/audits/repository-audit.md` after Phase 1 — historical snapshot; leave it.
+
+## 7. Validation (must all pass before opening the PR)
+
+```sh
+cargo fmt --all --check
+cargo build --workspace
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test -p kode-cli --test conformance
+cargo test -p kode-cli --test memory_safety
+./target/debug/kode fmt tests/run-pass examples --check
+./scripts/selfhost.sh readiness
+python3 scripts/check-links.py
+./scripts/status.sh --check
+python3 scripts/site_status.py --check
+```
+
+Then run one integration file by hand to prove the new path works:
+
+```sh
+KODE_TEST_PG_URL='postgres://bench:bench@127.0.0.1:55432/kode_bench?sslmode=disable' \
+  ./target/debug/kode run tests/integration/pg_pool_test.kode
+./target/debug/kode run tests/integration/http/server.kode -- 8080
+```
+
+A skipped or deleted integration test is a failure, not a pass.
+
+## 8. Risks
+
+| Risk | Mitigation |
+| --- | --- |
+| The new `compile_pass` test exposes a file that does not compile | Fix the file or the compiler; do not delete the test |
+| A doc still points at `tests/http/server.kode` | `scripts/check-links.py` does not check code spans; grep for the old path before opening the PR |
+| Integration files are picked up by a future glob | Keep the harness explicit: only `run-pass`, `compile-fail`, `compile-pass`, `kode-test` are discovered |
+| CI time grows | The new test is small; keep the 40-minute job timeout |
