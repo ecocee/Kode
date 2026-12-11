@@ -759,3 +759,15 @@ jobs:
             $p = Get-Content -LiteralPath $pidFile
             Stop-Process -Id $p -Force -ErrorAction SilentlyContinue
           }
+
+
+  # Every relative link in tracked Markdown resolves. This is cheap and it
+  # catches a moved page that left a reader with a dead link.
+  links:
+    name: documentation links resolve
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
+      - name: Check relative links
+        run: python3 scripts/check-links.py

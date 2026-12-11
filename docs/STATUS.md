@@ -23,7 +23,7 @@ describes.
 | Run-pass / compile-fail programs | 66 / 121 |
 | Run-pass programs the self-hosted walk lowers end to end | 9 / 66 (57 recorded as out of scope) |
 | Error codes | 98, the same set in the compiler and in `docs/errors/index.md` |
-| Architecture decisions | 49 |
+| Architecture decisions | 54 |
 | Spec chapters | 13 |
 <!-- generated:facts:end -->
 
