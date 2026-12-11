@@ -18,7 +18,7 @@
 <!-- Name the test that would fail without this change. -->
 
 - [ ] Added or updated a test (`tests/run-pass/`, `tests/compile-fail/`, or a Rust test)
-- [ ] If behaviour changed: `CHANGELOG.md` and the matching `docs/spec/` chapter are updated
+- [ ] If behaviour changed: `CHANGELOG.md` and the matching `docs/reference/spec/` chapter are updated
 - [ ] If this is a language change: an ADR in `docs/adr/` is included
 
 ## Validation commands

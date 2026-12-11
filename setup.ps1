@@ -9,7 +9,7 @@
 #
 # The installers come from winget. Windows shows its normal permission prompt
 # for the machine-wide LLVM package; accept it. Linux and macOS use their own
-# package manager instead (see docs/install.md).
+# package manager instead (see docs/guides/install.md).
 #
 # Options:
 #   -Version <tag>     install a specific Kode release

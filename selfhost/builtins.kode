@@ -4,7 +4,7 @@
 // `crates/kode-sema/src/std_fns.rs` is the source (AGENTS.md: one row per
 // function), with the prelude and module names from `check/` and `modules.rs`. The
 // port cannot read that table, so this one mirrors it. A `const` cannot hold a list
-// (docs/PLAN-self-hosting.md), so the table is a field: one instance is built per
+// (docs/planning/PLAN-self-hosting.md), so the table is a field: one instance is built per
 // checker, and `has` is what a name lookup asks.
 
 pub class Builtins {

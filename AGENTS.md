@@ -1,6 +1,6 @@
 # Instructions for AI agents working on Kode
 
-Kode is a statically typed language compiled to small native binaries. The compiler is written in Rust and emits textual LLVM IR (Cranelift was removed; `--backend=cranelift` is refused). Memory is reference counted. Each program is one self-contained binary with only the runtime functions it uses. Read `README.md`, then `docs/PLAN-v1.md` (the current plan), before changing anything.
+Kode is a statically typed language compiled to small native binaries. The compiler is written in Rust and emits textual LLVM IR (Cranelift was removed; `--backend=cranelift` is refused). Memory is reference counted. Each program is one self-contained binary with only the runtime functions it uses. Read `README.md`, then `docs/planning/PLAN-v1.md` (the current plan), before changing anything.
 
 The maintainer works under 10 hours a week alone. Keep every change small, tested and reviewable.
 
@@ -34,12 +34,12 @@ Paths below were true when this file was last checked. If one is wrong, fix this
 | closures, channels, tasks | ADRs 0026, 0028; `kode-mir`, `kode-rt` |
 | `kode test` runner | `crates/kode-mir/src/lower/tests.rs`, `crates/kode-cli/src/main.rs` |
 | imports, packages, `kode.toml`, `kode.lock` | `crates/kode-cli/src/driver.rs`, `source.rs` |
-| `kode fmt`, `kode explain` | `crates/kode-cli/src/fmt.rs`, `explain.rs` (reads `docs/errors/index.md`) |
+| `kode fmt`, `kode explain` | `crates/kode-cli/src/fmt.rs`, `explain.rs` (reads `docs/reference/errors/index.md`) |
 | `kode tokens` / `kode ast` dumps (the self-hosting oracles) | `crates/kode-syntax/src/dump.rs`, `dump/ast.rs` |
-| the bootstrap harness | `scripts/selfhost.sh` (plan: `docs/PLAN-self-hosting.md`) |
+| the bootstrap harness | `scripts/selfhost.sh` (plan: `docs/planning/PLAN-self-hosting.md`) |
 | the self-hosted compiler (S1 lexer) | `selfhost/` — `tokens.kode`, `keywords.kode`, `bytes.kode`, `strings.kode`, `lexer.kode`, `dump.kode`, `main.kode`; cases in `selfhost/spec/`; parity via `./scripts/selfhost.sh stage1` |
 | the port's MIR lowering (S4) | `selfhost/lower_core.kode` (the builder), `lower_stmt.kode`, `lower_expr.kode`, `ops.kode`, `lower.kode` (functions, classes, `main`), `classes.kode` (the class table: offsets, defaults, method shapes), `consts.kode` (the const table, inlined at use), `pieces.kode` (interpolation, holes, literals, call arguments), `lists.kode` (list element kinds and the line an index passes); the dump is `mir.kode`, the interpreter `eval.kode` with the values and shadow counts in `own.kode`; the module graph it lowers is `modules.kode` (`Loaded.order` is the oracle's post-order); multi-file cases in `selfhost/spec/modules/`; gates via `./scripts/selfhost.sh mir\|run\|modules\|own\|report\|corpus`; `selfhost/spec/own/` is the ownership stress set |
-| language server | `kode lsp` in `kode-cli`; editor setup in `docs/editors.md` |
+| language server | `kode lsp` in `kode-cli`; editor setup in `docs/guides/editors.md` |
 | `kode doc` and the docs site | `docs/site/build.sh` |
 | PostgreSQL client | `crates/kode-rt/src/pg.rs` (API, handles, JSON results), `pg_wire.rs` (protocol, SCRAM), `sha256.rs` + `base64.rs` (SCRAM hashing) |
 | LLVM IR and machine code | `crates/kode-llvm/src/lower.rs`, `clang.rs` |
@@ -47,18 +47,18 @@ Paths below were true when this file was last checked. If one is wrong, fix this
 | runtime functions | `crates/kode-rt/src/` (object, string, list, map, error, io, and others); register new ones in `kode-mir/src/ir.rs` (`RtFn`) and `crates/kode-llvm/src/lower.rs` (`RT`) |
 | benchmarks and measurements | `benchmarks/`, `benchmarks/report.md` |
 | third-party notices in a release | `scripts/third-party-notices.py` (the generator), `THIRD-PARTY-NOTICES.md` (generated — regenerate, never hand-edit; CI checks it) |
-| the one-line installers | `install.sh` (macOS/Linux), `install.ps1` (Windows); they consume the release layout in `.github/workflows/release.yml` — `docs/install.md` and `docs/releasing.md` describe the same contract, change them together |
+| the one-line installers | `install.sh` (macOS/Linux), `install.ps1` (Windows); they consume the release layout in `.github/workflows/release.yml` — `docs/guides/install.md` and `docs/operations/releasing.md` describe the same contract, change them together |
 | licensing, trademark and community docs | `LICENSE` (unmodified Apache-2.0 — do not fill in the appendix), `TRADEMARKS.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` |
 
 ## Rules
 
 1. **Tests first.** A new feature starts as a `.kode` file with a `.out` file in `tests/run-pass/`, or a `.kode` file with an `.err` file (the error code) in `tests/compile-fail/`. A run-pass program that writes to stderr adds a `name.err` with the expected text: `llvm_conformance` compares it exactly, and programs without one must keep stderr empty.
-2. **Every error has a stable code** (`E0xxx`, warnings `W0xxx`) and a hint. Add new codes to `docs/errors/index.md`, and make sure `kode explain` works for them.
+2. **Every error has a stable code** (`E0xxx`, warnings `W0xxx`) and a hint. Add new codes to `docs/reference/errors/index.md`, and make sure `kode explain` works for them.
 3. **Do not change language behavior without an ADR** in `docs/adr/` (context, decision, alternatives, consequences).
 4. **Only MIR reaches the backend.** Do not read the AST in `kode-llvm`.
 5. **Strings and objects are reference counted.** Follow the ownership rules at the top of `crates/kode-mir/src/lower/mod.rs`. `cargo test` must still report no leaks. Never loosen, skip or delete a leak check or a failing test to get green.
 6. Keep files under about 500 lines; split by idea.
-7. **Docs never lag the compiler.** When behavior changes, update in the same change: `README.md`, `CHANGELOG.md`, `docs/ROADMAP.md`, `docs/PLAN-v1.md`, `docs/cheatsheet.md` and the relevant `docs/spec/` chapter.
+7. **Docs never lag the compiler.** When behavior changes, update in the same change: `README.md`, `CHANGELOG.md`, `docs/planning/ROADMAP.md`, `docs/planning/PLAN-v1.md`, `docs/reference/cheatsheet.md` and the relevant `docs/reference/spec/` chapter.
 8. **No claim without a measurement.** Performance, memory and binary-size claims need before/after numbers in `benchmarks/report.md`. Do not merge an optimization without them.
 9. **Keep compatibility.** `--format=json` diagnostics stay backward compatible, and `kode fmt` output stays stable unless an ADR says otherwise.
 10. **Stay in scope.** Make the smallest change that passes the tests. No refactors outside the task.

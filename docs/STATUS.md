@@ -22,7 +22,7 @@ describes.
 | Kode in the port, examples and tests | 17563 lines |
 | Run-pass / compile-fail programs | 66 / 121 |
 | Run-pass programs the self-hosted walk lowers end to end | 9 / 66 (57 recorded as out of scope) |
-| Error codes | 98, the same set in the compiler and in `docs/errors/index.md` |
+| Error codes | 98, the same set in the compiler and in `docs/reference/errors/index.md` |
 | Architecture decisions | 55 |
 | Spec chapters | 13 |
 <!-- generated:facts:end -->
@@ -42,7 +42,7 @@ describes.
 | Database | PostgreSQL client: SCRAM-SHA-256, opportunistic TLS, pooling | ADR 0033 |
 | Tooling | `run`, `build`, `check`, `test`, `fmt`, `explain`, `doctor`, `target`, `doc`, LSP | `crates/kode-cli/tests/` |
 | Packages | `kode.toml`, `kode.lock`, path dependencies, `add` / `remove` / `install` | ADR 0022, `tests/packages.rs` |
-| Targets | macOS arm64 and Linux x86-64 release artifacts; runtime packs for linux-aarch64 (gnu and musl), linux-x86_64, macos-arm64, windows-x86_64 | `tools/packs/`, `docs/platforms.md` |
+| Targets | macOS arm64 and Linux x86-64 release artifacts; runtime packs for linux-aarch64 (gnu and musl), linux-x86_64, macos-arm64, windows-x86_64 | `tools/packs/`, `docs/reference/platforms.md` |
 
 ## Limits
 
@@ -88,7 +88,7 @@ cargo fmt --all --check
 The suite runs compiled programs with `KODE_LEAK_CHECK=1`, so a reference-count
 regression fails a test instead of surviving to a release. `tools/size-gate.sh`
 checks the compiler, the SDK and each runtime pack against the budgets in
-`docs/toolchain.md`.
+`docs/guides/toolchain.md`.
 
 ## Known technical debt
 

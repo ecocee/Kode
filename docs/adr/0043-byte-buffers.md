@@ -78,7 +78,7 @@ promotion and mixing rules, LLVM `i8`/`i32` widths, overflow semantics and
 printing. That is a language change large enough for its own ADR, and none of it is
 needed to read bytes: `get` returns an `int` in `0..=255` and `set` accepts one.
 The remaining half of the packet is tracked as **WP-08b** in
-`docs/PLAN-self-hosting.md` and stays `E0303` on purpose.
+`docs/planning/PLAN-self-hosting.md` and stays `E0303` on purpose.
 
 ## Consequences
 

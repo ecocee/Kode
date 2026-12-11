@@ -1,4 +1,4 @@
-// The self-hosted lexer (stage S1 of docs/PLAN-self-hosting.md).
+// The self-hosted lexer (stage S1 of docs/planning/PLAN-self-hosting.md).
 //
 // It is the same scanner as `crates/kode-syntax/src/lexer.rs`: same tokens,
 // same spans, same error codes and the same recovery, so a file that fails

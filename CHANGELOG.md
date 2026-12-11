@@ -55,7 +55,7 @@ language: a patch release fixes bugs, a minor release may add syntax.
   an editor that writes a BOM failed before its first token. The mark is now
   skipped; a mark anywhere else is still an error.
 - **An oversized `0x` / `0b` / `0o` literal reports `E0005`.** It said
-  `E0006: this is not a valid number`, while `docs/errors/index.md` defines
+  `E0006: this is not a valid number`, while `docs/reference/errors/index.md` defines
   `E0005` as "integer literal is too large" and a decimal literal already used
   it; `kode explain E0005` now matches what the compiler prints. A prefix with
   no digits after it stays `E0006`.
@@ -159,8 +159,8 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
   The release layout is now a documented contract rather than a convention:
   `kode-v<tag>-<os>-<arch>.tar.gz` plus `SHA256SUMS.txt`, with the binary at
-  the archive root. `docs/install.md` documents it from the user's side and
-  `docs/releasing.md` from the publisher's. The installers accept the
+  the archive root. `docs/guides/install.md` documents it from the user's side and
+  `docs/operations/releasing.md` from the publisher's. The installers accept the
   `hash  name` and `hash *name` forms the three build machines produce.
 
   Verified on macOS 27.2 arm64 against the published `v0.3.6` release:
@@ -1119,14 +1119,14 @@ language: a patch release fixes bugs, a minor release may add syntax.
   payloads with `match` destructuring, `is` and narrowing, plus generic classes by
   monomorphization. Design and slice order only — no compiler or runtime change
   yet; each slice stays its own reviewable commit.
-- **A lexer written in Kode** (S1 of `docs/PLAN-self-hosting.md`).
+- **A lexer written in Kode** (S1 of `docs/planning/PLAN-self-hosting.md`).
   `selfhost/lexer.kode` scans source into tokens with the same spans, escapes,
   error codes and recovery as `crates/kode-syntax/src/lexer.rs`;
   `./scripts/selfhost.sh stage1` builds it with Stage 0 and reports **184 of 184**
   token dumps byte-identical over the corpus plus `selfhost/spec`. `ast` and the
   later commands exit 2 until the parser lands (S2).
 - **The self-hosting harness and its oracles** (S0 of
-  `docs/PLAN-self-hosting.md`). `kode tokens` and `kode ast` print a stable,
+  `docs/planning/PLAN-self-hosting.md`). `kode tokens` and `kode ast` print a stable,
   diffable dump — token kind, text, byte span, line and column, or the tree with
   its spans — in text or with `--format=json`, and `scripts/selfhost.sh
   stage0|stage1|stage2|compare` dumps the whole corpus through them, checks

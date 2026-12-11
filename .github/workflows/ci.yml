@@ -84,7 +84,7 @@ jobs:
           - name: linux-x86_64
             os: ubuntu-24.04
             arch: x86_64
-          # Native arm64 runner. Public repositories only; see docs/platforms.md.
+          # Native arm64 runner. Public repositories only; see docs/reference/platforms.md.
           - name: linux-aarch64
             os: ubuntu-24.04-arm
             arch: aarch64
@@ -303,7 +303,7 @@ jobs:
           cat "$tmp/log"
           exit 1
 
-  # The self-hosting harness (docs/PLAN-self-hosting.md). Stage 0 records the
+  # The self-hosting harness (docs/planning/PLAN-self-hosting.md). Stage 0 records the
   # oracle, Stage 0 then compiles the Kode port, and the two token dumps must
   # agree byte for byte on every corpus file. The parser is compared too, over
   # the whole compile-fail corpus, so what S2 refuses cannot drift. One runner is

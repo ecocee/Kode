@@ -1,5 +1,5 @@
 //! `kode tokens` and `kode ast` are the oracles the self-hosted compiler is
-//! compared against (`docs/PLAN-self-hosting.md` §5), so the output is checked
+//! compared against (`docs/planning/PLAN-self-hosting.md` §5), so the output is checked
 //! byte for byte here: a change to it is a change to that contract.
 
 use std::path::PathBuf;

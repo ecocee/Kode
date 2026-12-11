@@ -1,61 +1,53 @@
 # Kode documentation
 
-One page that tells you which page to read. If you are new, start with the
-[README](../README.md) and the [cheat sheet](cheatsheet.md); everything else can
-wait until you need it.
+Start with the [project README](../README.md) and the
+[cheat sheet](reference/cheatsheet.md). This page is the map of everything else.
 
-The repository restructure is tracked in
-[REPOSITORY_RESTRUCTURE.md](REPOSITORY_RESTRUCTURE.md). The full documentation
-rules are in [documentation-conventions.md](documentation-conventions.md).
+| Section | What it holds | Entry point |
+| --- | --- | --- |
+| Guides | install, packages, editors, toolchain | [guides/](guides/README.md) |
+| Reference | the language spec, error codes, platforms | [reference/](reference/README.md) |
+| Architecture | compiler, runtime, memory, tests, self-hosting | [architecture/](architecture/README.md) |
+| Decisions | one ADR per design choice | [adr/](adr/README.md) |
+| Audits | dated evidence snapshots | [audits/](audits/README.md) |
+| Planning | roadmaps, plans and proposals | [planning/](planning/README.md) |
+| Operations | releasing, CI, sanitizers | [operations/](operations/README.md) |
+| Status | what is implemented today | [STATUS.md](STATUS.md) |
 
-## Guides
+## Common tasks
 
 | I want to… | Read |
 | --- | --- |
-| go from an empty machine to a deployed binary | [getting-started.md](getting-started.md) |
-| install, pin a version, upgrade, uninstall | [install.md](install.md) |
-| add a dependency, or understand `kode.toml` | [packages.md](packages.md) |
-| learn the language in one page | [cheatsheet.md](cheatsheet.md) |
-| read the exact syntax and semantics | [spec/](spec/) |
-| try real programs | [examples/](../examples/README.md) |
-| use my editor, completion and rename | [editors.md](editors.md) |
+| go from an empty machine to a running program | [guides/getting-started.md](guides/getting-started.md) |
+| install, pin a version, upgrade, uninstall | [guides/install.md](guides/install.md) |
+| add a dependency, or understand `kode.toml` | [guides/packages.md](guides/packages.md) |
+| learn the language in one page | [reference/cheatsheet.md](reference/cheatsheet.md) |
+| read the exact syntax and semantics | [reference/spec/](reference/spec/) |
+| try real programs | [../examples/README.md](../examples/README.md) |
+| use my editor | [guides/editors.md](guides/editors.md) |
 | know what is implemented today | [STATUS.md](STATUS.md) |
-| see which systems are supported | [platforms.md](platforms.md) |
-| understand the Windows situation | [windows.md](windows.md) |
-| build from source and pick a toolchain | [toolchain.md](toolchain.md) |
-| look up an error or warning code | [errors/index.md](errors/index.md) |
-| cut a release | [releasing.md](releasing.md) |
-| understand how the compiler and runtime fit together | [architecture.md](architecture.md) |
+| see which systems are supported | [reference/platforms.md](reference/platforms.md) |
+| understand the Windows situation | [reference/windows.md](reference/windows.md) |
+| build from source and pick a toolchain | [guides/toolchain.md](guides/toolchain.md) |
+| look up an error or warning code | [reference/errors/index.md](reference/errors/index.md) |
+| cut a release | [operations/releasing.md](operations/releasing.md) |
+| understand how the compiler and runtime fit together | [architecture/compiler.md](architecture/compiler.md) |
 
 ## Design and history
 
-These explain *why* the language and compiler look the way they do. They are
-reference material, not tutorials.
-
-- [Architecture decisions (ADRs)](adr/README.md) — one record per decision, plus
-  the numbering gaps.
-- [Design notes](design/) — longer working documents.
-- [Memory safety audit](MEMORY_SAFETY_AUDIT.md) and [memory notes](memory/) —
-  the current model and its limits.
-- [Standard-library boundaries](stdlib-architecture.md) — intrinsic, runtime
-  function, native library, Kode module or package.
-- [Roadmap](ROADMAP.md) and [plan for v1](PLAN-v1.md) — what comes next.
-- [Self-hosting plan](PLAN-self-hosting.md) — the compiler ported to Kode.
-- [VS Code extension plan](PLAN-vscode-extension.md) — moving the extension into
-  this repository, and what that needs first.
-- [Language decisions for 0.4](PROPOSAL-0.4-language-decisions.md) — checked
-  arithmetic, `weak` references and Windows release reliability, as a proposal.
-- [Website plan](PLAN-website.md) — what the deployed site says today, and the
-  generated snapshot that replaces retyped version and feature copy.
-- [Audit](KODE_AUDIT.md) and
-  [LLVM distribution and Windows DX](LLVM_DISTRIBUTION_AND_WINDOWS_DX.md) —
-  measurements behind the toolchain decisions.
+- [Architecture decisions](adr/README.md) — one record per decision, plus the
+  numbering gaps.
+- [Architecture](architecture/README.md) — the compiler, runtime, memory model and
+  self-hosting port.
+- [Standard-library boundaries](architecture/stdlib-boundaries.md) — intrinsic,
+  runtime function, native library, Kode module or package.
+- [Audits](audits/README.md) — dated evidence, not current documentation.
+- [Planning](planning/README.md) — the roadmap, the v1 plan and proposals.
+- [Restructure tracker](planning/restructure.md) — the phases and their status.
 
 ## Contributing to the docs
 
-Documentation changes land with the code they describe. If a link here is
-wrong, fixing it is a welcome first pull request; see
-[CONTRIBUTING.md](../CONTRIBUTING.md).
-
-Before you add a page, read [documentation-conventions.md](documentation-conventions.md).
-`scripts/check-links.py` checks every relative link and runs in CI.
+Documentation changes land with the code they describe. Read
+[guides/documentation-conventions.md](guides/documentation-conventions.md) before
+you add a page. `scripts/check-links.py` checks every relative link and runs in
+CI.

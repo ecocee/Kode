@@ -80,7 +80,7 @@ magnitude and gives `parse_int` a sign, and `expr.kode` folds the same pair.
   it, multiplies by `-1`, and compares `-0x8000000000000000` with it.
 - `tests/compile-fail/int_min_bare.kode` (+ `.err`) pins `E0005` for a bare
   2^63.
-- `docs/spec/01-lexical.md` states the rule; `CHANGELOG.md` "Unreleased" records
+- `docs/reference/spec/01-lexical.md` states the rule; `CHANGELOG.md` "Unreleased" records
   it and refers to this ADR.
 - `cargo test --workspace` (including `llvm_conformance`), `cargo clippy
   --workspace --all-targets -- -D warnings` and `kode fmt --check` pass, and

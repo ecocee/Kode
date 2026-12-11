@@ -79,7 +79,7 @@ SHA256SUMS.txt beside it (or --sums <file>). Otherwise the archive is verified
 against the release's SHA256SUMS.txt before anything is installed.
 
 Supported release platforms: macos-arm64, linux-x86_64 (glibc),
-windows-x86_64. Other platforms build from source; see docs/install.md.
+windows-x86_64. Other platforms build from source; see docs/guides/install.md.
 EOF
 }
 

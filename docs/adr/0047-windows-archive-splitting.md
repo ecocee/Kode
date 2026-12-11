@@ -26,7 +26,7 @@ Windows measured ~6.86 MB. Two causes:
 - Keep fully static linking on Windows. The single `.exe` with no runtime DLL
   dependency is the documented distribution promise; dynamic linking is not
   supported and `KODE_CC` only changes the linker driver.
-- Document expected sizes in `docs/windows.md`.
+- Document expected sizes in `docs/reference/windows.md`.
 
 ## Consequences
 
@@ -35,5 +35,5 @@ Windows measured ~6.86 MB. Two causes:
   machine. The fallback guarantees builds never break because of a bad split.
 - If the split succeeds, hello world on Windows should drop toward the macOS
   floor; network programs keep paying for TLS/HTTP/PostgreSQL as before.
-- `docs/KODE_AUDIT.md` A8 (runtime coupling) remains accurate until the
+- `docs/audits/repository-audit.md` A8 (runtime coupling) remains accurate until the
   runtime itself is split into separate crates.

@@ -327,7 +327,7 @@ impl<'a> Lexer<'a> {
                     }
                     // The digits are fine and the value is not: that is the same
                     // mistake as a decimal literal that is too large, so it gets
-                    // the same code (docs/errors/index.md: E0005).
+                    // the same code (docs/reference/errors/index.md: E0005).
                     Err(_) => {
                         self.error("E0005", "this integer is too large", start, self.i)
                             .help =

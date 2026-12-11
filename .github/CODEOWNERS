@@ -25,9 +25,9 @@
 /crates/kode-llvm/      @ecocee
 
 # Language specification and the decisions behind it.
-/docs/spec/             @ecocee
+/docs/reference/spec/             @ecocee
 /docs/adr/              @ecocee
-/docs/cheatsheet.md     @ecocee
+/docs/reference/cheatsheet.md     @ecocee
 /docs/STATUS.md         @ecocee
 
 # GitHub Actions, release workflows and the files they install.

@@ -5,7 +5,7 @@ The website (kode.ecocee.in) is generated outside this repository, so its copy
 of the version, the feature list and the platform matrix is maintained by hand
 and can drift from the compiler — it has already advertised constructs the
 language does not have. This script turns `docs/STATUS.md` and
-`docs/platforms.md` into one file a site build can read instead of retyping
+`docs/reference/platforms.md` into one file a site build can read instead of retyping
 them, and `--check` fails when that file no longer matches the pages.
 
     python3 scripts/site_status.py            # rewrite docs/site/status.json
@@ -18,7 +18,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 STATUS = ROOT / "docs" / "STATUS.md"
-PLATFORMS = ROOT / "docs" / "platforms.md"
+PLATFORMS = ROOT / "docs" / "reference" / "platforms.md"
 OUT = ROOT / "docs" / "site" / "status.json"
 
 FACTS_BEGIN = "<!-- generated:facts:begin -->"
@@ -88,7 +88,7 @@ def main():
 
     snapshot = {
         "generated_by": "scripts/site_status.py",
-        "source_of_truth": ["docs/STATUS.md", "docs/platforms.md"],
+        "source_of_truth": ["docs/STATUS.md", "docs/reference/platforms.md"],
         "facts": facts_block(status_text),
         "implemented": [
             {"area": row[0], "detail": row[1], "evidence": row[2] if len(row) > 2 else ""}
@@ -101,9 +101,9 @@ def main():
         ],
         "links": {
             "status": "docs/STATUS.md",
-            "platforms": "docs/platforms.md",
+            "platforms": "docs/reference/platforms.md",
             "benchmarks": "benchmarks/report.md",
-            "errors": "docs/errors/index.md",
+            "errors": "docs/reference/errors/index.md",
         },
     }
     text = json.dumps(snapshot, indent=2, ensure_ascii=False) + "\n"

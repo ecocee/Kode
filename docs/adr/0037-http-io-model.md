@@ -3,7 +3,7 @@
 Status: **proposed** — the measurements are done and recorded below; the decisions
 in §4 need the maintainer's approval before any of them is treated as settled.
 Date: 2026-11-11.
-Plan item: `docs/plan-fix-http-concurrency.md`, Stage 2.
+Plan item: `docs/planning/plan-fix-http-concurrency.md`, Stage 2.
 Evidence: `benchmarks/http/report.md` ("Stage 2 — I/O model") and
 `benchmarks/http/stage2.sh`.
 

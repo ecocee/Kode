@@ -1,6 +1,6 @@
 //! `kode explain E0201`
 
-const INDEX: &str = include_str!("../../../docs/errors/index.md");
+const INDEX: &str = include_str!("../../../docs/reference/errors/index.md");
 
 /// (code, what goes wrong, example that fails, how it looks fixed)
 const DETAILS: &[(&str, &str, &str, &str)] = &[

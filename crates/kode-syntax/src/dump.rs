@@ -1,7 +1,7 @@
 //! Stable dumps of the token stream and the syntax tree.
 //!
 //! `kode tokens` and `kode ast` are the oracles a self-hosted compiler is
-//! compared against (`docs/PLAN-self-hosting.md` §5), so this format is a
+//! compared against (`docs/planning/PLAN-self-hosting.md` §5), so this format is a
 //! compatibility surface: add fields, never rename or reorder them (AGENTS.md 9).
 //!
 //! Rules that the port depends on:

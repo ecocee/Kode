@@ -34,7 +34,7 @@
 # Distribution status: usable to link Kode programs on a machine that has the
 # real /usr/lib/libSystem.B.dylib at run time, which every macOS has. It is NOT
 # used by default and it is not shipped in the SDK: the default path reads the
-# installed SDK, which is exact by construction. See docs/toolchain.md.
+# installed SDK, which is exact by construction. See docs/guides/toolchain.md.
 set -eu
 
 runtime=""

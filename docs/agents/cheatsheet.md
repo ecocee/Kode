@@ -1,6 +1,6 @@
 # Kode cheat sheet for agents
 
-There is one cheat sheet. [`docs/cheatsheet.md`](../cheatsheet.md) is maintained
+There is one cheat sheet. [`docs/reference/cheatsheet.md`](../reference/cheatsheet.md) is maintained
 with the language and is the version to read, quote and link. This file exists
 only because older agent instructions point at this path.
 

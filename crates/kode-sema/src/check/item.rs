@@ -49,7 +49,7 @@ impl Checker {
                     let help = if is_fixed_width_number(n) {
                         format!(
                             "`{n}` is a fixed-width number, which Kode does not have yet (planned; see \
-                             docs/ROADMAP.md). `int` is already 64-bit and `float` is 64-bit. "
+                             docs/planning/ROADMAP.md). `int` is already 64-bit and `float` is 64-bit. "
                         ) + AVAILABLE_TYPES
                     } else {
                         AVAILABLE_TYPES.to_string()

@@ -53,7 +53,7 @@ Go and Rust both solved this in the project file: `go 1.24` in `go.mod` and
 
 - A stale toolchain now fails with "needs kode 0.3 or newer, this is 0.2.9;
   upgrade the compiler" instead of a confusing diagnostic, provided the project
-  runs `kode doctor` (CI should, and `docs/releasing.md` already asks for it).
+  runs `kode doctor` (CI should, and `docs/operations/releasing.md` already asks for it).
 - The field is metadata for a future `kodeup`/toolchain manager: it can select a
   compiler from the same line without a second file format.
 - `kode doctor` now also exits 1 for a stale `kode.lock` and for an unreadable

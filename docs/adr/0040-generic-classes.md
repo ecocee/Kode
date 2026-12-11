@@ -13,8 +13,8 @@ its own parameters together. Still missing, by design: a method of a generic cla
 that declares its own parameters (E0252), constraints, explicit type arguments,
 generic interfaces, and checking `implements` per instance.
 Date: 2026-11-11.
-Plan item: `docs/PLAN-v1.md` 9.9, `docs/STATUS.md` 1.2. Blocks S2 of
-`docs/PLAN-self-hosting.md`.
+Plan item: `docs/planning/PLAN-v1.md` 9.9, `docs/STATUS.md` 1.2. Blocks S2 of
+`docs/planning/PLAN-self-hosting.md`.
 Related: ADR 0030 (generic functions and monomorphization), ADR 0006 (no
 inheritance), ADR 0031 (printing collections), ADR 0010 (only MIR reaches the
 backend).
@@ -147,7 +147,7 @@ the program writes one, and a self-referential instantiation (`class Tree<T> {
 | `E0422` | a type argument cannot be inferred at a constructor | "pass a field that mentions `T`, or use a non-generic class" |
 | `E0423` | a generic class used where a concrete one is required | "write `Box<int>`, not `Box`" |
 
-Each lands with its implementation, its `docs/errors/index.md` row and a
+Each lands with its implementation, its `docs/reference/errors/index.md` row and a
 `kode explain` page, as rule 2 requires.
 
 ## 8. Costs
