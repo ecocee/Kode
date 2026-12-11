@@ -57,6 +57,18 @@ pub fn link_for(
         target,
         sysroot.as_deref(),
     )?;
+    // Opt-in sanitizer flags, applied to both compile and link. Must match
+    // KODE_SANITIZE used when compiling the IR and the runtime.
+    if let Ok(san) = std::env::var("KODE_SANITIZE") {
+        for s in san.split(',') {
+            let s = s.trim();
+            if !s.is_empty() {
+                args.push(format!("-fsanitize={s}").into());
+            }
+        }
+        args.push("-g".into());
+        args.push("-fno-omit-frame-pointer".into());
+    }
     // Opt-in linker map, for tests that need to know which archive members were
     // pulled in. Never on by default: the map is large and only a diagnostic.
     if let Ok(map) = std::env::var("KODE_LINK_MAP") {

@@ -654,3 +654,21 @@ The repository is weakest in:
 - A Rust-style type-system ownership model.
 
 The shortest safe path is a **hybrid, staged approach**: improve and verify the existing RC runtime first, implement weak references and larger refmasks, formalize MIR ownership contracts, and only then add opt-in move/borrow language features.
+
+### 1.5 Sanitizer support (PR-04)
+
+Generated programs can be built with sanitizers by setting `KODE_SANITIZE` to a
+comma-separated list of `address`, `undefined`, or `thread`. The compiler passes
+`-fsanitize=...` to clang for both compile and link steps (`crates/kode-llvm/src/clang.rs`,
+`crates/kode-link/src/link.rs`). The runtime is built normally so its allocations
+are tracked without requiring a matching sanitizer runtime in the Rust static library.
+
+Run: `./scripts/sanitize.sh [address|undefined|thread]`
+
+Verified on macOS arm64 (Apple clang 21, Rust 1.97): ASan, UBSan, and TSan
+conformance suites pass (5/5 each). CI job added for Linux x86_64 (ASan).
+
+Limitations: LSan is folded into ASan on Linux; TSan and ASan cannot be combined.
+The Rust runtime itself is not instrumented, so defects inside runtime code are
+not caught by the sanitizer; runtime logic is covered by Rust unit tests and
+leak checks (`KODE_LEAK_CHECK=1`).
