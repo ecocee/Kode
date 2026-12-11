@@ -13,7 +13,7 @@ language: a patch release fixes bugs, a minor release may add syntax.
   full path of every entry, sorted, and raises a catchable error when the directory
   cannot be read; `is_file` and `is_dir` answer for a path without following a
   symbolic link, so a walk cannot loop on a link. Traversal stays one level at a
-  time, so the program decides where to stop. `examples/scan.kode` is a project
+  time, so the program decides where to stop. `examples/apps/scan.kode` is a project
   scanner built from the three calls (`crates/kode-cli/tests/fs_dir.rs`).
 - **`int`'s minimum can be written as a literal.** `-9223372036854775808` is one
   integer literal now, not a negation of a number that is too large, and the

@@ -50,7 +50,7 @@ facts() {
     rust_loc=$(loc $(find crates -name '*.rs' -type f))
     port_files=$(find selfhost -maxdepth 1 -name '*.kode' -type f | wc -l | tr -d ' ')
     port_loc=$(loc selfhost/*.kode)
-    kode_loc=$(loc selfhost/*.kode examples/*.kode tests/run-pass/*.kode tests/compile-fail/*.kode)
+    kode_loc=$(loc selfhost/*.kode tests/run-pass/*.kode tests/compile-fail/*.kode $(find examples -name '*.kode' -type f | LC_ALL=C sort))
     runpass=$(find tests/run-pass -maxdepth 1 -name '*.kode' -type f | wc -l | tr -d ' ')
     compilefail=$(find tests/compile-fail -maxdepth 1 -name '*.kode' -type f | wc -l | tr -d ' ')
     adrs=$(find docs/adr -maxdepth 1 -name '*.md' -type f | wc -l | tr -d ' ')

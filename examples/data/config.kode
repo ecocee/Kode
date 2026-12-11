@@ -1,5 +1,5 @@
 // Read configuration: JSON, an environment override, validation, errors.
-// Run it with: kode run examples/config.kode
+// Run it with: kode run examples/data/config.kode
 //
 // In a real program the JSON comes from read_file("config.json"); it is inline
 // here so the example runs anywhere. `KODE_PORT=9000` overrides the port.

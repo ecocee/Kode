@@ -1,5 +1,5 @@
 // A small JSON API in the style of Express / FastAPI.
-// Run it with: kode run examples/api.kode -- 8080
+// Run it with: kode run examples/web/api.kode -- 8080
 // Then: curl localhost:8080/users/7
 //
 // Unknown paths answer 404 and a known path with the wrong method answers 405,

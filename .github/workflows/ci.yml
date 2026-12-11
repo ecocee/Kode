@@ -201,7 +201,7 @@ jobs:
 
       - name: Formatting is a no-op
         shell: bash
-        run: ./target/debug/kode fmt tests/run-pass tests/std examples --check
+        run: ./target/debug/kode fmt tests/run-pass tests/std std examples --check
 
       # The notices that ship inside a release are generated from the lockfile;
       # this fails if a dependency changed and the file was not regenerated.
@@ -218,7 +218,7 @@ jobs:
         run: |
           set -euo pipefail
           out="$(mktemp -d)"
-          ./target/release/kode build examples/hello.kode -o "$out/hello" --release
+          ./target/release/kode build examples/basics/hello.kode -o "$out/hello" --release
           test "$("$out/hello")" = "hello world"
           ./target/release/kode doctor
 
@@ -245,7 +245,7 @@ jobs:
           test "$(ar t "$net" | wc -l)" -gt 1
           # A hello that linked the network half would be over 900 KB on x86_64.
           tmp="$(mktemp -d)"
-          ./target/release/kode build examples/hello.kode -o "$tmp/hello" --release
+          ./target/release/kode build examples/basics/hello.kode -o "$tmp/hello" --release
           raw="$(stat -c %s "$tmp/hello")"
           cp "$tmp/hello" "$tmp/stripped"
           strip -x "$tmp/stripped" 2>/dev/null || strip "$tmp/stripped"
@@ -255,7 +255,7 @@ jobs:
           # linker: generic Rust glue in `nm` output gave false positives, and a
           # stripped binary has no symbol table at all.
           KODE_LINK_MAP="$tmp/hello.map" ./target/release/kode build \
-            examples/hello.kode -o "$tmp/mapped" --release
+            examples/basics/hello.kode -o "$tmp/mapped" --release
           test -s "$tmp/hello.map"
           net_refs="$(grep -c 'libkode_rt_net\.a' "$tmp/hello.map" || true)"
           core_refs="$(grep -c 'libkode_rt_core\.a' "$tmp/hello.map" || true)"
@@ -265,7 +265,7 @@ jobs:
           # The network half must be selected when it is needed: a TLS server is
           # the smallest program that provably cannot link without it.
           sed 's/^serve(port, routes)$/serve_tls(port, "cert.der", "key.der", routes)/' \
-            examples/api.kode > "$tmp/api_tls.kode"
+            examples/web/api.kode > "$tmp/api_tls.kode"
           KODE_LINK_MAP="$tmp/tls.map" ./target/release/kode build "$tmp/api_tls.kode" \
             -o "$tmp/tls" --release
           tls_net_refs="$(grep -c 'libkode_rt_net\.a' "$tmp/tls.map" || true)"
@@ -273,7 +273,7 @@ jobs:
           test "$tls_net_refs" -gt 0
           # A failed link must not leave a binary behind for a later step to run.
           if KODE_RT_LIB="$tmp/missing.a" ./target/release/kode build \
-              examples/hello.kode -o "$tmp/broken" --release; then
+              examples/basics/hello.kode -o "$tmp/broken" --release; then
             echo "::error::a build with a missing runtime reported success"
             exit 1
           fi
@@ -288,7 +288,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"
-          ./target/release/kode build examples/api.kode -o "$tmp/api" --release
+          ./target/release/kode build examples/web/api.kode -o "$tmp/api" --release
           "$tmp/api" 18080 >"$tmp/log" 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT

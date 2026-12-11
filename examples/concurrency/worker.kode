@@ -1,6 +1,6 @@
 // A small job runner: two workers, one queue, bounded retries.
 //
-//   kode run examples/worker.kode
+//   kode run examples/concurrency/worker.kode
 //
 // The pattern is the one a background worker needs in production: the queue is
 // the only shared state, each job is retried a fixed number of times, a job that

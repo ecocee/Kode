@@ -1,5 +1,5 @@
 // Classes, maps, enums, `match`, errors and cleanup in one program.
-// Run it with: kode run examples/bank.kode
+// Run it with: kode run examples/basics/bank.kode
 enum Kind { Deposit, Withdraw }
 
 class Account {

@@ -104,7 +104,7 @@ program, runtime archive embedded in `kode`. No VM, no GC, no shared runtime.
 | collatz | 204 ms | 153 ms | 1.33x |
 
 Measured here, `--release`, after `strip`, macOS arm64:
-`examples/hello.kode` = 301,760 B (~295 KB); `examples/api.kode` = 436,248 B
+`examples/basics/hello.kode` = 301,760 B (~295 KB); `examples/web/api.kode` = 436,248 B
 (~426 KB). Both are under the 1 MB budget. `PLAN-v1.md`'s 1,077,600-byte figure
 is stale or refers to a TLS-linked program; it needs one measurement per class of
 program, not one number.

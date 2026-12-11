@@ -1,7 +1,7 @@
 // A task tracker that keeps its data on disk: add, list, finish, stats.
 //
-//   kode run examples/tasks.kode -- /tmp/tasks.json add "write the B9 report"
-//   kode run examples/tasks.kode -- /tmp/tasks.json list
+//   kode run examples/apps/tasks.kode -- /tmp/tasks.json add "write the B9 report"
+//   kode run examples/apps/tasks.kode -- /tmp/tasks.json list
 //
 // The store is a JSON array, so the file is readable and editable by hand. Every
 // command loads the whole file, changes it and writes it back: fine for the

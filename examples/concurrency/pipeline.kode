@@ -1,5 +1,5 @@
 // Fan work out to three tasks over a channel, then collect the results.
-// Run it with: kode run examples/pipeline.kode
+// Run it with: kode run examples/concurrency/pipeline.kode
 //
 // Tasks share state only through channels: there are no data races.
 //

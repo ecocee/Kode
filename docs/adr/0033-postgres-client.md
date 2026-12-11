@@ -69,7 +69,7 @@ functions.
 
 ## Consequences
 
-- Programs that do not use `pg` link no driver code: `examples/hello.kode`
+- Programs that do not use `pg` link no driver code: `examples/basics/hello.kode`
   still builds to 373,344 bytes stripped with zero `kode_pg_*` symbols. A
   program that does use it is 534,448 bytes stripped (+161 KB), which includes
   the socket, SCRAM and JSON result paths.
@@ -92,7 +92,7 @@ functions.
 
 ## Measurement
 
-`examples/hello.kode` (no `pg`) and `examples/db/postgres.kode` (uses `pg`),
+`examples/basics/hello.kode` (no `pg`) and `examples/db/postgres.kode` (uses `pg`),
 built with the same debug compiler and stripped with `strip -x`:
 
 | Binary | Bytes |

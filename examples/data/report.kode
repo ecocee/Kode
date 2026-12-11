@@ -1,5 +1,5 @@
 // Turn CSV text into a report: maps, sorting, string methods, printing.
-// Run it with: kode run examples/report.kode
+// Run it with: kode run examples/data/report.kode
 //
 // In a real program the text comes from read_file(path); it is inline here so
 // the example runs anywhere.

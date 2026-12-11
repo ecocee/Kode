@@ -36,7 +36,7 @@ working, tested compiler.
 
 ## Checkpoints (go / no-go)
 
-- After M2: the same small program in Kode and Python, compared on speed and lines of code. (`examples/bank.kode` is the first candidate.)
+- After M2: the same small program in Kode and Python, compared on speed and lines of code. (`examples/basics/bank.kode` is the first candidate.)
 - After M7: the REST benchmark on a 1 vCPU / 1 GB VM. Kode must clearly beat Python and Node on
   requests per second and RAM, and be close to Go. If not, change the plan before M8.
 

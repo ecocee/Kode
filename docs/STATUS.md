@@ -17,9 +17,9 @@ describes.
 | Measure | Value |
 | --- | --- |
 | Version | 0.3.11 |
-| Rust | 147 files, 41989 lines |
+| Rust | 147 files, 41998 lines |
 | Kode in the port | 64 files, 13473 lines |
-| Kode in the port, examples and tests | 17563 lines |
+| Kode in the port, examples and tests | 17606 lines |
 | Run-pass / compile-fail programs | 66 / 121 |
 | Run-pass programs the self-hosted walk lowers end to end | 9 / 66 (57 recorded as out of scope) |
 | Error codes | 98, the same set in the compiler and in `docs/reference/errors/index.md` |

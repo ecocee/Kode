@@ -144,8 +144,8 @@ size differs.
 - `sieve`: 295 KB (302392 bytes)
 - `mandel`: 295 KB (301944 bytes)
 - `collatz`: 295 KB (301944 bytes)
-- `hello (examples/hello.kode)`: 295 KB (301928 bytes)
-- `hello (examples/hello.kode, stripped again)`: 295 KB (301936 bytes)
+- `hello (examples/basics/hello.kode)`: 295 KB (301928 bytes)
+- `hello (examples/basics/hello.kode, stripped again)`: 295 KB (301936 bytes)
 
 ## Compilation time (ms)
 
@@ -169,7 +169,7 @@ before it exits, and how many bytes it occupies. Start-up is the median of
 
 | binary | median start-up (ms) | size |
 |---|---:|---:|
-| Kode (examples/hello.kode) | 1.7 | 295 KB |
+| Kode (examples/basics/hello.kode) | 1.7 | 295 KB |
 | C (same program) | 1.5 | 33 KB |
 
 ## How to reproduce

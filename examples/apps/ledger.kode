@@ -1,6 +1,6 @@
 // Double-entry bookkeeping from a CSV file: a trial balance, in cents.
 //
-//   kode run examples/ledger.kode -- examples/data/ledger.csv
+//   kode run examples/apps/ledger.kode -- examples/data/ledger.csv
 //
 // Each line is `date,account,debit,credit` with exactly one side set. The tool
 // rejects a line that has both sides or neither, then checks the one rule that
@@ -36,7 +36,7 @@ fn row(label: string, cents: int) -> string {
 }
 
 if args().len() == 0 {
-    print("usage: kode run examples/ledger.kode -- <ledger.csv>")
+    print("usage: kode run examples/apps/ledger.kode -- <ledger.csv>")
     exit(2)
 }
 

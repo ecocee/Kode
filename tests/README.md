@@ -12,7 +12,7 @@ except the two marked below.
 | memory safety | `cargo test -p kode-cli --test memory_safety` | nothing | ~1 min |
 | LLVM conformance | `cargo test -p kode-cli --test llvm_conformance` | a working LLVM/LLD | ~1 min |
 | HTTP client | `cargo test -p kode-cli --test http_client` | nothing (starts its own server) | ~10 s |
-| HTTP router | `cargo test -p kode-cli --test router_server` | nothing (runs `examples/api.kode`) | ~10 s |
+| HTTP router | `cargo test -p kode-cli --test router_server` | nothing (runs `examples/web/api.kode`) | ~10 s |
 | PostgreSQL client | `cargo test -p kode-cli --test pg_client` | `KODE_TEST_PG_URL` | ~10 s |
 | std library | see [std/README.md](std/README.md) | nothing | — |
 

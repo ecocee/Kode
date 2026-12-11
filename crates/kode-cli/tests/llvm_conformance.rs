@@ -227,7 +227,7 @@ fn examples_run() {
     // Examples that are complete enough to have a checked-in expectation.
     let expected: &[(&str, &[&str], Option<&str>)] = &[
         (
-            "ledger",
+            "apps/ledger",
             &["examples/data/ledger.csv"],
             Some(
                 "entries: 8
@@ -242,7 +242,7 @@ balanced",
             ),
         ),
         (
-            "worker",
+            "concurrency/worker",
             &[],
             Some(
                 "#1 build: ok on attempt 1
@@ -255,7 +255,13 @@ balanced",
     ];
 
     let plain = [
-        "bank", "config", "fib", "hello", "pipeline", "report", "tour",
+        "basics/bank",
+        "data/config",
+        "basics/fib",
+        "basics/hello",
+        "concurrency/pipeline",
+        "data/report",
+        "basics/tour",
     ];
     for name in plain {
         compare(&root().join(format!("examples/{name}.kode")), None, &[]);
@@ -268,7 +274,7 @@ balanced",
 
     // wordcount reads the file named in its first argument.
     compare(
-        &root().join("examples/wordcount.kode"),
+        &root().join("examples/data/wordcount.kode"),
         None,
         &["README.md".to_string()],
     );
@@ -287,7 +293,7 @@ fn example_tasks_persists_and_reports() {
     std::fs::create_dir_all(&dir).expect("temp dir");
     let store = dir.join("tasks.json").display().to_string();
     let exe = dir.join("tasks");
-    build(&root().join("examples/tasks.kode"), &exe, &[], "tasks");
+    build(&root().join("examples/apps/tasks.kode"), &exe, &[], "tasks");
 
     let run = |args: &[&str]| {
         let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
@@ -386,7 +392,7 @@ fn the_only_backend_is_llvm() {
     let exe = std::env::temp_dir().join(format!("kode-cli-backend-{}.exe", std::process::id()));
     // `--backend=llvm` is an accepted compatibility alias.
     build(
-        &root().join("examples/hello.kode"),
+        &root().join("examples/basics/hello.kode"),
         &exe,
         &["--backend=llvm"],
         "llvm alias",
@@ -400,7 +406,7 @@ fn the_only_backend_is_llvm() {
 
     // The removed backend is a clear error, not a fallback.
     let out = Command::new(bin())
-        .args(["build", "examples/hello.kode", "--backend=cranelift"])
+        .args(["build", "examples/basics/hello.kode", "--backend=cranelift"])
         .current_dir(root())
         .output()
         .expect("run kode");
@@ -412,7 +418,7 @@ fn the_only_backend_is_llvm() {
     );
 
     let out = Command::new(bin())
-        .args(["build", "examples/hello.kode", "--backend=wat"])
+        .args(["build", "examples/basics/hello.kode", "--backend=wat"])
         .current_dir(root())
         .output()
         .expect("run kode");
@@ -432,7 +438,7 @@ fn a_missing_clang_is_actionable_and_leaves_no_artifact() {
     let out = Command::new(bin())
         .args([
             "build",
-            "examples/hello.kode",
+            "examples/basics/hello.kode",
             "-o",
             &exe.display().to_string(),
         ])
@@ -477,7 +483,7 @@ fn a_clang_that_cannot_be_executed_is_actionable() {
         .expect("chmod clang");
     let exe = dir.join("hello");
     let out = build_env(
-        &root().join("examples/hello.kode"),
+        &root().join("examples/basics/hello.kode"),
         &exe,
         &[("KODE_CLANG", &program.display().to_string())],
     );
@@ -497,7 +503,7 @@ fn a_missing_linker_is_actionable() {
     let exe = std::env::temp_dir().join(format!("kode-cli-nolink-{}.exe", std::process::id()));
     let missing = "/nonexistent/kode-cli-test-linker";
     let out = build_env(
-        &root().join("examples/hello.kode"),
+        &root().join("examples/basics/hello.kode"),
         &exe,
         &[("KODE_CC", missing)],
     );
@@ -523,7 +529,7 @@ fn a_failing_linker_is_reported() {
         .expect("chmod linker");
     let exe = dir.join("hello");
     let out = build_env(
-        &root().join("examples/hello.kode"),
+        &root().join("examples/basics/hello.kode"),
         &exe,
         &[("KODE_CC", &linker.display().to_string())],
     );

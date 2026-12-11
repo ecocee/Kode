@@ -11,7 +11,7 @@ with `kode build --release`, sizes after `strip -x`.
 
 | Program | Size (bytes) | Delta |
 |---|---:|---:|
-| `examples/hello.kode` | 1,077,600 | — |
+| `examples/basics/hello.kode` | 1,077,600 | — |
 | benchmark server, plaintext `serve` | 1,484,136 | +406,536 over hello |
 | benchmark server, `serve_tls` | 5,431,968 | **+3,947,832 over the plaintext server** |
 

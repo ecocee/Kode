@@ -332,7 +332,7 @@ executed.** The goal is one predictable location and one command per suite.
 | Runtime / memory | `crates/kode-cli/tests/memory_safety.rs` | `cargo test -p kode-cli --test memory_safety` |
 | LLVM conformance | `crates/kode-cli/tests/llvm_conformance.rs` | `cargo test -p kode-cli --test llvm_conformance` |
 | HTTP client | `crates/kode-cli/tests/http_client.rs` | `cargo test -p kode-cli --test http_client` |
-| HTTP router | `crates/kode-cli/tests/router_server.rs` | runs `examples/api.kode` |
+| HTTP router | `crates/kode-cli/tests/router_server.rs` | runs `examples/web/api.kode` |
 | PostgreSQL client | `crates/kode-cli/tests/pg_client.rs` | needs `KODE_TEST_PG_URL` |
 | Loose integration programs | `tests/db_postsleep.kode`, `tests/pg_pool_test.kode` | manual, not discovered |
 | HTTP server fixture | `tests/http/server.kode` | manual, referenced by `docs/reference/spec/13-stdlib.md` |
@@ -369,7 +369,7 @@ Do not move `tests/run-pass/`, `tests/compile-fail/`, `tests/compile-pass/` or
 | `docs/architecture/testing.md` | Replace the flat table with the same table as `tests/README.md`; point `compile-pass` at the new `conformance.rs` test. |
 | `crates/kode-cli/tests/pg_client.rs` | No path change: it writes a temporary `.kode` file. Confirm after the move. |
 | `crates/kode-cli/tests/http_client.rs` | No path change: it writes a temporary `.kode` file. Confirm after the move. |
-| `crates/kode-cli/tests/router_server.rs` | No path change: it runs `examples/api.kode`. Confirm after the move. |
+| `crates/kode-cli/tests/router_server.rs` | No path change: it runs `examples/web/api.kode`. Confirm after the move. |
 
 ## 5. Scripts and CI
 

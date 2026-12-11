@@ -73,7 +73,7 @@ dump.
 
 ## Expected binary sizes
 
-Sizes below are for `examples/hello.kode` (`print("hello world")`), measured on
+Sizes below are for `examples/basics/hello.kode` (`print("hello world")`), measured on
 the host that built them. macOS numbers are from this repository's own
 measurements; the Windows number is what a tester recorded on a Windows machine
 with the MinGW toolchain Kode installs.

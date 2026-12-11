@@ -43,8 +43,8 @@ Binary size (`kode build --release`, stripped, macOS arm64):
 
 | Program | Bytes | Size |
 | --- | ---: | ---: |
-| `examples/hello.kode` | 301,760 | ~295 KB |
-| `examples/api.kode` | 436,248 | ~426 KB |
+| `examples/basics/hello.kode` | 301,760 | ~295 KB |
+| `examples/web/api.kode` | 436,248 | ~426 KB |
 
 Both are under the 1 MB budget. `PLAN-v1.md`'s 1,077,600-byte figure is stale or
 refers to a TLS-linked program; it must be replaced by one number per class of

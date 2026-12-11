@@ -5,7 +5,7 @@ you can copy to a server. Every command below was run against `kode 0.3.11` on
 macOS arm64 while writing the page; the outputs are the ones it printed.
 
 If you would rather read the language first, the [cheat sheet](../reference/cheatsheet.md) is
-one page and the [tour](../../examples/tour.kode) is one program.
+one page and the [tour](../../examples/basics/tour.kode) is one program.
 
 ## 1. Install
 
@@ -186,7 +186,7 @@ $ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8099/nope
 
 `serve` prints the address itself and blocks until the process is stopped. The
 router answers 404 for an unknown path and 405 when a path exists with a
-different method; `examples/api.kode` shows JSON responses, path parameters and
+different method; `examples/web/api.kode` shows JSON responses, path parameters and
 request bodies.
 
 TLS is available through the same server; read the limits in

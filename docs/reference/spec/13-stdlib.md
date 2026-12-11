@@ -83,7 +83,7 @@ fn walk(dir: string) {
 }
 ```
 
-See `examples/scan.kode` for a scanner that skips generated directories and
+See `examples/apps/scan.kode` for a scanner that skips generated directories and
 binary files before it descends.
 
 ## Modules
@@ -229,7 +229,7 @@ uncaught error answers with its `code` (400 to 599) or 500, as with the plain ha
 `json_obj()` returns an empty `{string: Json}` to fill key by key. Query and captured path
 values are not percent-decoded yet.
 
-Try it: `kode run examples/api.kode -- 8080`, then `curl localhost:8080/users/7`.
+Try it: `kode run examples/web/api.kode -- 8080`, then `curl localhost:8080/users/7`.
 
 ## JSON
 

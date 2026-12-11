@@ -37,7 +37,7 @@ CASES = [
     ("strings", HERE / "strings.kode", [], False),
     ("objects", HERE / "objects.kode", [], False),
     ("tasks_channels", HERE / "tasks.kode", [], False),
-    ("app_wordcount", ROOT / "examples/wordcount.kode", ["target/corpus.txt"], False),
+    ("app_wordcount", ROOT / "examples/data/wordcount.kode", ["target/corpus.txt"], False),
 ]
 
 

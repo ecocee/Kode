@@ -1,5 +1,5 @@
 // A tour of Kode 0.3: the shapes you use every day.
-// Run it with: kode run examples/tour.kode
+// Run it with: kode run examples/basics/tour.kode
 const GREETING = "Hello"
 const PI = 3.14159
 

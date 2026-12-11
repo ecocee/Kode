@@ -1,7 +1,7 @@
 // A command-line tool: count lines, words, characters and the most common word.
-// Run it with: kode run examples/wordcount.kode -- README.md
+// Run it with: kode run examples/data/wordcount.kode -- README.md
 if args().len() == 0 {
-    print("usage: kode run examples/wordcount.kode -- <file>")
+    print("usage: kode run examples/data/wordcount.kode -- <file>")
     exit(1)
 }
 

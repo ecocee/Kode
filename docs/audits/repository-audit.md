@@ -49,7 +49,7 @@ All items below were executed during this audit at the audited commit.
 | `cargo test --workspace` (with `KODE_LEAK_CHECK=1`) | **223 passed, 0 failed** across 34 suites; includes 63 `kode-rt` unit tests and 6 `kode-syntax` tests |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean, 28.1 s |
 | `kode fmt examples tests/run-pass --check` | clean |
-| `kode fmt` idempotence | stable on `tests/run-pass/generic_classes.kode`; does not change program text on `examples/bank.kode` |
+| `kode fmt` idempotence | stable on `tests/run-pass/generic_classes.kode`; does not change program text on `examples/basics/bank.kode` |
 | `kode explain` | answered correctly for `E0201 E0202 E0213 E0303 E0419 E0118 E0305 E0250 W0001`; refuses `E9999` with a clear message |
 | error-code coverage | 97 codes in `crates/*/src`, 97 rows in `docs/reference/errors/index.md`, no gaps in either direction |
 | `kode doctor` | all five checks ok: kode 0.3.6, macos-aarch64, runtime ABI 0006, clang 2100, package |
@@ -153,7 +153,7 @@ Legend: **works** = exercised in this audit; **partial** = works with documented
 
 | Aspect | State | Evidence |
 |---|---|---|
-| `spawn` / `await`, `Task<T>` | works | `examples/tasks.kode`, `tests/run-pass/tasks` |
+| `spawn` / `await`, `Task<T>` | works | `examples/apps/tasks.kode`, `tests/run-pass/tasks` |
 | `Channel<T>`, `send`/`recv`/`close` | works | `channels_threads.kode` runs |
 | Bounded channels | **missing** | `channel(16)` not supported (`docs/reference/spec/07-planned.md`) |
 | Task cancellation / timeout | **missing** | listed as future work in `PLAN-v1.md` P7 |
@@ -359,8 +359,8 @@ All five programs printed byte-identical results to their C counterparts before 
 | `kode check`, 625-line `selfhost/sema.kode` | 14 ms reported |
 | `kode build --release`, 8,000-line program (parse+check+lower+clang+link) | **0.58 s** (3 runs: 0.73, 0.58, 0.58) |
 | hello world, stripped | **302,024 bytes** (392,200 unstripped) — the README's "~302 KB" claim is accurate |
-| `examples/tasks.kode`, stripped | 420,312 bytes |
-| `examples/api.kode` (Router + JSON), stripped | 576,568 bytes |
+| `examples/apps/tasks.kode`, stripped | 420,312 bytes |
+| `examples/web/api.kode` (Router + JSON), stripped | 576,568 bytes |
 | TLS server / PostgreSQL example | 2.8 MB / ~3.0 MB (from prior measurements, consistent with the split runtime) |
 | C equivalent of `fib`/`sieve` | ~33 KB |
 | Compiler itself | 27,139,696 bytes |
@@ -373,7 +373,7 @@ All five programs printed byte-identical results to their C counterparts before 
 |---|---|
 | 200,000 iterations allocating a string, a list and a map each | 0.35 s, **1.9 MB** peak, identical across 5 runs (no growth) |
 | 3-second tight loop allocating per iteration | **32,489,895 iterations**, 1.85 MB peak — flat |
-| `examples/api.kode` served on 127.0.0.1 | `GET /users/7` → 200 `{"id":7,"name":"Asha"}` in 0.7 ms; `GET /nope` → 404; `POST /users/7` → 405 |
+| `examples/web/api.kode` served on 127.0.0.1 | `GET /users/7` → 200 `{"id":7,"name":"Asha"}` in 0.7 ms; `GET /nope` → 404; `POST /users/7` → 405 |
 | Server RSS, idle → after 400 requests | **1,824 KB → 2,272 KB** |
 | Cyclic garbage | **leaks** (see C3) |
 
@@ -728,7 +728,7 @@ cargo build --release -p kode-cli
 
 # robustness: 100 x 200 random bytes, 50 x random valid tokens, missing file, directory
 # memory: 200k-allocation churn x5, 32.5M-iteration loop
-# http: examples/api.kode on 127.0.0.1:8099, 200/404/405, RSS before/after
+# http: examples/web/api.kode on 127.0.0.1:8099, 200/404/405, RSS before/after
 # benchmarks: hyperfine --warmup 2 -r 10 -N, identical sources, outputs compared first
 ```
 

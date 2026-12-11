@@ -32,7 +32,7 @@ one native executable
 ```
 
 Everything above was checked against the tree at 0.3.11: the debug commands
-print each stage, and `kode build examples/hello.kode --release` produces a
+print each stage, and `kode build examples/basics/hello.kode --release` produces a
 running 295 KB binary on macOS arm64.
 
 ## Crates

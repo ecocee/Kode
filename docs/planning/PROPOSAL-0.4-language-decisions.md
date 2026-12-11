@@ -178,7 +178,7 @@ pack (`tools/packs/windows-x86_64`) has never been exercised natively.
 ### Proposed steps
 
 1. Record one manual run: install from the release archive, `kode doctor`,
-   `kode run examples/hello.kode`, `kode build --release`, run the binary.
+   `kode run examples/basics/hello.kode`, `kode build --release`, run the binary.
    Update the "How it was validated" row in `docs/reference/platforms.md` from "never run
    by hand" to the date and version.
 2. Add a CI job that runs the *released* archive's `kode` on `windows-latest`

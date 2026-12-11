@@ -133,7 +133,7 @@ gates in the same order:
 4. `cargo test -p kode-cli --test llvm_conformance` (run-pass output, compile-fail codes)
 5. `kode fmt tests/run-pass examples --check`
 6. `cargo build --release -p kode-cli`
-7. build `examples/hello.kode` with the release binary, run it, compare output, `kode doctor`
+7. build `examples/basics/hello.kode` with the release binary, run it, compare output, `kode doctor`
 
 There is no skip list and no `continue-on-error`: a failing platform is a red
 build. The one environmental constraint is `ubuntu-24.04-arm`, which GitHub only
