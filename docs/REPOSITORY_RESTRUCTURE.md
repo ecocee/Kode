@@ -9,7 +9,7 @@ them.
 
 | Phase | Scope | Branch | PR | Status |
 | --- | --- | --- | --- | --- |
-| 0 | Decisions, spec 11, link check, boundaries | `docs/restructure-phase-0` | (link after opening) | In review |
+| 0 | Decisions, spec 11, link check, boundaries | `docs/restructure-phase-0` | [#41](https://github.com/ecocee/Kode/pull/41) | In review |
 | 1 | Documentation hierarchy | `docs/restructure-phase-1` | — | Blocked on phase 0 |
 | 2 | Test organization | `test/restructure-phase-2` | — | Blocked on phase 1 |
 | 3 | Runtime subsystems | `refactor/runtime-subsystems` | — | Blocked on phase 2 |
