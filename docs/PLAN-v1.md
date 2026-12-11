@@ -111,7 +111,7 @@ tests and an ADR where behavior changes; the list is the order, not a schedule.
 | 9.1 | Printing collections (ADR 0031) | you could not look at a list or map without a loop | **done** |
 | 9.2 | Docs that match the compiler | channels, `finally`, generics, LSP nav were documented as missing | **done** |
 | 9.3 | TLS for the HTTP client and server | every real service talks `https://`; today it raises an error | **done** (ADR 0034): `https://` client with webpki roots, `serve_tls` with DER certificates, one shared transport; the TLS server runs one thread per connection |
-| 9.4 | Database client (PostgreSQL wire protocol) | no data store means no backends | **done** (ADR 0033): SCRAM-SHA-256, simple + extended protocol, JSON results, opportunistic TLS, `pg.pool`; md5, `COPY`, binary format and cancellation remain |
+| 9.4 | Database client (PostgreSQL wire protocol) | no data store means no backends | **done** (ADR 0033): SCRAM-SHA-256, simple + extended protocol, JSON results, opportunistic TLS, `pg.pool`; md5, `COPY`, binary format and cancellation remain. Future: move to official `kode-pg` package (ADR 0052, `docs/database.md`) |
 | 9.5 | `weak` references | two objects pointing at each other leak forever | **design done** (ADR 0038, leak evidence in `benchmarks/leaks/`); implementation pending |
 | 9.6 | Byte buffers and fixed-width ints (`u8`, `i32`, `[]byte`) | binary protocols, files and crypto need bytes, not 64-bit ints | **partial** (ADR 0043): `bytes(n)` with checked `get`/`set`, and `0x`/`0b`/`0o` literals; `u8`/`i32` are still `E0303` (WP-08b) |
 | 9.7 | Enum payloads, `is`, safe downcast | tag-only enums force unsafe casts for real data shapes | **done** (ADR 0039) |

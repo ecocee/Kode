@@ -99,4 +99,7 @@ disk for you to delete.
 - **One root per package.** Modules live under `root`; `./` and `../` imports
   still work and stay relative to the file that writes them.
 
+Database drivers are official packages, not compiler features. See
+[database.md](database.md) for the architecture and the proposed PostgreSQL API.
+
 The full list of what is planned for packages is in [PLAN-v1.md](PLAN-v1.md).
