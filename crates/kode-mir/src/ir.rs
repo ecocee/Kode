@@ -281,3 +281,100 @@ impl MirFunc {
         }
     }
 }
+
+impl RtFn {
+    pub fn arity(&self) -> usize {
+        match self {
+            Self::PrintSep
+            | Self::PrintNl
+            | Self::ErrSep
+            | Self::ErrNl
+            | Self::ListNewPacked
+            | Self::BufferNew
+            | Self::ErrPending
+            | Self::ErrTake
+            | Self::Uncaught
+            | Self::ChanNew => 0,
+            Self::PrintInt
+            | Self::PrintFloat
+            | Self::PrintBool
+            | Self::PrintStr
+            | Self::ErrInt
+            | Self::ErrFloat
+            | Self::ErrBool
+            | Self::ErrStr
+            | Self::EnumTag
+            | Self::IntToStr
+            | Self::FloatToStr
+            | Self::BoolToStr
+            | Self::StrLen
+            | Self::ListNew
+            | Self::ListLen
+            | Self::BytesNew
+            | Self::BufferBuild
+            | Self::MapNew
+            | Self::MapLen
+            | Self::MapKeys
+            | Self::ErrThrow
+            | Self::UnwrapFail
+            | Self::Exit
+            | Self::ChanRecv
+            | Self::ChanClose
+            | Self::WeakDrop => 1,
+            Self::StrConcat
+            | Self::StrEq
+            | Self::Repr
+            | Self::ListPush
+            | Self::BufferPush
+            | Self::ListPush8
+            | Self::MapHas
+            | Self::MapKeyAt
+            | Self::MapValAt
+            | Self::ObjNew
+            | Self::WeakGet => 2,
+            Self::ListGet
+            | Self::ListGet8
+            | Self::ListSlice
+            | Self::ListSlice8
+            | Self::MapSet
+            | Self::MapGet
+            | Self::ListOob
+            | Self::ChanSend
+            | Self::WeakSet => 3,
+            Self::ListSet | Self::BytesSet | Self::ListSet8 | Self::ObjNewClass => 4,
+        }
+    }
+    pub fn returns(&self) -> bool {
+        !matches!(
+            self,
+            Self::PrintInt
+                | Self::PrintFloat
+                | Self::PrintBool
+                | Self::PrintStr
+                | Self::PrintSep
+                | Self::PrintNl
+                | Self::ErrInt
+                | Self::ErrFloat
+                | Self::ErrBool
+                | Self::ErrStr
+                | Self::ErrSep
+                | Self::ErrNl
+                | Self::ListPush
+                | Self::ListSet
+                | Self::BytesSet
+                | Self::BufferPush
+                | Self::ListPush8
+                | Self::ListSet8
+                | Self::MapSet
+                | Self::ErrThrow
+                | Self::Uncaught
+                | Self::UnwrapFail
+                | Self::Exit
+                | Self::ListOob
+                | Self::ChanSend
+                | Self::ChanClose
+                | Self::WeakSet
+                | Self::WeakDrop
+        )
+    }
+}

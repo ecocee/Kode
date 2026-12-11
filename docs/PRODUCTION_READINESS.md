@@ -119,7 +119,7 @@ Owner: `agent` = implementation task; `maintainer` = decision or gate.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | PR-01 | ABI | Layout tag covers list/header only; class base and weak fields are not encoded, so a stale archive is accepted | Critical | §2.2: old archive accepted, SIGBUS | agent | Tag encodes class/weak/list/map offsets; an old-archive fixture is refused; new-build test | 1 | **Open (reproduced)** |
 | PR-02 | Memory | Reference mask is one `i64`; a class is capped at 63 fields by `E0237` | Medium | §2.1 | agent | Scalable descriptor; 62/63/64/65 plus 1,000-field tests; no cap | 1 | **Done (layout v3)** |
-| PR-03 | MIR | No ownership/retain-release verifier; lowering bugs reach LLVM | High | audit M7; `verify.rs` is structural only | agent | Verifier rejects a seeded imbalance and an invalid state | 1 | Open |
+| PR-03 | MIR | MIR ownership/retain-release verifier (states, balance, ABI contract) | High | audit M7; `verify.rs` extended | agent | Verifier rejects seeded imbalance and invalid state; full suite green | 1 | **Done (PR #37)** |
 | PR-04 | CI | Sanitizer coverage (ASan, UBSan, TSan) via KODE_SANITIZE and scripts/sanitize.sh | High | scripts/sanitize.sh; ci.yml sanitize job | agent | ASan/UBSan/TSan conformance green on macOS; CI job added (Linux) | 1 | **Done (PR follow-up)** |
 | PR-05 | CI | No fuzzing for lexer, parser, diagnostics or MIR verifier | High | no fuzz target | agent | Fuzz targets with a corpus; no crash in a timed run | 1 | Open |
 | PR-06 | Memory | Strong `Shared`/class cycles leak; `weak` only makes them avoidable | High | `benchmarks/leaks/report.md`; `cycle` 2, `ring` 10,000 | maintainer | Docs say "cycle-avoiding"; weak stress tests; no collector claim | 2 | Accepted limitation |
