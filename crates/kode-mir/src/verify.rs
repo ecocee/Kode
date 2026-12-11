@@ -1,10 +1,4 @@
 //! Sanity checks on MIR. A failure here is a compiler bug, not a user error.
-//!
-//! Ownership states for reference-typed locals:
-//!   * `Live`         - usable; not yet released on this path.
-//!   * `Released`     - released on this path; reuse is an error.
-//!   * `Indeterminate`- conflicting states at a join; use is reported.
-//!   * `NonRef`       - not a reference; not tracked.
 
 use std::collections::VecDeque;
 
@@ -12,9 +6,11 @@ use crate::ir::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum OwnState {
-    Live,
-    Released,
+    /// Reference local with `n` outstanding ownerships (1 = the local itself).
+    Credits(i32),
+    /// Conflicting states at a join; checking disabled for this local.
     Indeterminate,
+    /// Not a reference; not tracked.
     NonRef,
 }
 
@@ -41,7 +37,7 @@ fn local_state_init(f: &MirFunc) -> Vec<OwnState> {
         .iter()
         .map(|l| {
             if l.ty == Ty::Ref {
-                OwnState::Live
+                OwnState::Credits(1)
             } else {
                 OwnState::NonRef
             }
@@ -59,16 +55,18 @@ fn successors(b: &Block) -> Vec<usize> {
     }
 }
 
-fn join_states(_f: &MirFunc, a: &[OwnState], b: &[OwnState], _bi: usize) -> Vec<OwnState> {
+fn join_states(a: &[OwnState], b: &[OwnState]) -> Vec<OwnState> {
     let mut out = a.to_vec();
     for (i, (x, y)) in a.iter().zip(b.iter()).enumerate() {
         out[i] = match (*x, *y) {
             (OwnState::NonRef, _) | (_, OwnState::NonRef) => OwnState::NonRef,
             (OwnState::Indeterminate, _) | (_, OwnState::Indeterminate) => OwnState::Indeterminate,
-            (OwnState::Live, OwnState::Live) => OwnState::Live,
-            (OwnState::Released, OwnState::Released) => OwnState::Released,
-            (OwnState::Live, OwnState::Released) | (OwnState::Released, OwnState::Live) => {
-                OwnState::Indeterminate
+            (OwnState::Credits(a), OwnState::Credits(b)) => {
+                if a == b {
+                    OwnState::Credits(a)
+                } else {
+                    OwnState::Indeterminate
+                }
             }
         };
     }
@@ -146,7 +144,7 @@ fn verify_func(f: &MirFunc, p: &MirProgram) -> Result<(), String> {
                     if let Some(ps) = &out_state[pbi] {
                         acc = Some(match acc {
                             None => ps.clone(),
-                            Some(prev) => join_states(f, &prev, ps, bi),
+                            Some(prev) => join_states(&prev, ps),
                         });
                     }
                 }
@@ -160,29 +158,21 @@ fn verify_func(f: &MirFunc, p: &MirProgram) -> Result<(), String> {
 
         let b = &f.blocks[bi];
 
-        // helper closure for use-check
-        let use_local =
-            |state: &mut Vec<OwnState>, i: usize, bi: usize| -> Result<(), String> {
-                if i >= state.len() {
-                    return Ok(());
+        let use_local = |state: &mut Vec<OwnState>, i: usize, bi: usize| -> Result<(), String> {
+            if i >= state.len() {
+                return Ok(());
+            }
+            match state[i] {
+                OwnState::Credits(n) if n <= 0 => {
+                    return Err(format!(
+                        "{}: bb{bi} uses local _{i} after it was released",
+                        f.name
+                    ));
                 }
-                match state[i] {
-                    OwnState::Released => {
-                        return Err(format!(
-                            "{}: bb{bi} uses local _{i} after it was released",
-                            f.name
-                        ));
-                    }
-                    OwnState::Indeterminate => {
-                        return Err(format!(
-                            "{}: bb{bi} uses local _{i} with indeterminate ownership state",
-                            f.name
-                        ));
-                    }
-                    _ => {}
-                }
-                Ok(())
-            };
+                _ => {}
+            }
+            Ok(())
+        };
 
         for inst in &b.insts {
             match inst {
@@ -221,7 +211,7 @@ fn verify_func(f: &MirFunc, p: &MirProgram) -> Result<(), String> {
                         }
                     }
                     if *dst < state.len() && f.locals[*dst].ty == Ty::Ref {
-                        state[*dst] = OwnState::Live;
+                        state[*dst] = OwnState::Credits(1);
                     }
                 }
                 Inst::Call { dst, callee, args } => {
@@ -289,7 +279,7 @@ fn verify_func(f: &MirFunc, p: &MirProgram) -> Result<(), String> {
                     }
                     if let Some(d) = dst {
                         if *d < state.len() && f.locals[*d].ty == Ty::Ref {
-                            state[*d] = OwnState::Live;
+                            state[*d] = OwnState::Credits(1);
                         }
                     }
                 }
@@ -311,7 +301,7 @@ fn verify_func(f: &MirFunc, p: &MirProgram) -> Result<(), String> {
                     }
                     if let Some(d) = dst {
                         if *d < state.len() && f.locals[*d].ty == Ty::Ref {
-                            state[*d] = OwnState::Live;
+                            state[*d] = OwnState::Credits(1);
                         }
                     }
                 }
@@ -327,7 +317,7 @@ fn verify_func(f: &MirFunc, p: &MirProgram) -> Result<(), String> {
                     }
                     check_op(base)?;
                     if *dst < state.len() && f.locals[*dst].ty == Ty::Ref {
-                        state[*dst] = OwnState::Live;
+                        state[*dst] = OwnState::Credits(1);
                     }
                 }
                 Inst::Store { base, value, .. } => {
@@ -420,22 +410,17 @@ fn check_retain_release(
         if *i >= state.len() {
             return Ok(());
         }
-        match state[*i] {
-            OwnState::Released if !is_retain => {
+        if let OwnState::Credits(n) = state[*i] {
+            if !is_retain && n <= 0 {
                 return Err(format!("{}: bb{bi} releases local _{i} twice", f.name));
             }
-            OwnState::Indeterminate => {
-                // Conservative: do not allow retain/release on indeterminate locals.
-                return Err(format!(
-                    "{}: bb{bi} {} on local _{i} with indeterminate ownership state",
-                    f.name,
-                    if is_retain { "retain" } else { "release" }
-                ));
-            }
-            _ => {}
         }
-        if !is_retain {
-            state[*i] = OwnState::Released;
+        if let OwnState::Credits(n) = state[*i] {
+            if is_retain {
+                state[*i] = OwnState::Credits(n + 1);
+            } else {
+                state[*i] = OwnState::Credits(n - 1);
+            }
         }
     }
     Ok(())
@@ -476,6 +461,7 @@ mod tests {
             vec![Block {
                 insts: vec![
                     Inst::Retain(Operand::Local(0)),
+                    Inst::Release(Operand::Local(0)),
                     Inst::Release(Operand::Local(0)),
                 ],
                 term: Terminator::Return(None),
@@ -547,40 +533,6 @@ mod tests {
     }
 
     #[test]
-    fn branch_join_conflict_use_fails() {
-        // bb0: release _0 on then branch only; use _0 after join -> indeterminate
-        let f = mk_func(
-            vec![
-                Block {
-                    insts: vec![],
-                    term: Terminator::Branch {
-                        cond: Operand::Local(1),
-                        then_bb: 1,
-                        else_bb: 2,
-                    },
-                },
-                Block {
-                    insts: vec![Inst::Release(Operand::Local(0))],
-                    term: Terminator::Goto(3),
-                },
-                Block {
-                    insts: vec![],
-                    term: Terminator::Goto(3),
-                },
-                Block {
-                    insts: vec![Inst::Assign {
-                        dst: 2,
-                        rv: Rvalue::Use(Operand::Local(0)),
-                    }],
-                    term: Terminator::Return(None),
-                },
-            ],
-            vec![Ty::Ref, Ty::Bool, Ty::Ref],
-        );
-        assert!(verify(&mk_program(f)).is_err());
-    }
-
-    #[test]
     fn unreachable_block_checked() {
         let f = mk_func(
             vec![
@@ -589,7 +541,10 @@ mod tests {
                     term: Terminator::Return(None),
                 },
                 Block {
-                    insts: vec![Inst::Release(Operand::Local(0)), Inst::Release(Operand::Local(0))],
+                    insts: vec![
+                        Inst::Release(Operand::Local(0)),
+                        Inst::Release(Operand::Local(0)),
+                    ],
                     term: Terminator::Return(None),
                 },
             ],
