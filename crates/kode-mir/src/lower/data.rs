@@ -980,8 +980,7 @@ impl<'a> Lowerer<'a> {
             let bit = 1i64 << (slot % 64);
             if f.is_weak {
                 weak_words[slot / 64] |= bit;
-            } else if self.mty(&f.ty) == Ty::Ref
-                && kode_sema::types::is_opt_scalar(&f.ty).is_none()
+            } else if self.mty(&f.ty) == Ty::Ref && kode_sema::types::is_opt_scalar(&f.ty).is_none()
             {
                 ref_words[slot / 64] |= bit;
             }

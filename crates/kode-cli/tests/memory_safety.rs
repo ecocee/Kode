@@ -153,9 +153,17 @@ fn optional_scalar_slots_are_supported_beyond_sixty_four() {
     source.push_str("}\n\nv = Wide()\nprint(v.f39)\n");
     let (src, exe) = temp_file("optional_slots", &source);
     let built = build(&src, &exe);
-    assert!(built.status.success(), "build failed: {}", String::from_utf8_lossy(&built.stderr));
+    assert!(
+        built.status.success(),
+        "build failed: {}",
+        String::from_utf8_lossy(&built.stderr)
+    );
     let ran = run_with_timeout(&exe);
-    assert!(ran.status.success(), "run failed: {}", String::from_utf8_lossy(&ran.stderr));
+    assert!(
+        ran.status.success(),
+        "run failed: {}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
     assert!(String::from_utf8_lossy(&ran.stderr).trim().is_empty());
 }
 
@@ -163,10 +171,22 @@ fn optional_scalar_slots_are_supported_beyond_sixty_four() {
 fn sixty_fourth_dynamic_field_runs_without_leaks() {
     let (src, exe) = temp_file("field_64", &wide_class(64, true));
     let built = build(&src, &exe);
-    assert!(built.status.success(), "64 fields failed to compile: {}", String::from_utf8_lossy(&built.stderr));
+    assert!(
+        built.status.success(),
+        "64 fields failed to compile: {}",
+        String::from_utf8_lossy(&built.stderr)
+    );
     let ran = run_with_timeout(&exe);
-    assert!(ran.status.success(), "program failed: {}", String::from_utf8_lossy(&ran.stderr));
-    assert!(String::from_utf8_lossy(&ran.stderr).trim().is_empty(), "unexpected leak: {}", String::from_utf8_lossy(&ran.stderr));
+    assert!(
+        ran.status.success(),
+        "program failed: {}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&ran.stderr).trim().is_empty(),
+        "unexpected leak: {}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
 }
 
 #[test]
