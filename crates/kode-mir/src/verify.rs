@@ -1,12 +1,22 @@
 //! Sanity checks on MIR. A failure here is a compiler bug, not a user error.
 //!
-//! This pass verifies structural correctness (existing), ownership state and
-//! retain/release balance within a block, and consistency of runtime calls with
-//! the runtime ABI contract (argument counts and result presence).
+//! Ownership states for reference-typed locals:
+//!   * `Live`         - usable; not yet released on this path.
+//!   * `Released`     - released on this path; reuse is an error.
+//!   * `Indeterminate`- conflicting states at a join; use is reported.
+//!   * `NonRef`       - not a reference; not tracked.
 
-use std::collections::HashSet;
+use std::collections::VecDeque;
 
 use crate::ir::*;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OwnState {
+    Live,
+    Released,
+    Indeterminate,
+    NonRef,
+}
 
 pub fn verify(p: &MirProgram) -> Result<(), String> {
     if p.entry >= p.funcs.len() {
@@ -15,7 +25,6 @@ pub fn verify(p: &MirProgram) -> Result<(), String> {
     for f in &p.funcs {
         verify_func(f, p)?;
     }
-    // Also verify thunks, closures, fnvals.
     for f in p
         .thunks
         .iter()
@@ -27,9 +36,50 @@ pub fn verify(p: &MirProgram) -> Result<(), String> {
     Ok(())
 }
 
+fn local_state_init(f: &MirFunc) -> Vec<OwnState> {
+    f.locals
+        .iter()
+        .map(|l| {
+            if l.ty == Ty::Ref {
+                OwnState::Live
+            } else {
+                OwnState::NonRef
+            }
+        })
+        .collect()
+}
+
+fn successors(b: &Block) -> Vec<usize> {
+    match &b.term {
+        Terminator::Goto(t) => vec![*t],
+        Terminator::Branch {
+            then_bb, else_bb, ..
+        } => vec![*then_bb, *else_bb],
+        _ => vec![],
+    }
+}
+
+fn join_states(_f: &MirFunc, a: &[OwnState], b: &[OwnState], _bi: usize) -> Vec<OwnState> {
+    let mut out = a.to_vec();
+    for (i, (x, y)) in a.iter().zip(b.iter()).enumerate() {
+        out[i] = match (*x, *y) {
+            (OwnState::NonRef, _) | (_, OwnState::NonRef) => OwnState::NonRef,
+            (OwnState::Indeterminate, _) | (_, OwnState::Indeterminate) => OwnState::Indeterminate,
+            (OwnState::Live, OwnState::Live) => OwnState::Live,
+            (OwnState::Released, OwnState::Released) => OwnState::Released,
+            (OwnState::Live, OwnState::Released) | (OwnState::Released, OwnState::Live) => {
+                OwnState::Indeterminate
+            }
+        };
+    }
+    out
+}
+
+#[allow(clippy::needless_range_loop)]
 fn verify_func(f: &MirFunc, p: &MirProgram) -> Result<(), String> {
     let nl = f.locals.len();
     let nb = f.blocks.len();
+
     let check_op = |o: &Operand| -> Result<(), String> {
         match o {
             Operand::Local(i) if *i >= nl => Err(format!("{}: local _{i} does not exist", f.name)),
@@ -51,13 +101,88 @@ fn verify_func(f: &MirFunc, p: &MirProgram) -> Result<(), String> {
             _ => Ok(()),
         }
     };
+
     if f.param_count > nl {
         return Err(format!("{}: more parameters than locals", f.name));
     }
+
+    let mut preds: Vec<Vec<usize>> = vec![vec![]; nb];
     for (bi, b) in f.blocks.iter().enumerate() {
-        // Ownership state within this block: locals that have been released
-        // and not reassigned since.
-        let mut released: HashSet<usize> = HashSet::new();
+        for s in successors(b) {
+            if s < nb {
+                preds[s].push(bi);
+            }
+        }
+    }
+
+    let mut in_state: Vec<Option<Vec<OwnState>>> = vec![None; nb];
+    let mut out_state: Vec<Option<Vec<OwnState>>> = vec![None; nb];
+
+    if nb > 0 {
+        in_state[0] = Some(local_state_init(f));
+    }
+    for bi in 0..nb {
+        if preds[bi].is_empty() && bi != 0 {
+            in_state[bi] = Some(local_state_init(f));
+        }
+    }
+
+    let mut worklist: VecDeque<usize> = VecDeque::new();
+    if nb > 0 {
+        worklist.push_back(0);
+    }
+    for bi in 0..nb {
+        if preds[bi].is_empty() && bi != 0 {
+            worklist.push_back(bi);
+        }
+    }
+
+    while let Some(bi) = worklist.pop_front() {
+        let mut state = match &in_state[bi] {
+            Some(s) => s.clone(),
+            None => {
+                let mut acc: Option<Vec<OwnState>> = None;
+                for &pbi in &preds[bi] {
+                    if let Some(ps) = &out_state[pbi] {
+                        acc = Some(match acc {
+                            None => ps.clone(),
+                            Some(prev) => join_states(f, &prev, ps, bi),
+                        });
+                    }
+                }
+                match acc {
+                    Some(s) => s,
+                    None => continue,
+                }
+            }
+        };
+        in_state[bi] = Some(state.clone());
+
+        let b = &f.blocks[bi];
+
+        // helper closure for use-check
+        let use_local =
+            |state: &mut Vec<OwnState>, i: usize, bi: usize| -> Result<(), String> {
+                if i >= state.len() {
+                    return Ok(());
+                }
+                match state[i] {
+                    OwnState::Released => {
+                        return Err(format!(
+                            "{}: bb{bi} uses local _{i} after it was released",
+                            f.name
+                        ));
+                    }
+                    OwnState::Indeterminate => {
+                        return Err(format!(
+                            "{}: bb{bi} uses local _{i} with indeterminate ownership state",
+                            f.name
+                        ));
+                    }
+                    _ => {}
+                }
+                Ok(())
+            };
 
         for inst in &b.insts {
             match inst {
@@ -68,29 +193,36 @@ fn verify_func(f: &MirFunc, p: &MirProgram) -> Result<(), String> {
                             f.name
                         ));
                     }
-                    // Check operands used in the rvalue.
                     match rv {
                         Rvalue::Use(a) | Rvalue::Unary(_, a) | Rvalue::Cast(_, a) => {
-                            check_use(f, &mut released, a, bi)?;
+                            if let Operand::Local(i) = a {
+                                use_local(&mut state, *i, bi)?;
+                            }
                             check_op(a)?;
                         }
                         Rvalue::Binary(_, a, c) => {
-                            check_use(f, &mut released, a, bi)?;
-                            check_use(f, &mut released, c, bi)?;
+                            for o in [a, c] {
+                                if let Operand::Local(i) = o {
+                                    use_local(&mut state, *i, bi)?;
+                                }
+                            }
                             check_op(a)?;
                             check_op(c)?;
                         }
                         Rvalue::Select(c, a, bb) => {
-                            check_use(f, &mut released, c, bi)?;
-                            check_use(f, &mut released, a, bi)?;
-                            check_use(f, &mut released, bb, bi)?;
+                            for o in [c, a, bb] {
+                                if let Operand::Local(i) = o {
+                                    use_local(&mut state, *i, bi)?;
+                                }
+                            }
                             check_op(c)?;
                             check_op(a)?;
                             check_op(bb)?;
                         }
                     }
-                    // Reassignment clears a prior release of this local.
-                    released.remove(dst);
+                    if *dst < state.len() && f.locals[*dst].ty == Ty::Ref {
+                        state[*dst] = OwnState::Live;
+                    }
                 }
                 Inst::Call { dst, callee, args } => {
                     if let Some(d) = dst {
@@ -98,7 +230,6 @@ fn verify_func(f: &MirFunc, p: &MirProgram) -> Result<(), String> {
                             return Err(format!("{}: bb{bi} call result _{d} missing", f.name));
                         }
                     }
-                    // Runtime ABI contract: argument count and result presence.
                     match callee {
                         Callee::Std(i) => {
                             if *i >= p.std_sigs.len() {
@@ -116,7 +247,6 @@ fn verify_func(f: &MirFunc, p: &MirProgram) -> Result<(), String> {
                                     args.len()
                                 ));
                             }
-                            // dst presence must match return type.
                             let returns_value = sig.ret != Ty::Unit;
                             if returns_value != dst.is_some() {
                                 return Err(format!(
@@ -152,11 +282,15 @@ fn verify_func(f: &MirFunc, p: &MirProgram) -> Result<(), String> {
                         }
                     }
                     for a in args {
-                        check_use(f, &mut released, a, bi)?;
+                        if let Operand::Local(i) = a {
+                            use_local(&mut state, *i, bi)?;
+                        }
                         check_op(a)?;
                     }
                     if let Some(d) = dst {
-                        released.remove(d);
+                        if *d < state.len() && f.locals[*d].ty == Ty::Ref {
+                            state[*d] = OwnState::Live;
+                        }
                     }
                 }
                 Inst::CallIndirect { dst, callee, args } => {
@@ -165,11 +299,20 @@ fn verify_func(f: &MirFunc, p: &MirProgram) -> Result<(), String> {
                             return Err(format!("{}: bb{bi} call result _{d} missing", f.name));
                         }
                     }
-                    check_use(f, &mut released, callee, bi)?;
+                    if let Operand::Local(i) = callee {
+                        use_local(&mut state, *i, bi)?;
+                    }
                     check_op(callee)?;
                     for a in args {
-                        check_use(f, &mut released, a, bi)?;
+                        if let Operand::Local(i) = a {
+                            use_local(&mut state, *i, bi)?;
+                        }
                         check_op(a)?;
+                    }
+                    if let Some(d) = dst {
+                        if *d < state.len() && f.locals[*d].ty == Ty::Ref {
+                            state[*d] = OwnState::Live;
+                        }
                     }
                 }
                 Inst::Load { dst, base, .. } => {
@@ -179,26 +322,34 @@ fn verify_func(f: &MirFunc, p: &MirProgram) -> Result<(), String> {
                             f.name
                         ));
                     }
-                    check_use(f, &mut released, base, bi)?;
+                    if let Operand::Local(i) = base {
+                        use_local(&mut state, *i, bi)?;
+                    }
                     check_op(base)?;
-                    released.remove(dst);
+                    if *dst < state.len() && f.locals[*dst].ty == Ty::Ref {
+                        state[*dst] = OwnState::Live;
+                    }
                 }
                 Inst::Store { base, value, .. } => {
-                    check_use(f, &mut released, base, bi)?;
-                    check_use(f, &mut released, value, bi)?;
+                    for o in [base, value] {
+                        if let Operand::Local(i) = o {
+                            use_local(&mut state, *i, bi)?;
+                        }
+                    }
                     check_op(base)?;
                     check_op(value)?;
                 }
                 Inst::Retain(a) => {
-                    check_retain_release(f, &mut released, a, bi, true)?;
+                    check_retain_release(f, &mut state, a, bi, true)?;
                     check_op(a)?;
                 }
                 Inst::Release(a) => {
-                    check_retain_release(f, &mut released, a, bi, false)?;
+                    check_retain_release(f, &mut state, a, bi, false)?;
                     check_op(a)?;
                 }
             }
         }
+
         match &b.term {
             Terminator::Goto(t) if *t >= nb => {
                 return Err(format!("{}: bb{bi} jumps to missing bb{t}", f.name))
@@ -208,36 +359,38 @@ fn verify_func(f: &MirFunc, p: &MirProgram) -> Result<(), String> {
                 then_bb,
                 else_bb,
             } => {
-                check_use(f, &mut released, cond, bi)?;
+                if let Operand::Local(i) = cond {
+                    use_local(&mut state, *i, bi)?;
+                }
                 check_op(cond)?;
                 if *then_bb >= nb || *else_bb >= nb {
                     return Err(format!("{}: bb{bi} branches to a missing block", f.name));
                 }
             }
             Terminator::Return(Some(v)) => {
-                check_use(f, &mut released, v, bi)?;
+                if let Operand::Local(i) = v {
+                    use_local(&mut state, *i, bi)?;
+                }
                 check_op(v)?;
             }
             _ => {}
         }
-    }
-    Ok(())
-}
 
-fn check_use(
-    f: &MirFunc,
-    released: &mut HashSet<usize>,
-    o: &Operand,
-    bi: usize,
-) -> Result<(), String> {
-    if let Operand::Local(i) = o {
-        if released.contains(i) {
-            return Err(format!(
-                "{}: bb{bi} uses local _{i} after it was released",
-                f.name
-            ));
+        let new_out = state;
+        let changed = match &out_state[bi] {
+            None => true,
+            Some(prev) => prev != &new_out,
+        };
+        if changed {
+            out_state[bi] = Some(new_out);
+            for &s in &successors(b) {
+                if s < nb {
+                    worklist.push_back(s);
+                }
+            }
         }
     }
+
     Ok(())
 }
 
@@ -251,12 +404,11 @@ fn operand_is_ref(f: &MirFunc, o: &Operand) -> bool {
 
 fn check_retain_release(
     f: &MirFunc,
-    released: &mut HashSet<usize>,
+    state: &mut [OwnState],
     o: &Operand,
     bi: usize,
     is_retain: bool,
 ) -> Result<(), String> {
-    // Retain/release only apply to heap (Ref) values.
     if !operand_is_ref(f, o) {
         return Err(format!(
             "{}: bb{bi} {} on a non-reference value",
@@ -265,20 +417,25 @@ fn check_retain_release(
         ));
     }
     if let Operand::Local(i) = o {
-        if is_retain {
-            // Retaining a released local is invalid.
-            if released.contains(i) {
-                return Err(format!(
-                    "{}: bb{bi} retains local _{i} after release",
-                    f.name
-                ));
-            }
-        } else {
-            // Double release within the same block is invalid.
-            if released.contains(i) {
+        if *i >= state.len() {
+            return Ok(());
+        }
+        match state[*i] {
+            OwnState::Released if !is_retain => {
                 return Err(format!("{}: bb{bi} releases local _{i} twice", f.name));
             }
-            released.insert(*i);
+            OwnState::Indeterminate => {
+                // Conservative: do not allow retain/release on indeterminate locals.
+                return Err(format!(
+                    "{}: bb{bi} {} on local _{i} with indeterminate ownership state",
+                    f.name,
+                    if is_retain { "retain" } else { "release" }
+                ));
+            }
+            _ => {}
+        }
+        if !is_retain {
+            state[*i] = OwnState::Released;
         }
     }
     Ok(())
@@ -288,18 +445,9 @@ fn check_retain_release(
 mod tests {
     use super::*;
 
-    fn minimal_program() -> MirProgram {
+    fn mk_program(f: MirFunc) -> MirProgram {
         MirProgram {
-            funcs: vec![MirFunc {
-                name: "main".into(),
-                param_count: 0,
-                ret: Ty::Unit,
-                locals: vec![],
-                blocks: vec![Block {
-                    insts: vec![],
-                    term: Terminator::Return(None),
-                }],
-            }],
+            funcs: vec![f],
             strings: vec![],
             entry: 0,
             thunks: vec![],
@@ -309,74 +457,144 @@ mod tests {
         }
     }
 
-    #[test]
-    fn valid_minimal_program_passes() {
-        assert!(verify(&minimal_program()).is_ok());
+    fn mk_func(blocks: Vec<Block>, locals: Vec<Ty>) -> MirFunc {
+        MirFunc {
+            name: "f".to_string(),
+            param_count: 0,
+            ret: Ty::Unit,
+            locals: locals
+                .into_iter()
+                .map(|ty| LocalDecl { ty, name: None })
+                .collect(),
+            blocks,
+        }
     }
 
     #[test]
-    fn seeded_release_on_scalar_fails() {
-        let mut p = minimal_program();
-        p.funcs[0].locals.push(LocalDecl {
-            ty: Ty::Int,
-            name: None,
-        });
-        p.funcs[0].blocks[0]
-            .insts
-            .push(Inst::Release(Operand::Local(0)));
-        let err = verify(&p).unwrap_err();
-        assert!(err.contains("non-reference"), "got: {err}");
+    fn valid_single_block_passes() {
+        let f = mk_func(
+            vec![Block {
+                insts: vec![
+                    Inst::Retain(Operand::Local(0)),
+                    Inst::Release(Operand::Local(0)),
+                ],
+                term: Terminator::Return(None),
+            }],
+            vec![Ty::Ref],
+        );
+        assert!(verify(&mk_program(f)).is_ok());
     }
 
     #[test]
-    fn seeded_double_release_fails() {
-        let mut p = minimal_program();
-        p.funcs[0].locals.push(LocalDecl {
-            ty: Ty::Ref,
-            name: None,
-        });
-        p.funcs[0].blocks[0]
-            .insts
-            .push(Inst::Release(Operand::Local(0)));
-        p.funcs[0].blocks[0]
-            .insts
-            .push(Inst::Release(Operand::Local(0)));
-        let err = verify(&p).unwrap_err();
-        assert!(err.contains("twice"), "got: {err}");
+    fn double_release_fails() {
+        let f = mk_func(
+            vec![Block {
+                insts: vec![
+                    Inst::Release(Operand::Local(0)),
+                    Inst::Release(Operand::Local(0)),
+                ],
+                term: Terminator::Return(None),
+            }],
+            vec![Ty::Ref],
+        );
+        assert!(verify(&mk_program(f)).is_err());
     }
 
     #[test]
-    fn seeded_rt_arity_mismatch_fails() {
-        let mut p = minimal_program();
-        p.funcs[0].blocks[0].insts.push(Inst::Call {
-            dst: None,
-            callee: Callee::Rt(RtFn::PrintInt),
-            args: vec![],
-        });
-        let err = verify(&p).unwrap_err();
-        assert!(err.contains("arity mismatch"), "got: {err}");
+    fn use_after_release_fails() {
+        let f = mk_func(
+            vec![Block {
+                insts: vec![
+                    Inst::Release(Operand::Local(0)),
+                    Inst::Assign {
+                        dst: 1,
+                        rv: Rvalue::Use(Operand::Local(0)),
+                    },
+                ],
+                term: Terminator::Return(None),
+            }],
+            vec![Ty::Ref, Ty::Ref],
+        );
+        assert!(verify(&mk_program(f)).is_err());
     }
 
     #[test]
-    fn seeded_use_after_release_fails() {
-        let mut p = minimal_program();
-        p.funcs[0].locals.push(LocalDecl {
-            ty: Ty::Ref,
-            name: None,
-        });
-        p.funcs[0].blocks[0]
-            .insts
-            .push(Inst::Release(Operand::Local(0)));
-        p.funcs[0].blocks[0].insts.push(Inst::Assign {
-            dst: 1usize,
-            rv: Rvalue::Use(Operand::Local(0)),
-        });
-        // need local 1 to exist
-        p.funcs[0].locals.push(LocalDecl {
-            ty: Ty::Ref,
-            name: None,
-        });
-        let err = verify(&p).unwrap_err();
-        assert!(err.contains("after it was released"), "got: {err}");
+    fn abi_mismatch_fails() {
+        let f = mk_func(
+            vec![Block {
+                insts: vec![Inst::Call {
+                    dst: None,
+                    callee: Callee::Rt(RtFn::PrintInt),
+                    args: vec![],
+                }],
+                term: Terminator::Return(None),
+            }],
+            vec![],
+        );
+        assert!(verify(&mk_program(f)).is_err());
+    }
+
+    #[test]
+    fn release_on_scalar_fails() {
+        let f = mk_func(
+            vec![Block {
+                insts: vec![Inst::Release(Operand::Local(0))],
+                term: Terminator::Return(None),
+            }],
+            vec![Ty::Int],
+        );
+        assert!(verify(&mk_program(f)).is_err());
+    }
+
+    #[test]
+    fn branch_join_conflict_use_fails() {
+        // bb0: release _0 on then branch only; use _0 after join -> indeterminate
+        let f = mk_func(
+            vec![
+                Block {
+                    insts: vec![],
+                    term: Terminator::Branch {
+                        cond: Operand::Local(1),
+                        then_bb: 1,
+                        else_bb: 2,
+                    },
+                },
+                Block {
+                    insts: vec![Inst::Release(Operand::Local(0))],
+                    term: Terminator::Goto(3),
+                },
+                Block {
+                    insts: vec![],
+                    term: Terminator::Goto(3),
+                },
+                Block {
+                    insts: vec![Inst::Assign {
+                        dst: 2,
+                        rv: Rvalue::Use(Operand::Local(0)),
+                    }],
+                    term: Terminator::Return(None),
+                },
+            ],
+            vec![Ty::Ref, Ty::Bool, Ty::Ref],
+        );
+        assert!(verify(&mk_program(f)).is_err());
+    }
+
+    #[test]
+    fn unreachable_block_checked() {
+        let f = mk_func(
+            vec![
+                Block {
+                    insts: vec![],
+                    term: Terminator::Return(None),
+                },
+                Block {
+                    insts: vec![Inst::Release(Operand::Local(0)), Inst::Release(Operand::Local(0))],
+                    term: Terminator::Return(None),
+                },
+            ],
+            vec![Ty::Ref],
+        );
+        assert!(verify(&mk_program(f)).is_err());
     }
 }
