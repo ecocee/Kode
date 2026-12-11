@@ -27,6 +27,25 @@ pub const LIST_CAP_OFFSET: u64 = 24;
 /// Offset of a list's data pointer field in bytes.
 pub const LIST_DATA_OFFSET: u64 = 32;
 
+/// Revision of the tag's own key set. Bump it when the keys change, even if no
+/// offset does.
+pub const LAYOUT_TAG_REV: &str = "2";
+/// Layout revision of maps. A map is `[rc][kind][pointer]`; the pairs live in a
+/// heap `MapInner`.
+pub const MAP_LAYOUT_REV: &str = "map-v1";
+/// Offset of a map's pointer field in bytes.
+pub const MAP_PTR_OFFSET: u64 = 16;
+
+/// Offsets of the class-instance fields the emitted IR indexes directly.
+/// Every class instance is weak-capable: `[rc][kind][refmask][weakmask][weakrc]`
+/// and fields start at 40.
+pub const OBJECT_RC_OFFSET: u64 = 0;
+pub const OBJECT_KIND_OFFSET: u64 = 8;
+pub const OBJECT_REFMASK_OFFSET: u64 = 16;
+pub const OBJECT_WEAKMASK_OFFSET: u64 = 24;
+pub const OBJECT_WEAKRC_OFFSET: u64 = 32;
+pub const OBJECT_FIELD_OFFSET: u64 = 40;
+
 /// The layout the emitted IR indexes, as one string both sides embed.
 ///
 /// `kode-rt` publishes this exact text from a `#[used]` static
@@ -34,13 +53,47 @@ pub const LIST_DATA_OFFSET: u64 = 32;
 /// about to link and compare it with what it is about to emit. That is the
 /// difference between *validating* the ABI and printing the number the compiler
 /// expected to see.
-pub const LAYOUT_TAG: &str = "kode-layout/abi=0006/list=list-v1/len=16/cap=24/data=32/hdr=16";
+pub const LAYOUT_TAG: &str = "kode-layout/abi=0006/layout=2/hdr=16/rc=0/kind=8/refmask=16/weakmask=24/weakrc=32/field=40/list=list-v1/len=16/cap=24/data=32/map=map-v1/mapptr=16";
 
 /// What a published record starts with. `abi=` is what makes it unambiguous:
 /// the bare `kode-layout/` prefix also appears in this crate's own code, so
 /// searching for it alone would match a string table of target names instead of
 /// the runtime's record.
 const LAYOUT_TAG_NEEDLE: &[u8] = b"kode-layout/abi=";
+
+/// Refuse an archive whose layout record is not exactly the one this compiler
+/// emits. Exact equality, not a prefix check: any offset change must fail.
+pub fn check_layout(archive: &[u8]) -> Result<(), String> {
+    check_layout_set(&[archive])
+}
+
+/// Check a runtime made of several archives (the embedded core and net pair, or
+/// a pack). The record needs to appear in at least one of them — the linker
+/// keeps the object that holds it in one archive — and every record that does
+/// appear must be the compiler's.
+pub fn check_layout_set(archives: &[&[u8]]) -> Result<(), String> {
+    let mut found_ours = false;
+    for bytes in archives {
+        if let Some(tag) = scan_layout_tag(bytes) {
+            if tag != LAYOUT_TAG {
+                return Err(format!(
+                    "the runtime archive declares layout `{tag}`, but this compiler emits \
+                     `{LAYOUT_TAG}`; rebuild the runtime with `cargo build -p kode-rt`"
+                ));
+            }
+            found_ours = true;
+        }
+    }
+    if found_ours {
+        Ok(())
+    } else {
+        Err(format!(
+            "the runtime archives have no layout record; they were built for another \
+             compiler or ABI — rebuild them with `cargo build -p kode-rt` (expected \
+             `{LAYOUT_TAG}`)"
+        ))
+    }
+}
 
 /// The tag stored in a runtime archive, if it has one.
 ///
@@ -450,11 +503,20 @@ mod tests {
         assert!(tag.starts_with("kode-layout/abi="), "{tag}");
         for (key, expected) in [
             ("abi", RUNTIME_ABI),
-            ("list", "list-v1"),
+            ("layout", LAYOUT_TAG_REV),
+            ("hdr", "16"),
+            ("rc", "0"),
+            ("kind", "8"),
+            ("refmask", "16"),
+            ("weakmask", "24"),
+            ("weakrc", "32"),
+            ("field", "40"),
+            ("list", LIST_LAYOUT_REV),
             ("len", "16"),
             ("cap", "24"),
             ("data", "32"),
-            ("hdr", "16"),
+            ("map", MAP_LAYOUT_REV),
+            ("mapptr", "16"),
         ] {
             let needle = format!("/{key}=");
             let at = tag
@@ -469,6 +531,27 @@ mod tests {
         assert_eq!(LIST_LEN_OFFSET, 16);
         assert_eq!(LIST_CAP_OFFSET, 24);
         assert_eq!(LIST_DATA_OFFSET, 32);
+        assert_eq!(OBJECT_RC_OFFSET, 0);
+        assert_eq!(OBJECT_KIND_OFFSET, 8);
+        assert_eq!(OBJECT_REFMASK_OFFSET, 16);
+        assert_eq!(OBJECT_WEAKMASK_OFFSET, 24);
+        assert_eq!(OBJECT_WEAKRC_OFFSET, 32);
+        assert_eq!(OBJECT_FIELD_OFFSET, 40);
+        assert_eq!(MAP_PTR_OFFSET, 16);
+    }
+
+    #[test]
+    fn an_old_layout_record_is_refused() {
+        // The tag before the class/weak/map keys. It must not pass as current:
+        // that archive's class fields start at 24, not 40.
+        let old = b"\0kode-layout/abi=0006/list=list-v1/len=16/cap=24/data=32/hdr=16\0";
+        let err = check_layout(old).unwrap_err();
+        assert!(err.contains("declares"), "{err}");
+        assert!(check_layout(LAYOUT_TAG.as_bytes()).is_ok());
+        assert!(check_layout(b"!<arch>\nno record").is_err());
+        // A split runtime carries the record in one archive only.
+        assert!(check_layout_set(&[b"!<arch>\ncore", LAYOUT_TAG.as_bytes()]).is_ok());
+        assert!(check_layout_set(&[b"!<arch>\ncore", b"!<arch>\nnet"]).is_err());
     }
 
     #[test]

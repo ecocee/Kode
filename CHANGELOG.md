@@ -36,6 +36,13 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ### Fixed
 
+- **A stale runtime archive is refused before the link.** The ABI record now
+  covers the class base (fields at 40, after the weak mask and weak count),
+  lists and maps. The compiler compares the whole record in every archive it
+  links: the embedded pair, a `KODE_RT_LIB` archive and a pack. An archive built
+  before `weak` declares the old record and is rejected with a message that says
+  to rebuild it, instead of linking a binary that dies with a bus error
+  (`crates/kode-target/src/lib.rs`).
 - **An unclosed `(`, `[` or `{` is reported where it was opened.** A call that
   never closes its `(` reported "expected `)` or `,`, found `}`" at the `}` on the
   next line, or at the end of the file, and gave no hint; the opening delimiter

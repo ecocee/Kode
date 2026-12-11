@@ -146,6 +146,7 @@ fn add(opts: &crate::args::Options) -> Result<u8, String> {
         kode_target::RUNTIME_ABI,
         kode_target::LAYOUT_TAG,
     )?;
+    verify_pack_archives(&source, &pack)?;
     let dest = pack.install(&source, opts.force)?;
     println!(
         "{} `{}` installed in {}",
@@ -193,6 +194,21 @@ pub fn pack_archive_dir(target: &kode_target::TargetSpec) -> Option<PathBuf> {
     kode_toolchain::pack_dir(target.triple)
 }
 
+/// Read every archive in a pack and refuse one whose layout record is not the
+/// compiler's. The manifest's `layout` field is a declaration; this checks the
+/// bytes that will actually be linked.
+fn verify_pack_archives(dir: &Path, pack: &kode_toolchain::Pack) -> Result<(), String> {
+    let mut blobs = Vec::new();
+    for name in &pack.archives {
+        let path = dir.join(name);
+        let bytes = std::fs::read(&path)
+            .map_err(|e| format!("cannot read the pack archive {}: {e}", path.display()))?;
+        blobs.push(bytes);
+    }
+    let refs: Vec<&[u8]> = blobs.iter().map(|b| b.as_slice()).collect();
+    kode_target::check_layout_set(&refs).map_err(|e| format!("pack `{}`: {e}", pack.name))
+}
+
 /// The archives a build for `target` links: the embedded ones for the host, the
 /// pack's for everything else.
 pub fn runtime_archives(
@@ -201,6 +217,8 @@ pub fn runtime_archives(
     dir: &Path,
 ) -> Result<Vec<PathBuf>, String> {
     if target.is_host() {
+        let refs: Vec<&[u8]> = embedded.iter().map(|(_, bytes)| *bytes).collect();
+        kode_target::check_layout_set(&refs).map_err(|e| format!("the embedded runtime: {e}"))?;
         let mut out = Vec::new();
         for (path, bytes) in embedded {
             let written = dir.join(path);
@@ -223,5 +241,6 @@ pub fn runtime_archives(
         kode_target::RUNTIME_ABI,
         kode_target::LAYOUT_TAG,
     )?;
+    verify_pack_archives(&pack, &manifest)?;
     Ok(manifest.archives.iter().map(|a| pack.join(a)).collect())
 }

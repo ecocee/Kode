@@ -274,18 +274,7 @@ fn build_runtime(workspace: &Path, triple: &str, profile: &str) -> Result<PathBu
 /// another compiler, another ABI or another target.
 fn verify_runtime(archive: &Path) -> Result<(), String> {
     let bytes = fs::read(archive).map_err(|e| format!("cannot read {}: {e}", archive.display()))?;
-    let needle = kode_target::LAYOUT_TAG.as_bytes();
-
-    if bytes.windows(needle.len()).any(|window| window == needle) {
-        Ok(())
-    } else {
-        Err(format!(
-            "{} does not carry the runtime record `{}`; it was built for another \
-             compiler, ABI or target — rebuild it with `cargo build -p kode-rt`",
-            archive.display(),
-            kode_target::LAYOUT_TAG
-        ))
-    }
+    kode_target::check_layout(&bytes).map_err(|e| format!("{}: {e}", archive.display()))
 }
 
 fn split_archive(lib: &Path, core_lib: &Path, net_lib: &Path) -> Result<(), String> {
