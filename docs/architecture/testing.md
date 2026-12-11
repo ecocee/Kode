@@ -13,6 +13,8 @@ one exists because something slipped past the layer above it.
   must fail with every error code in the `.err` file (one per line, or space
   separated when a case proves two rules at once; other diagnostics the program
   also reports are allowed).
+- `tests/compile-pass/*.kode`: `kode check --strict` must succeed. These
+  programs have no `.out`; they pin down that a construct type-checks.
 
 These files are the specification in executable form. When the implementation
 changes (even to another language), they stay.
@@ -28,6 +30,14 @@ changes (even to another language), they stay.
 | `tests/throwing_builtins.rs` | every throwing row in `kode_sema::std_fns::STD` raises into a `catch`, and the table and the cases agree in both directions |
 | `tests/dumps.rs`, `tests/llvm_conformance.rs` | the reference dumps (`kode tokens`, `kode ast`, `kode mir`) and the IR the backend emits |
 | `tests/packages.rs`, `tests/router_server.rs`, `tests/http_client.rs`, `tests/pg_client.rs` | manifests and locks, routing, the HTTP client, the Postgres client |
+
+## Layout and prerequisites
+
+The suite table, including which tests need a service, is in
+[`tests/README.md`](../../tests/README.md). Standard-library tests live in
+`tests/std/` and run through `scripts/test-std.sh`; the rules are in
+[`tests/std/README.md`](../../tests/std/README.md). Programs that need a live
+PostgreSQL or HTTP service are in `tests/integration/` and are run by hand.
 
 ## Differential: the port against the compiler
 

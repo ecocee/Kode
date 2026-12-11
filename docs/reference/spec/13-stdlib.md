@@ -133,7 +133,7 @@ serve(8080, handle)
 `serve(port, handler)` runs an HTTP/1.1 server with keep-alive on a pool of threads. The handler
 receives the method, the path (with the query) and the body, and returns the response text
 (JSON is detected when it starts with `{` or `[`). An error with a `code` from 400 to 599 becomes
-that status; any other error is a 500. Try it: `kode run tests/http/server.kode -- 8080`
+that status; any other error is a 500. Try it: `kode run tests/integration/http/server.kode -- 8080`
 and `curl localhost:8080/hello`.
 
 For an API, `Router()` with `Request` and `Response` reads like Express or FastAPI:

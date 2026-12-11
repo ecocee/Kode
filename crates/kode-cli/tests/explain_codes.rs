@@ -19,7 +19,8 @@ fn root() -> PathBuf {
 
 /// The codes in the index's `| E0001 | ... |` table rows, in order.
 fn documented_codes() -> Vec<String> {
-    let index = std::fs::read_to_string(root().join("docs/reference/errors/index.md")).expect("read index");
+    let index =
+        std::fs::read_to_string(root().join("docs/reference/errors/index.md")).expect("read index");
     let mut codes = Vec::new();
     for line in index.lines() {
         let line = line.trim();

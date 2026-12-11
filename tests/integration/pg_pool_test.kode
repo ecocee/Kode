@@ -1,5 +1,5 @@
 // Test connection pooling functionality
-// Run with: KODE_TEST_PG_URL='postgres://bench:bench@127.0.0.1:55432/kode_bench?sslmode=disable' ./target/debug/kode run tests/pg_pool_test.kode
+// Run with: KODE_TEST_PG_URL='postgres://bench:bench@127.0.0.1:55432/kode_bench?sslmode=disable' ./target/debug/kode run tests/integration/pg_pool_test.kode
 
 url = env("KODE_TEST_PG_URL") ?? "postgres://bench:bench@127.0.0.1:55432/kode_bench?sslmode=disable"
 
