@@ -17,13 +17,13 @@ describes.
 | Measure | Value |
 | --- | --- |
 | Version | 0.3.11 |
-| Rust | 138 files, 41351 lines |
-| Kode in the port | 64 files, 13477 lines |
-| Kode in the port, examples and tests | 17564 lines |
-| Run-pass / compile-fail programs | 65 / 122 |
-| Run-pass programs the self-hosted walk lowers end to end | 8 / 65 (57 recorded as out of scope) |
-| Error codes | 99, the same set in the compiler and in `docs/errors/index.md` |
-| Architecture decisions | 48 |
+| Rust | 138 files, 41464 lines |
+| Kode in the port | 64 files, 13473 lines |
+| Kode in the port, examples and tests | 17563 lines |
+| Run-pass / compile-fail programs | 66 / 121 |
+| Run-pass programs the self-hosted walk lowers end to end | 9 / 66 (57 recorded as out of scope) |
+| Error codes | 98, the same set in the compiler and in `docs/errors/index.md` |
+| Architecture decisions | 49 |
 | Spec chapters | 13 |
 <!-- generated:facts:end -->
 

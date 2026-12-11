@@ -20,7 +20,7 @@ pub const ITEMS_ARE_REFS: i64 = 1 << 8;
 pub const PACKED1: i64 = 1 << 9;
 
 /// Set in `kind` for weak objects, which do not keep their referents alive.
-pub const WEAK: i64 = 1 << 22;
+pub const WEAK: i64 = 1i64 << 32;
 
 #[repr(C)]
 pub struct Header {
@@ -207,8 +207,8 @@ fn fatal_refcount(what: &str) -> ! {
 /// Always safe to call; the result is owned by the caller.
 #[no_mangle]
 pub unsafe extern "C" fn kode_obj_new(nfields: i64, refmask: i64) -> *mut Header {
-    // Weak-capable layout: fields start at slot 5.
-    let size = 40 + 8 * nfields as usize;
+    // Weak-capable layout: fields start at slot 5 for up to 64 slots.
+    let size = class_base(nfields as usize) + 8 * nfields as usize;
 
     let p = alloc_object(size, OBJ | (nfields << 16) | WEAK);
     *((p as *mut i64).add(2)) = refmask;
@@ -233,7 +233,7 @@ pub unsafe extern "C" fn kode_obj_new_class(
     // count so that weak references to it can observe its destruction
     // without accessing freed memory. `weakmask` is 0 for objects with no
     // weak fields.
-    let size = 40 + 8 * nfields as usize;
+    let size = class_base(nfields as usize) + 8 * nfields as usize;
     let kind = OBJ | ((class_id & 0xff) << 8) | (nfields << 16) | WEAK;
 
     let p = alloc_object(size, kind);
@@ -268,32 +268,87 @@ pub unsafe extern "C" fn kode_enum_tag(p: *mut Header) -> i64 {
     ((*p).kind >> 8) & 0xff
 }
 
+/// Mask words a class needs: one per 64 slots, at least one.
+fn class_words(nfields: usize) -> usize {
+    nfields.max(1).div_ceil(64)
+}
+
+/// Byte offset of the first field. Up to 64 slots this is 40; each further 64
+/// slots adds one reference and one weak mask word after the weak count.
+fn class_base(nfields: usize) -> usize {
+    40 + 16 * (class_words(nfields) - 1)
+}
+
+/// Read mask word `w` for a class. Word 0 is the inline mask at `first_offset`;
+/// the extra words start at `extra_offset`.
+pub(crate) unsafe fn mask_word(
+    p: *const Header,
+    first_offset: usize,
+    extra_offset: usize,
+    w: usize,
+) -> i64 {
+    if w == 0 {
+        *((p as *const i64).add(first_offset / 8))
+    } else {
+        *((p as *const i64).add(extra_offset / 8 + w - 1))
+    }
+}
+
 /// Release all referenced fields and free a class instance.
 unsafe fn drop_obj(p: *mut Header) {
-    let nfields = ((*p).kind >> 16) as usize;
-    let mask = *((p as *const i64).add(2));
+    let nfields = (((*p).kind >> 16) & 0xFFFF) as usize;
     let weak_layout = ((*p).kind & WEAK) != 0;
 
     if weak_layout {
-        let weakmask = *((p as *const i64).add(3));
-        let fields = (p as *mut *mut Header).add(5);
-        for i in 0..nfields.min(63) {
-            if mask & (1 << i) != 0 {
-                kode_release(*fields.add(i));
-            }
-        }
-        for i in 0..nfields.min(63) {
-            if weakmask & (1 << i) != 0 {
-                let target = *fields.add(i);
-                if !target.is_null() {
-                    kode_weak_drop(target);
+        if nfields <= 64 {
+            // Original, proven path. Kept byte-for-byte for classes with up to 64
+            // slots so existing programs and tests do not regress.
+            let mask = *((p as *const i64).add(2));
+            let weakmask = *((p as *const i64).add(3));
+            let fields = (p as *mut *mut Header).add(5);
+            for i in 0..nfields {
+                if mask & (1i64 << i) != 0 {
+                    kode_release(*fields.add(i));
                 }
             }
-        }
-        if weak_rc_atomic(p).load(Ordering::Acquire) == 0 {
-            free_object(p, 40 + 8 * nfields);
+            for i in 0..nfields {
+                if weakmask & (1i64 << i) != 0 {
+                    let target = *fields.add(i);
+                    if !target.is_null() {
+                        kode_weak_drop(target);
+                    }
+                }
+            }
+            if weak_rc_atomic(p).load(Ordering::Acquire) == 0 {
+                free_object(p, 40 + 8 * nfields);
+            }
+        } else {
+            let words = class_words(nfields);
+            let base = class_base(nfields);
+            let fields = (p as *mut *mut Header).add(base / 8);
+            for i in 0..nfields {
+                let w = i / 64;
+                let mask = mask_word(p, 16, 40, w);
+                if mask & (1i64 << (i % 64)) != 0 {
+                    kode_release(*fields.add(i));
+                }
+            }
+            for i in 0..nfields {
+                let w = i / 64;
+                let mask = mask_word(p, 24, 40 + 8 * (words - 1), w);
+                if mask & (1i64 << (i % 64)) != 0 {
+                    let target = *fields.add(i);
+                    if !target.is_null() {
+                        kode_weak_drop(target);
+                    }
+                }
+            }
+            if weak_rc_atomic(p).load(Ordering::Acquire) == 0 {
+                free_object(p, base + 8 * nfields);
+            }
         }
     } else {
+        let mask = *((p as *const i64).add(2));
         let fields = (p as *mut *mut Header).add(3);
         for i in 0..nfields.min(63) {
             if mask & (1 << i) != 0 {
@@ -369,8 +424,8 @@ pub unsafe extern "C" fn kode_weak_drop(target: *mut Header) {
                 let now = cur - 1;
                 let strong = rc_atomic(target).load(Ordering::Acquire);
                 if now == 0 && strong == 0 {
-                    let nfields = ((*target).kind >> 16) as usize;
-                    free_object(target, 40 + 8 * nfields);
+                    let nfields = (((*target).kind >> 16) & 0xFFFF) as usize;
+                    free_object(target, class_base(nfields) + 8 * nfields);
                 }
                 return;
             }

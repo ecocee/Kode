@@ -60,7 +60,7 @@ facts() {
     in_scope=$((runpass - corpus_out))
 
     codes_used=$(grep -rhoE '"E0[0-9]{3}"' crates --include='*.rs' | tr -d '"' | sort -u)
-    codes_doc=$(grep -oE 'E0[0-9]{3}' docs/errors/index.md | sort -u)
+    codes_doc=$(grep -v "(retired)" docs/errors/index.md | grep -oE 'E0[0-9]{3}' | sort -u)
     codes_count=$(printf '%s\n' "$codes_used" | grep -c . || true)
     if [ "$codes_used" = "$codes_doc" ]; then
         codes_agree="the same set in the compiler and in \`docs/errors/index.md\`"
