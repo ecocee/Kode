@@ -1,0 +1,4 @@
+import "std/math" as m
+
+print(m.clamp_int(9, 0, 4))
+print(m.gcd(12, 18))

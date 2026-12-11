@@ -1,0 +1,97 @@
+/// Integer and float helpers composed over the `math` runtime functions.
+///
+/// This is Kode source (ADR 0056). The trigonometry and rounding primitives are
+/// runtime functions; the functions below are ordinary Kode code.
+///
+///     import "std/math"
+///     print(clamp(5.0, 0.0, 3.0))   // 3.0
+
+/// Keep `x` between `lo` and `hi`. Raises when the bounds are reversed.
+pub fn clamp(x: float, lo: float, hi: float) -> float {
+    if lo > hi {
+        throw Error(message: "clamp: lo is greater than hi")
+    }
+    if x < lo {
+        return lo
+    }
+    if x > hi {
+        return hi
+    }
+    return x
+}
+
+/// The integer form of `clamp`.
+pub fn clamp_int(x: int, lo: int, hi: int) -> int {
+    if lo > hi {
+        throw Error(message: "clamp_int: lo is greater than hi")
+    }
+    if x < lo {
+        return lo
+    }
+    if x > hi {
+        return hi
+    }
+    return x
+}
+
+/// Linear interpolation: `t = 0` gives `a`, `t = 1` gives `b`.
+pub fn lerp(a: float, b: float, t: float) -> float {
+    return a + (b - a) * t
+}
+
+/// `-1`, `0` or `1` for a negative, zero or positive value.
+pub fn sign(x: float) -> int {
+    if x < 0.0 {
+        return -1
+    }
+    if x > 0.0 {
+        return 1
+    }
+    return 0
+}
+
+pub fn is_even(n: int) -> bool {
+    return n % 2 == 0
+}
+
+pub fn is_odd(n: int) -> bool {
+    return n % 2 != 0
+}
+
+/// Greatest common divisor of the absolute values. `gcd(0, 0)` is `0`.
+pub fn gcd(a: int, b: int) -> int {
+    x = a
+    y = b
+    if x < 0 {
+        x = -x
+    }
+    if y < 0 {
+        y = -y
+    }
+    while y != 0 {
+        t = x % y
+        x = y
+        y = t
+    }
+    return x
+}
+
+/// Least common multiple. `lcm(0, n)` is `0`.
+pub fn lcm(a: int, b: int) -> int {
+    if a == 0 or b == 0 {
+        return 0
+    }
+    return (a / gcd(a, b)) * b
+}
+
+/// The arithmetic mean. Raises on an empty list.
+pub fn average(xs: [float]) -> float {
+    if xs.len() == 0 {
+        throw Error(message: "average: empty list")
+    }
+    total = 0.0
+    for x in xs {
+        total = total + x
+    }
+    return total / float(xs.len())
+}

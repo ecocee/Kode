@@ -1,0 +1,9 @@
+import "std/strings"
+
+print(pad_left("7", 3, "0"))
+print(pad_right("ab", 5, "-"))
+print(capitalize("kode"))
+print(is_blank("   "))
+print(truncate("abcdef", 3))
+print(join(["a", "b", "c"], "-"))
+print(split_lines("a\nb").len())

@@ -112,6 +112,45 @@ res = http.get("http://localhost:8080/hello")
 `math.min` and `math.max` take two floats. `floor`, `ceil` and `round` return floats, like
 Python. A variable with the same name shadows a module.
 
+## Kode-source modules
+
+Some of the library is ordinary Kode source under `std/` (ADR 0056). Import it
+with the normal path form; there is no new syntax:
+
+```
+import "std/math"
+print(clamp(5.0, 0.0, 3.0))       // 3.0
+
+import "std/strings" as text
+print(text.pad_left("7", 3, "0")) // 007
+```
+
+A `std/` import resolves from the compiler's embedded copy before the disk, so a
+program does not need the repository. A relative `./std/...` still means a folder
+next to the importing file, and a package cannot shadow the embedded module.
+
+| Module | Kode-source functions | Native functions it uses |
+|---|---|---|
+| `std/math` | `clamp`, `clamp_int`, `lerp`, `sign`, `is_even`, `is_odd`, `gcd`, `lcm`, `average` | none directly |
+| `std/strings` | `pad_left`, `pad_right`, `capitalize`, `is_blank`, `truncate`, `join`, `split_lines` | string methods (`size`, `slice`, `repeat`, `lines`, ...) |
+| `std/collections` | `sum`, `min_of`, `max_of`, `reversed`, `unique`, `count_of`, `flatten` | list methods (`len`, `add`, `contains`) |
+
+These are the modules that compose behavior. The remaining approved modules are
+deliberately not created yet:
+
+- `std/json`, `std/filesystem`, `std/process`, `std/time` would be one-line
+  wrappers over a single runtime call (`json.parse`, `fs.read`, `exec`,
+  `now_ms`). A wrapper adds a name without adding behavior, so the runtime
+  functions stay the API until a module has real composition to offer.
+- Networking, TLS and PostgreSQL stay native: they own memory and OS resources,
+  which rule 4 of `docs/architecture/stdlib-boundaries.md` keeps out of Kode
+  source. PostgreSQL also belongs to the separate `kode-pg` package.
+
+Limitations of the current language show up in the modules: free functions cannot
+be generic yet, so `std/collections` takes `[int]`; and `s.slice` is byte-based,
+so `std/strings` pads and truncates bytes and documents ASCII-only helpers. The
+module files state this at the top.
+
 ## Release files and installers
 
 A release is published from a tag and produces a binary per platform plus notes

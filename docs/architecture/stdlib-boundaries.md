@@ -26,17 +26,28 @@ Kode has five kinds of library code. Each has one job. Do not blur them.
 
 ## What the standard library is today
 
-Today the standard library is runtime functions plus namespace aliases
-(ADR 0020). There is no `std/` source tree. `json`, `http`, `pg`, `fs`, `time`
-and `math` are compiler-recognised aliases in
-`crates/kode-sema/src/modules.rs`; each one points at a row in
-`crates/kode-sema/src/std_fns.rs`.
+The standard library has two layers.
 
-## What it will become
+1. **Runtime functions and aliases.** `json`, `http`, `pg`, `fs`, `time` and
+   `math` are compiler-recognised aliases in `crates/kode-sema/src/modules.rs`;
+   each one points at a row in `crates/kode-sema/src/std_fns.rs`. This layer
+   keeps every existing program working.
+2. **Kode-source modules.** `std/math.kode`, `std/strings.kode` and
+   `std/collections.kode` compose those primitives in ordinary Kode source. The
+   compiler embeds them (`crates/kode-cli/src/std_sources.rs`, ADR 0056), so
+   `import "std/math"` works without the repository on disk.
 
-ADR 0056 adds `std/` `.kode` modules. They compose the existing primitives. The
-current aliases keep working. A module is called "Kode" only when its behavior is
-in `.kode` source; a thin wrapper says it wraps a Rust primitive.
+| Module | Source | Status |
+| --- | --- | --- |
+| `std/math` | `std/math.kode` | Kode source; 9 functions |
+| `std/strings` | `std/strings.kode` | Kode source; 7 functions; byte-based and ASCII-only where documented |
+| `std/collections` | `std/collections.kode` | Kode source; 7 functions; `[int]` until free functions are generic |
+| `std/json`, `std/filesystem`, `std/process`, `std/time` | not created | Wrappers over one runtime call; add them only when they compose behavior |
+| networking, TLS, PostgreSQL | `crates/kode-rt/src/net/`, `src/pg/` | Native; resource ownership keeps them out of Kode source |
+
+A module is called "Kode" only when its behavior is in `.kode` source. A thin
+wrapper says it wraps a Rust primitive, and the table above does not list one as
+a module.
 
 ## Database boundary
 
