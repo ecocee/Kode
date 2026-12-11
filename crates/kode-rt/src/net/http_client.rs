@@ -11,11 +11,11 @@ use std::time::Duration;
 
 use rustls::ClientConfig;
 
-use crate::error::throw_msg;
-use crate::map::{entries, kode_map_new, kode_map_set};
-use crate::object::{kode_obj_new, kode_release, Header};
-use crate::string::{bytes, from_bytes, from_external};
-use crate::tls::{self, Transport};
+use crate::collections::map::{entries, kode_map_new, kode_map_set};
+use crate::core::error::throw_msg;
+use crate::core::object::{kode_obj_new, kode_release, Header};
+use crate::net::tls::{self, Transport};
+use crate::text::string::{bytes, from_bytes, from_external};
 
 const MAX_BODY: usize = 64 << 20;
 const MAX_LINE: usize = 8 << 10;
@@ -462,8 +462,8 @@ mod tests {
     use std::net::{SocketAddr, TcpListener};
 
     /// A self-signed certificate for `localhost`; see `tests/fixtures/README.md`.
-    const CERT: &[u8] = include_bytes!("../tests/fixtures/localhost.der");
-    const KEY: &[u8] = include_bytes!("../tests/fixtures/localhost-key.der");
+    const CERT: &[u8] = include_bytes!("../../tests/fixtures/localhost.der");
+    const KEY: &[u8] = include_bytes!("../../tests/fixtures/localhost-key.der");
 
     fn roots() -> RootCertStore {
         let mut roots = RootCertStore::empty();

@@ -11,10 +11,10 @@
 
 use std::process::Command;
 
-use crate::error::throw_msg;
-use crate::list::{kode_list_get, kode_list_len};
-use crate::object::{kode_obj_new, Header};
-use crate::string::{bytes, from_external};
+use crate::collections::list::{kode_list_get, kode_list_len};
+use crate::core::error::throw_msg;
+use crate::core::object::{kode_obj_new, Header};
+use crate::text::string::{bytes, from_external};
 
 /// `ProcessResult { code: int, stdout: string, stderr: string }`, mirroring the
 /// class declared in `kode-sema/src/check/mod.rs`.

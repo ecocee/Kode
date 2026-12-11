@@ -7,8 +7,8 @@
 use std::collections::VecDeque;
 use std::sync::{Condvar, Mutex};
 
-use crate::error::throw_msg;
-use crate::object::{alloc_object, free_object, kode_release, Header, CHAN};
+use crate::core::error::throw_msg;
+use crate::core::object::{alloc_object, free_object, kode_release, Header, CHAN};
 
 const SIZE: usize = 24;
 

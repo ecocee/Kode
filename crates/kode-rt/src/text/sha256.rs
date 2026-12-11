@@ -184,7 +184,7 @@ mod tests {
     fn pbkdf2_matches_rfc7677_scram_vector() {
         // RFC 7677 section 3: user "user", password "pencil", salt decoded
         // from base64 `W22ZaJ0SNY7soEsUEjb6gQ==`, 4096 iterations.
-        let salt = crate::base64::decode("W22ZaJ0SNY7soEsUEjb6gQ==").expect("salt");
+        let salt = crate::text::base64::decode("W22ZaJ0SNY7soEsUEjb6gQ==").expect("salt");
         let salted = pbkdf2_sha256(b"pencil", &salt, 4096);
         assert_eq!(
             hex(&salted),

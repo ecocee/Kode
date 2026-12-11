@@ -6,8 +6,8 @@
 
 use std::io::Read;
 
-use crate::base64;
-use crate::sha256::{hmac_sha256, pbkdf2_sha256, sha256};
+use crate::text::base64;
+use crate::text::sha256::{hmac_sha256, pbkdf2_sha256, sha256};
 
 /// Client state for one SCRAM-SHA-256 exchange (RFC 5802 / RFC 7677).
 pub(crate) struct Scram {

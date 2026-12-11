@@ -3,8 +3,8 @@
 
 use std::mem::ManuallyDrop;
 
-use crate::error::fatal;
-use crate::object::{
+use crate::core::error::fatal;
+use crate::core::object::{
     alloc_object, free_object, kode_release, kode_retain, Header, ITEMS_ARE_REFS, LIST, PACKED1,
 };
 
@@ -341,15 +341,15 @@ pub unsafe extern "C" fn kode_list_slice8(p: *mut Header, start: i64, end: i64) 
 pub unsafe extern "C" fn kode_list_join(p: *mut Header, sep: *const Header) -> *mut Header {
     let r = Raw(p);
     let items = std::slice::from_raw_parts(*r.ptr(), *r.len() as usize);
-    let sep = crate::string::bytes(sep);
+    let sep = crate::text::string::bytes(sep);
     let mut out: Vec<u8> = Vec::new();
     for (i, it) in items.iter().enumerate() {
         if i > 0 {
             out.extend_from_slice(sep);
         }
-        out.extend_from_slice(crate::string::bytes(*it as *const Header));
+        out.extend_from_slice(crate::text::string::bytes(*it as *const Header));
     }
-    crate::string::from_bytes(&out)
+    crate::text::string::from_bytes(&out)
 }
 
 unsafe fn items_mut<'a>(p: *mut Header) -> &'a mut [u64] {
@@ -377,7 +377,8 @@ pub unsafe extern "C" fn kode_list_sort_float(p: *mut Header) {
 #[no_mangle]
 pub unsafe extern "C" fn kode_list_sort_str(p: *mut Header) {
     items_mut(p).sort_by(|a, b| {
-        crate::string::bytes(*a as *const Header).cmp(crate::string::bytes(*b as *const Header))
+        crate::text::string::bytes(*a as *const Header)
+            .cmp(crate::text::string::bytes(*b as *const Header))
     });
 }
 
@@ -433,10 +434,10 @@ pub unsafe extern "C" fn kode_list_contains_float(p: *mut Header, v: f64) -> i64
 /// `p` must be a list of strings and `v` a string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_list_contains_str(p: *mut Header, v: *const Header) -> i64 {
-    let needle = crate::string::bytes(v);
+    let needle = crate::text::string::bytes(v);
     items(p)
         .iter()
-        .any(|x| crate::string::bytes(*x as *const Header) == needle) as i64
+        .any(|x| crate::text::string::bytes(*x as *const Header) == needle) as i64
 }
 
 /// # Safety
@@ -465,10 +466,10 @@ pub unsafe extern "C" fn kode_list_index_float(p: *mut Header, v: f64) -> i64 {
 /// `p` must be a list of strings and `v` a string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_list_index_str(p: *mut Header, v: *const Header) -> i64 {
-    let needle = crate::string::bytes(v);
+    let needle = crate::text::string::bytes(v);
     items(p)
         .iter()
-        .position(|x| crate::string::bytes(*x as *const Header) == needle)
+        .position(|x| crate::text::string::bytes(*x as *const Header) == needle)
         .map(|i| i as i64)
         .unwrap_or(-1)
 }
@@ -491,7 +492,7 @@ pub unsafe extern "C" fn kode_list_insert(p: *mut Header, idx: i64, raw: i64, li
     let r = Raw(p);
     let len = *r.len();
     if idx < 0 || idx > len {
-        crate::error::throw_msg(&format!(
+        crate::core::error::throw_msg(&format!(
             "insert index {idx} is out of range (length {len}) at line {line}"
         ));
         return;
@@ -511,7 +512,7 @@ pub unsafe extern "C" fn kode_list_remove_at(p: *mut Header, idx: i64, line: i64
     let r = Raw(p);
     let len = *r.len();
     if idx < 0 || idx >= len {
-        crate::error::throw_msg(&format!(
+        crate::core::error::throw_msg(&format!(
             "remove index {idx} is out of range (length {len}) at line {line}"
         ));
         return;
@@ -532,7 +533,7 @@ pub unsafe extern "C" fn kode_list_remove_at(p: *mut Header, idx: i64, line: i64
 pub unsafe extern "C" fn kode_list_first(p: *mut Header) -> i64 {
     let r = Raw(p);
     if *r.len() == 0 {
-        crate::error::throw_msg("`first()` on an empty list");
+        crate::core::error::throw_msg("`first()` on an empty list");
         return 0;
     }
     let raw = *(*r.ptr());
@@ -551,7 +552,7 @@ pub unsafe extern "C" fn kode_list_last(p: *mut Header) -> i64 {
     let r = Raw(p);
     let len = *r.len();
     if len == 0 {
-        crate::error::throw_msg("`last()` on an empty list");
+        crate::core::error::throw_msg("`last()` on an empty list");
         return 0;
     }
     let raw = *(*r.ptr()).add(len as usize - 1);

@@ -4,11 +4,13 @@
 //! stack. On an error, any half-built list or map is released before returning, so
 //! a caught parse error never leaks.
 
-use crate::json::{make_bool, make_float, make_int, make_null, make_string, wrap_list, wrap_map};
-use crate::list::{kode_list_new, kode_list_push};
-use crate::map::{kode_map_new, kode_map_set};
-use crate::object::{kode_release, Header};
-use crate::string::from_bytes;
+use crate::collections::list::{kode_list_new, kode_list_push};
+use crate::collections::map::{kode_map_new, kode_map_set};
+use crate::core::object::{kode_release, Header};
+use crate::json::json::{
+    make_bool, make_float, make_int, make_null, make_string, wrap_list, wrap_map,
+};
+use crate::text::string::from_bytes;
 
 const MAX_DEPTH: usize = 256;
 

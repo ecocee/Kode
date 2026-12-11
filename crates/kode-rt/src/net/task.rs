@@ -3,8 +3,8 @@
 
 use std::thread::{Builder, JoinHandle};
 
-use crate::error::{fatal, kode_err_throw, take_err};
-use crate::object::{alloc_object, free_object, kode_release, Header, TASK};
+use crate::core::error::{fatal, kode_err_throw, take_err};
+use crate::core::object::{alloc_object, free_object, kode_release, Header, TASK};
 
 struct TaskInner {
     handle: Option<JoinHandle<(u64, usize)>>,

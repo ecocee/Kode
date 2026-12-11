@@ -7,8 +7,8 @@
 
 use std::mem::ManuallyDrop;
 
-use crate::object::{alloc_object, free_object, Header, BUFFER};
-use crate::string;
+use crate::core::object::{alloc_object, free_object, Header, BUFFER};
+use crate::text::string;
 
 const SIZE: usize = 40;
 
@@ -84,7 +84,7 @@ pub unsafe extern "C" fn kode_buffer_build(p: *mut Header) -> *mut Header {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::object::kode_release;
+    use crate::core::object::kode_release;
 
     #[test]
     fn pushes_are_copied_in_order() {

@@ -3,12 +3,12 @@
 
 use std::collections::HashMap;
 
-use crate::error::fatal;
-use crate::list::{kode_list_new, kode_list_push};
-use crate::object::{
+use crate::collections::list::{kode_list_new, kode_list_push};
+use crate::core::error::fatal;
+use crate::core::object::{
     alloc_object, free_object, kode_release, kode_retain, Header, ITEMS_ARE_REFS, MAP,
 };
-use crate::string::bytes;
+use crate::text::string::bytes;
 
 struct MapInner {
     keys: Vec<*mut Header>,

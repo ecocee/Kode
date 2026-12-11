@@ -1,7 +1,7 @@
 use std::io::Write;
 
-use crate::object::Header;
-use crate::string::{bytes, format_float};
+use crate::core::object::Header;
+use crate::text::string::{bytes, format_float};
 
 pub(crate) fn flush() {
     let _ = std::io::stdout().flush();

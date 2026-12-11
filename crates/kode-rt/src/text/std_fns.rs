@@ -3,11 +3,11 @@
 
 use std::time::Duration;
 
-use crate::clock_time;
-use crate::error::{fatal, throw_msg};
-use crate::list::{kode_list_new, kode_list_push};
-use crate::object::Header;
-use crate::string::{bytes, from_bytes};
+use crate::collections::list::{kode_list_new, kode_list_push};
+use crate::core::error::{fatal, throw_msg};
+use crate::core::object::Header;
+use crate::system::clock_time;
+use crate::text::string::{bytes, from_bytes};
 
 unsafe fn text<'a>(p: *const Header) -> &'a str {
     std::str::from_utf8_unchecked(bytes(p))

@@ -7,10 +7,10 @@
 use std::net::TcpListener;
 use std::sync::Arc;
 
-use crate::error::{fatal, take_err};
-use crate::http_wire::{checked_port, event_loop, tls_event_loop, Request};
-use crate::object::{kode_release, Header};
-use crate::string::{bytes, from_bytes, from_external};
+use crate::core::error::{fatal, take_err};
+use crate::core::object::{kode_release, Header};
+use crate::net::http_wire::{checked_port, event_loop, tls_event_loop, Request};
+use crate::text::string::{bytes, from_bytes, from_external};
 
 type Handler = extern "C" fn(*mut Header, *mut Header, *mut Header) -> *mut Header;
 
@@ -156,7 +156,7 @@ pub unsafe extern "C" fn kode_http_serve_tls(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::error::{kode_err_throw, make_error};
+    use crate::core::error::{kode_err_throw, make_error};
     use std::io::{Read, Write};
     use std::net::TcpStream;
     use std::time::{Duration, Instant};

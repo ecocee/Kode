@@ -1,45 +1,27 @@
 //! Runtime library linked into every compiled Kode program.
 //! Compiled code calls these `extern "C"` functions.
 //!
-//! * `object`: the shared header and reference counting for every heap value
-//! * `string`, `list`, `map`, `buffer`: the built-in heap types
-//! * `error`: `throw`, `catch` and runtime errors
-//! * `task`: `spawn` / `await`; `http`: the web server; `http_client`: the HTTP client
-//! * `http_wire`: request parsing, limits, timeouts and response writing shared by both servers
-//! * `json`: dynamic JSON values and their parser; `std_fns`: strings, files, sorting, ...
-//! * `process`: `exec`, so a Kode program can run a compiler or a linker
-//! * `router`: the `Router` / `Request` / `Response` web API layer
-//! * `tls`: client TLS (rustls), shared by the PostgreSQL and HTTP clients
-//! * `io`: printing to stdout and stderr; `repr`: the text of a list or map
+//! The files are grouped into subsystems (ADR 0054); the `extern "C"` names do
+//! not change with the module path.
+//!
+//! * `core`: `object` (header, reference counting, allocation) and `error`
+//! * `text`: `string`, `buffer`, `repr`, `base64`, `sha256`, and the `std_fns`
+//!   builtin dispatch table
+//! * `collections`: `list` and `map`
+//! * `json`: dynamic JSON values and their parser
+//! * `net`: `channel`, `task`, `http`, `http_wire`, `http_client`, `tls`, `router`
+//! * `pg`: the PostgreSQL protocol, SCRAM, URL, wire format and pool
+//! * `system`: `process`, `clock_time`, `math`, `io`
+//!
+//! `crates/kode-rt/README.md` lists the dependencies and the ABI surface.
 
-mod base64;
-mod buffer;
-mod channel;
-mod clock_time;
-mod error;
-mod http;
-mod http_client;
-mod http_wire;
-mod io;
+mod collections;
+mod core;
 mod json;
-mod json_parse;
-mod list;
-mod map;
-mod math;
-mod object;
+mod net;
 mod pg;
-mod pg_message;
-mod pg_scram;
-mod pg_url;
-mod pg_wire;
-mod process;
-mod repr;
-mod router;
-mod sha256;
-mod std_fns;
-mod string;
-mod task;
-mod tls;
+mod system;
+mod text;
 
 /// ABI marker. The compiler checks that the runtime library it links contains this
 /// symbol name. Rename it (and `RT_ABI` in `kode-cli/src/doctor.rs`) whenever the
@@ -66,10 +48,10 @@ pub static KODE_RT_LAYOUT: [u8; kode_target::LAYOUT_TAG.len() + 1] =
 #[no_mangle]
 pub extern "C" fn kode_rt_finish() {
     kode_rt_abi_0006();
-    io::flush();
+    system::io::flush();
     if std::env::var_os("KODE_LEAK_CHECK").is_some() {
-        let live = object::live_objects();
-        if object::COUNT_LIVE.load(std::sync::atomic::Ordering::Relaxed) && live != 0 {
+        let live = core::object::live_objects();
+        if core::object::COUNT_LIVE.load(std::sync::atomic::Ordering::Relaxed) && live != 0 {
             eprintln!("kode: memory leak: {live} object(s) were never freed");
             std::process::exit(3);
         }

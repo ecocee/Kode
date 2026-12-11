@@ -67,7 +67,7 @@ pub unsafe fn alloc_object(size: usize, kind: i64) -> *mut Header {
         // Report the size before aborting: `handle_alloc_error` prints a Rust
         // message and aborts, which tells a server operator nothing about what
         // the program was doing when the allocation failed.
-        crate::error::fatal(&format!("out of memory (allocating {size} bytes)"));
+        crate::core::error::fatal(&format!("out of memory (allocating {size} bytes)"));
     }
 
     (*p).kind = kind;
@@ -185,20 +185,20 @@ pub unsafe extern "C" fn kode_release(p: *mut Header) {
 
     if last {
         match (*p).kind & 0xff {
-            STR => crate::string::drop_str(p),
-            LIST => crate::list::drop_list(p),
-            MAP => crate::map::drop_map(p),
+            STR => crate::text::string::drop_str(p),
+            LIST => crate::collections::list::drop_list(p),
+            MAP => crate::collections::map::drop_map(p),
             OBJ => drop_obj(p),
-            TASK => crate::task::drop_task(p),
-            CHAN => crate::channel::drop_chan(p),
-            BUFFER => crate::buffer::drop_buffer(p),
+            TASK => crate::net::task::drop_task(p),
+            CHAN => crate::net::channel::drop_chan(p),
+            BUFFER => crate::text::buffer::drop_buffer(p),
             _ => {}
         }
     }
 }
 
 fn fatal_refcount(what: &str) -> ! {
-    crate::error::fatal(&format!("reference count {what}"));
+    crate::core::error::fatal(&format!("reference count {what}"));
 }
 
 // ---- class instances: [rc][kind | nfields << 16][refmask][fields...] ----
@@ -477,7 +477,7 @@ mod tests {
 
     #[test]
     fn concurrent_retain_release_stays_balanced() {
-        let s = crate::string::from_bytes(b"shared");
+        let s = crate::text::string::from_bytes(b"shared");
         let addr = s as usize;
 
         let threads: Vec<_> = (0..8)
@@ -510,7 +510,7 @@ mod tests {
 
         let before = local_live();
 
-        let s = crate::string::from_bytes(b"many owners");
+        let s = crate::text::string::from_bytes(b"many owners");
 
         unsafe {
             kode_retain(s);
@@ -552,7 +552,7 @@ mod tests {
             })
             .collect();
 
-        let s = crate::string::from_bytes(b"allocated during the race");
+        let s = crate::text::string::from_bytes(b"allocated during the race");
 
         for _ in 0..workers.len() {
             tx.send(s as usize).expect("send");
@@ -576,15 +576,18 @@ mod tests {
         let before = local_live();
 
         unsafe {
-            let list = crate::list::kode_list_new(1);
+            let list = crate::collections::list::kode_list_new(1);
 
             for word in [&b"a"[..], b"bb", b"ccc"] {
-                crate::list::kode_list_push(list, crate::string::from_bytes(word) as i64);
+                crate::collections::list::kode_list_push(
+                    list,
+                    crate::text::string::from_bytes(word) as i64,
+                );
             }
 
             let obj = kode_obj_new(2, 0b11);
 
-            *((obj as *mut *mut Header).add(5)) = crate::string::from_bytes(b"name");
+            *((obj as *mut *mut Header).add(5)) = crate::text::string::from_bytes(b"name");
 
             *((obj as *mut *mut Header).add(6)) = list;
 
@@ -601,21 +604,25 @@ mod tests {
         let before = local_live();
 
         unsafe {
-            let map = crate::map::kode_map_new(1);
+            let map = crate::collections::map::kode_map_new(1);
 
             for (k, v) in [("one", "1"), ("two", "2")] {
-                let key = crate::string::from_bytes(k.as_bytes());
-                let val = crate::string::from_bytes(v.as_bytes());
+                let key = crate::text::string::from_bytes(k.as_bytes());
+                let val = crate::text::string::from_bytes(v.as_bytes());
 
-                crate::map::kode_map_set(map, key, val as i64);
+                crate::collections::map::kode_map_set(map, key, val as i64);
 
                 kode_release(key);
             }
 
             // Replacing a value releases the old one.
-            let key = crate::string::from_bytes(b"one");
+            let key = crate::text::string::from_bytes(b"one");
 
-            crate::map::kode_map_set(map, key, crate::string::from_bytes(b"uno") as i64);
+            crate::collections::map::kode_map_set(
+                map,
+                key,
+                crate::text::string::from_bytes(b"uno") as i64,
+            );
 
             kode_release(key);
             kode_release(map);
@@ -630,10 +637,10 @@ mod tests {
 
         let before = local_live();
 
-        crate::error::throw_msg("first");
-        crate::error::throw_msg("second");
+        crate::core::error::throw_msg("first");
+        crate::core::error::throw_msg("second");
 
-        let e = crate::error::take_err();
+        let e = crate::core::error::take_err();
 
         assert!(!e.is_null());
 
@@ -649,25 +656,25 @@ mod tests {
     #[allow(clippy::redundant_closure)]
     #[test]
     fn errors_are_isolated_between_threads() {
-        crate::error::throw_msg("only on this thread");
+        crate::core::error::throw_msg("only on this thread");
 
-        let other = std::thread::spawn(|| crate::error::kode_err_pending())
+        let other = std::thread::spawn(|| crate::core::error::kode_err_pending())
             .join()
             .expect("thread");
 
         assert_eq!(other, 0);
 
         unsafe {
-            kode_release(crate::error::take_err());
+            kode_release(crate::core::error::take_err());
         }
     }
 
     #[test]
     fn external_bytes_always_become_valid_utf8() {
         unsafe {
-            let s = crate::string::from_external(&[b'o', b'k', 0xff, 0xfe, b'!']);
+            let s = crate::text::string::from_external(&[b'o', b'k', 0xff, 0xfe, b'!']);
 
-            assert!(std::str::from_utf8(crate::string::bytes(s)).is_ok());
+            assert!(std::str::from_utf8(crate::text::string::bytes(s)).is_ok());
 
             kode_release(s);
         }
@@ -681,7 +688,7 @@ mod tests {
         unsafe {
             let obj = kode_obj_new(63, i64::MAX);
             for i in 0..63usize {
-                let text = crate::string::from_bytes(format!("field{i}").as_bytes());
+                let text = crate::text::string::from_bytes(format!("field{i}").as_bytes());
                 *((obj as *mut *mut Header).add(5 + i)) = text;
             }
             kode_release(obj);
@@ -695,7 +702,7 @@ mod tests {
         let _g = counting();
         let before = local_live();
 
-        let s = crate::string::from_bytes(b"zero count");
+        let s = crate::text::string::from_bytes(b"zero count");
         unsafe {
             rc_atomic(s).store(0, Ordering::Relaxed);
             kode_release(s);

@@ -1,6 +1,6 @@
 //! Strings: `[rc][kind = STR][length][bytes...]`.
 
-use crate::object::{alloc_object, free_object, Header, STR};
+use crate::core::object::{alloc_object, free_object, Header, STR};
 
 const HEADER: usize = 24;
 
@@ -99,9 +99,9 @@ pub fn format_float(v: f64) -> String {
 #[no_mangle]
 pub unsafe extern "C" fn kode_str_lines(s: *const Header) -> *mut Header {
     let text = std::str::from_utf8_unchecked(bytes(s));
-    let list = crate::list::kode_list_new(1);
+    let list = crate::collections::list::kode_list_new(1);
     for line in text.lines() {
-        crate::list::kode_list_push(list, from_bytes(line.as_bytes()) as i64);
+        crate::collections::list::kode_list_push(list, from_bytes(line.as_bytes()) as i64);
     }
     list
 }
@@ -136,7 +136,7 @@ pub unsafe extern "C" fn kode_str_char_at(s: *const Header, idx: i64) -> *mut He
     let text = std::str::from_utf8_unchecked(bytes(s));
     let n = text.chars().count() as i64;
     if idx < 0 || idx >= n {
-        crate::error::throw_msg(&format!("string index {idx} is out of range (length {n})"));
+        crate::core::error::throw_msg(&format!("string index {idx} is out of range (length {n})"));
         return empty();
     }
     let mut buf = [0u8; 4];

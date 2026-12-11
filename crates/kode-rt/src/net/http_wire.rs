@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 
-use crate::error::fatal;
+use crate::core::error::fatal;
 
 pub(crate) const MAX_REQUEST_LINE: usize = 8 * 1024;
 pub(crate) const MAX_HEADER_BYTES: usize = 32 * 1024;
@@ -1707,8 +1707,8 @@ mod epoll_tests {
 mod tls_server_tests {
     use super::*;
 
-    const CERT: &[u8] = include_bytes!("../tests/fixtures/localhost.der");
-    const KEY: &[u8] = include_bytes!("../tests/fixtures/localhost-key.der");
+    const CERT: &[u8] = include_bytes!("../../tests/fixtures/localhost.der");
+    const KEY: &[u8] = include_bytes!("../../tests/fixtures/localhost-key.der");
 
     fn tls_server_config() -> Arc<ServerConfig> {
         Arc::new(
@@ -1778,10 +1778,10 @@ mod tls_server_tests {
         roots
             .add(rustls::pki_types::CertificateDer::from(CERT.to_vec()))
             .expect("the fixture root");
-        let config = crate::tls::client_config_with_roots(roots);
+        let config = crate::net::tls::client_config_with_roots(roots);
         let socket = TcpStream::connect(("127.0.0.1", port)).expect("connect");
         let _ = socket.set_read_timeout(Some(Duration::from_secs(5)));
-        let mut tls = crate::tls::Transport::plain(socket)
+        let mut tls = crate::net::tls::Transport::plain(socket)
             .upgrade_with("localhost", config)
             .expect("handshake");
 

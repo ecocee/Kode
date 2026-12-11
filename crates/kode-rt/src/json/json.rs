@@ -12,11 +12,11 @@
 //! The parser lives in `json_parse.rs`; it uses the `make_*` / `wrap_*` helpers
 //! and hands ownership of the finished value to the caller.
 
-use crate::error::throw_msg;
-use crate::list::{kode_list_get, kode_list_len};
-use crate::map::{entries, kode_map_get, kode_map_has, kode_map_len};
-use crate::object::{kode_obj_new, kode_retain, Header};
-use crate::string::{bytes, from_bytes};
+use crate::collections::list::{kode_list_get, kode_list_len};
+use crate::collections::map::{entries, kode_map_get, kode_map_has, kode_map_len};
+use crate::core::error::throw_msg;
+use crate::core::object::{kode_obj_new, kode_retain, Header};
+use crate::text::string::{bytes, from_bytes};
 
 pub(crate) const NULL: i64 = 0;
 pub(crate) const BOOL: i64 = 1;
@@ -197,7 +197,7 @@ pub unsafe extern "C" fn kode_json_map(map: *mut Header) -> *mut Header {
 #[no_mangle]
 pub unsafe extern "C" fn kode_json_parse(s: *const Header) -> *mut Header {
     let text = std::str::from_utf8_unchecked(bytes(s));
-    match crate::json_parse::parse(text) {
+    match crate::json::json_parse::parse(text) {
         Ok(v) => v,
         Err(msg) => fail(msg),
     }
@@ -427,7 +427,7 @@ pub unsafe extern "C" fn kode_json_len(j: *mut Header) -> i64 {
     match kind_of(j) {
         STR => {
             let s = *(field(j, 3) as *const *mut Header);
-            crate::string::kode_str_len(s)
+            crate::text::string::kode_str_len(s)
         }
         LIST => kode_list_len(*(field(j, 4) as *const *mut Header)),
         MAP => kode_map_len(*(field(j, 5) as *const *mut Header)),

@@ -16,10 +16,10 @@
 //! Strings inside a collection are quoted and escaped, so a list is
 //! unambiguous; a bare `print("text")` stays unquoted.
 
-use crate::list::{items_for_repr, Items};
-use crate::map;
-use crate::object::Header;
-use crate::string::{bytes, format_float, from_bytes};
+use crate::collections::list::{items_for_repr, Items};
+use crate::collections::map;
+use crate::core::object::Header;
+use crate::text::string::{bytes, format_float, from_bytes};
 
 enum Desc {
     Int,

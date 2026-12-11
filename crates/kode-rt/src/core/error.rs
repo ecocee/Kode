@@ -9,9 +9,9 @@
 use std::cell::Cell;
 use std::io::Write;
 
-use crate::io::flush;
-use crate::object::{kode_release, Header};
-use crate::string::bytes;
+use crate::core::object::{kode_release, Header};
+use crate::system::io::flush;
+use crate::text::string::bytes;
 
 thread_local! {
     static ERR: Cell<*mut Header> = const { Cell::new(std::ptr::null_mut()) };
@@ -25,8 +25,8 @@ pub fn take_err() -> *mut Header {
 /// Build an `Error` object (message and code).
 pub fn make_error(msg: &str, code: i64) -> *mut Header {
     unsafe {
-        let e = crate::object::kode_obj_new(2, 1);
-        *((e as *mut *mut Header).add(5)) = crate::string::from_bytes(msg.as_bytes());
+        let e = crate::core::object::kode_obj_new(2, 1);
+        *((e as *mut *mut Header).add(5)) = crate::text::string::from_bytes(msg.as_bytes());
         *((e as *mut i64).add(6)) = code;
         e
     }

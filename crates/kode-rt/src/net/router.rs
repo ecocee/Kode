@@ -19,11 +19,11 @@ use std::net::TcpListener;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{OnceLock, RwLock};
 
-use crate::error::{fatal, take_err, throw_msg};
-use crate::http_wire::{checked_port, event_loop};
-use crate::map::{kode_map_new, kode_map_set};
-use crate::object::{kode_obj_new, kode_release, kode_retain, Header};
-use crate::string::{bytes, from_bytes, from_external};
+use crate::collections::map::{kode_map_new, kode_map_set};
+use crate::core::error::{fatal, take_err, throw_msg};
+use crate::core::object::{kode_obj_new, kode_release, kode_retain, Header};
+use crate::net::http_wire::{checked_port, event_loop};
+use crate::text::string::{bytes, from_bytes, from_external};
 
 type Handler = extern "C" fn(*mut Header) -> *mut Header;
 
@@ -329,11 +329,11 @@ pub unsafe extern "C" fn kode_http_serve_tls_router(
     key: *mut Header,
     router: *mut Header,
 ) {
-    let cert = crate::http::tls_path(cert, "certificate");
-    let key = crate::http::tls_path(key, "private key");
+    let cert = crate::net::http::tls_path(cert, "certificate");
+    let key = crate::net::http::tls_path(key, "private key");
     let id = *((router as *const i64).add(5));
-    let (listener, config) = crate::http::tls_listener(port, &cert, &key);
-    crate::http_wire::tls_event_loop(listener, config, move |req| {
+    let (listener, config) = crate::net::http::tls_listener(port, &cert, &key);
+    crate::net::http_wire::tls_event_loop(listener, config, move |req| {
         dispatch(id, &req.method, &req.target, &req.headers, &req.body)
     });
 }
@@ -368,7 +368,7 @@ pub unsafe extern "C" fn kode_request_json(req: *mut Header) -> *mut Header {
             return std::ptr::null_mut();
         }
     };
-    match crate::json_parse::parse(text) {
+    match crate::json::json_parse::parse(text) {
         Ok(value) => value,
         Err(msg) => {
             throw_msg(&format!("the request body is not valid JSON: {msg}"));
@@ -423,7 +423,7 @@ pub unsafe extern "C" fn kode_response_text(body: *mut Header) -> *mut Header {
 /// `value` must be a valid `Json` value.
 #[no_mangle]
 pub unsafe extern "C" fn kode_response_json(value: *mut Header) -> *mut Header {
-    let text = match crate::json::encode_value(value) {
+    let text = match crate::json::json::encode_value(value) {
         Ok(text) => text,
         Err(msg) => {
             throw_msg(&msg);

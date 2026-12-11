@@ -30,16 +30,16 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
-use crate::error::throw_msg;
-use crate::json::{
+use crate::collections::list::{kode_list_get, kode_list_len, kode_list_new, kode_list_push};
+use crate::collections::map::{kode_map_new, kode_map_set};
+use crate::core::error::throw_msg;
+use crate::core::object::{kode_release, Header};
+use crate::json::json::{
     bool_of, float_of, int_of, kind_of, make_bool, make_float, make_int, make_null, make_string,
     string_of, wrap_list, wrap_map, BOOL, FLOAT, INT, NULL, STR,
 };
-use crate::list::{kode_list_get, kode_list_len, kode_list_new, kode_list_push};
-use crate::map::{kode_map_new, kode_map_set};
-use crate::object::{kode_release, Header};
-use crate::pg_wire::{Conn, Outcome};
-use crate::string::{bytes, from_bytes};
+use crate::pg::pg_wire::{Conn, Outcome};
+use crate::text::string::{bytes, from_bytes};
 
 type Shared = Arc<Mutex<Conn>>;
 
@@ -673,9 +673,9 @@ unsafe fn outcome_json(out: &Outcome) -> *mut Header {
 mod tests {
     use super::affected;
     use super::parameter;
-    use crate::json::{make_bool, make_int, make_null, make_string};
-    use crate::object::kode_release;
-    use crate::string::from_bytes;
+    use crate::core::object::kode_release;
+    use crate::json::json::{make_bool, make_int, make_null, make_string};
+    use crate::text::string::from_bytes;
 
     #[test]
     fn command_tags() {
@@ -712,7 +712,7 @@ mod tests {
             );
             kode_release(text);
 
-            let list = crate::json::wrap_list(crate::list::kode_list_new(1));
+            let list = crate::json::json::wrap_list(crate::collections::list::kode_list_new(1));
             let error = parameter(list).expect_err("a list is not a parameter");
             assert!(error.contains("must be null, a bool"));
             kode_release(list);

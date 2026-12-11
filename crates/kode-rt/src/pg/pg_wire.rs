@@ -12,14 +12,14 @@ use std::io::{BufReader, Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;
 
-use super::tls::Transport;
+use crate::net::tls::Transport;
 
-pub(crate) use crate::pg_message::Outcome;
-use crate::pg_message::{
+pub(crate) use crate::pg::pg_message::Outcome;
+use crate::pg::pg_message::{
     cstr, frame, i32_at, parse_data_row, parse_row_description, printable, server_error,
 };
-use crate::pg_scram::Scram;
-use crate::pg_url::{parse_url, Ssl, Target};
+use crate::pg::pg_scram::Scram;
+use crate::pg::pg_url::{parse_url, Ssl, Target};
 
 const PROTOCOL: i32 = 196_608; // 3.0
 const SSL_REQUEST: i32 = 80_877_103;
@@ -40,7 +40,7 @@ impl Conn {
 
     pub(crate) fn open(url: &str) -> Result<Conn, String> {
         let target = parse_url(url)?;
-        let addr = crate::pg_url::resolve(&target.host, target.port)?;
+        let addr = crate::pg::pg_url::resolve(&target.host, target.port)?;
         let stream = TcpStream::connect_timeout(&addr, CONNECT_TIMEOUT)
             .map_err(|e| format!("cannot connect to {}:{}: {e}", target.host, target.port))?;
         let _ = stream.set_nodelay(true);
