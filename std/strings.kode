@@ -51,7 +51,14 @@ pub fn capitalize(s: string) -> string {
     if s.is_empty() {
         return s
     }
-    return s.slice(0, 1).upper() + s.slice(1, s.size())
+    chars = s.split("")
+    out = chars[0].upper()
+    i = 1
+    while i < chars.len() {
+        out = out + chars[i]
+        i += 1
+    }
+    return out
 }
 pub fn title_case(s: string) -> string {
     words = s.split(" ")
@@ -68,19 +75,35 @@ pub fn truncate(s: string, max: int) -> string {
     if max < 0 {
         throw Error(message: "truncate: negative max")
     }
-    if s.size() <= max {
+    chars = s.split("")
+    if chars.len() <= max {
         return s
     }
-    return s.slice(0, max)
+    out = ""
+    i = 0
+    while i < max {
+        out = out + chars[i]
+        i += 1
+    }
+    return out
 }
 pub fn truncate_with(s: string, max: int, suffix: string) -> string {
-    if max < suffix.size() {
+    suffix_chars = suffix.split("")
+    if max < suffix_chars.len() {
         throw Error(message: "truncate_with: max smaller than suffix")
     }
-    if s.size() <= max {
+    chars = s.split("")
+    if chars.len() <= max {
         return s
     }
-    return s.slice(0, max - suffix.size()) + suffix
+    out = ""
+    i = 0
+    limit = max - suffix_chars.len()
+    while i < limit {
+        out = out + chars[i]
+        i += 1
+    }
+    return out + suffix
 }
 pub fn join(xs: [string], sep: string) -> string {
     return xs.join(sep)
@@ -92,10 +115,11 @@ pub fn split(s: string, sep: string) -> [string] {
     return s.split(sep)
 }
 pub fn reverse(s: string) -> string {
+    chars = s.split("")
     out = ""
-    i = s.size() - 1
+    i = chars.len() - 1
     while i >= 0 {
-        out = out + s.char_at(i)
+        out = out + chars[i]
         i -= 1
     }
     return out
@@ -152,25 +176,46 @@ pub fn left(s: string, n: int) -> string {
     if n < 0 {
         throw Error(message: "left: negative count")
     }
-    if n >= s.size() {
+    chars = s.split("")
+    if n >= chars.len() {
         return s
     }
-    return s.slice(0, n)
+    out = ""
+    i = 0
+    while i < n {
+        out = out + chars[i]
+        i += 1
+    }
+    return out
 }
 pub fn right(s: string, n: int) -> string {
     if n < 0 {
         throw Error(message: "right: negative count")
     }
-    if n >= s.size() {
+    chars = s.split("")
+    if n >= chars.len() {
         return s
     }
-    return s.slice(s.size() - n, s.size())
+    out = ""
+    i = chars.len() - n
+    while i < chars.len() {
+        out = out + chars[i]
+        i += 1
+    }
+    return out
 }
 pub fn substring(s: string, start: int, end: int) -> string {
-    if start < 0 or end < start or end > s.size() {
+    chars = s.split("")
+    if start < 0 or end < start or end > chars.len() {
         throw Error(message: "substring: invalid range")
     }
-    return s.slice(start, end)
+    out = ""
+    i = start
+    while i < end {
+        out = out + chars[i]
+        i += 1
+    }
+    return out
 }
 pub fn to_upper(s: string) -> string {
     return s.upper()

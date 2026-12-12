@@ -18,3 +18,5 @@ surrogate: THREW
 truncated-utf8: THREW
 out-of-range: THREW
 é
+empty-hex: THREW
+empty-b64: THREW

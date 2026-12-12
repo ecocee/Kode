@@ -30,6 +30,9 @@ pub fn hex_decode(s: string) -> string {
 }
 
 pub fn hex_value(c: string) -> int {
+    if c.size() != 1 {
+        throw Error(message: "hex_value: expected one character")
+    }
     code = c.byte_at(0)
     if code >= 48 and code <= 57 {
         return code - 48
@@ -126,6 +129,9 @@ pub fn base64_decode(s: string) -> string {
 }
 
 pub fn base64_index(c: string) -> int {
+    if c.size() != 1 {
+        throw Error(message: "base64_index: expected one character")
+    }
     if c == "=" {
         throw Error(message: "base64_decode: unexpected padding")
     }

@@ -22,3 +22,5 @@ try { print(url_decode("%ED%A0%80")) } catch e { print("surrogate: THREW") }
 try { print(url_decode("%E2%82")) } catch e { print("truncated-utf8: THREW") }
 try { print(url_decode("%F4%90%80%80")) } catch e { print("out-of-range: THREW") }
 print(url_decode("%C3%A9"))
+try { print(hex_value("")) } catch e { print("empty-hex: THREW") }
+try { print(base64_index("")) } catch e { print("empty-b64: THREW") }
