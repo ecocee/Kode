@@ -134,17 +134,18 @@ next to the importing file, and a package cannot shadow the embedded module.
 | `std/math` | `clamp`, `clamp_int`, `lerp`, `sign`, `is_even`, `is_odd`, `gcd`, `lcm`, `average` | none directly |
 | `std/strings` | `pad_left`, `pad_right`, `capitalize`, `is_blank`, `truncate`, `join`, `split_lines` | string methods (`size`, `slice`, `repeat`, `lines`, ...) |
 | `std/collections` | `sum`, `min_of`, `max_of`, `reversed`, `unique`, `count_of`, `flatten` | list methods (`len`, `add`, `contains`) |
+| `std/json` | `parse`, `stringify`, `null`, `object`, `map`, `list`, `get`, `get_int`, `get_string`, `has_key`, `keys_of` | `json_parse`, `json_encode`, `json_null`, `json_obj`, `json_map`, `json_list` and the `Json` methods |
+| `std/time` | `sleep_ms`, `elapsed_ms`, `elapsed_ns` | `sleep`, `now_ms`, `now_ns` |
+| `std/http` | `fetch`, `post`, `status`, `body`, `ok` | `http_get`, `http_post` and the `HttpResponse` fields |
 
 These are the modules that compose behavior. The remaining approved modules are
 deliberately not created yet:
 
-- `std/json`, `std/filesystem`, `std/process`, `std/time` would be one-line
-  wrappers over a single runtime call (`json.parse`, `fs.read`, `exec`,
-  `now_ms`). A wrapper adds a name without adding behavior, so the runtime
-  functions stay the API until a module has real composition to offer.
-- Networking, TLS and PostgreSQL stay native: they own memory and OS resources,
-  which rule 4 of `docs/architecture/stdlib-boundaries.md` keeps out of Kode
-  source. PostgreSQL also belongs to the separate `kode-pg` package.
+- `std/fs` and `std/process` exist as composition modules (see `std/fs.kode`
+  and `std/process.kode`); `std/filesystem` was renamed to `std/fs`.
+- PostgreSQL stays native and belongs to the separate `kode-pg` package (ADR 0052).
+  TLS and other OS-resource code stay native per rule 4 of
+  `docs/architecture/stdlib-boundaries.md`.
 
 Limitations of the current language show up in the modules: free functions cannot
 be generic yet, so `std/collections` takes `[int]`; and `s.slice` is byte-based,
