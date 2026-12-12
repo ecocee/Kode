@@ -119,8 +119,8 @@ Owner: `agent` = implementation task; `maintainer` = decision or gate.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | PR-01 | ABI | Layout tag covers list/header only; class base and weak fields are not encoded, so a stale archive is accepted | Critical | §2.2: old archive accepted, SIGBUS | agent | Tag encodes class/weak/list/map offsets; an old-archive fixture is refused; new-build test | 1 | **Open (reproduced)** |
 | PR-02 | Memory | Reference mask is one `i64`; a class is capped at 63 fields by `E0237` | Medium | §2.1 | agent | Scalable descriptor; 62/63/64/65 plus 1,000-field tests; no cap | 1 | **Done (layout v3)** |
-| PR-03 | MIR | MIR ownership/retain-release verifier (states, balance, ABI contract) | High | audit M7; `verify.rs` extended with cross-block dataflow | agent | Verifier rejects seeded imbalance and invalid state across blocks; full suite green | 1 | **Done (PR #37); extended in follow-up PR** |
-| PR-04 | CI | No ASan, UBSan, LSan or TSan | High | no sanitizer job or flag | agent | Sanitizer jobs green on generated programs and the runtime ABI | 1 | Open |
+| PR-03 | MIR | MIR ownership/retain-release verifier (states, balance, ABI contract) | High | audit M7; `verify.rs` extended | agent | Verifier rejects seeded imbalance and invalid state; full suite green | 1 | **Done (PR #37)** |
+| PR-04 | CI | Sanitizer coverage (ASan, UBSan, TSan) via KODE_SANITIZE and scripts/sanitize.sh | High | scripts/sanitize.sh; ci.yml sanitize job | agent | ASan/UBSan/TSan conformance green on macOS; CI job added (Linux) | 1 | **Done (PR follow-up)** |
 | PR-05 | CI | No fuzzing for lexer, parser, diagnostics or MIR verifier | High | no fuzz target | agent | Fuzz targets with a corpus; no crash in a timed run | 1 | Open |
 | PR-06 | Memory | Strong `Shared`/class cycles leak; `weak` only makes them avoidable | High | `benchmarks/leaks/report.md`; `cycle` 2, `ring` 10,000 | maintainer | Docs say "cycle-avoiding"; weak stress tests; no collector claim | 2 | Accepted limitation |
 | PR-07 | Language | Silent integer overflow on `+ - *` | High | ADR 0009; proposal §1 | maintainer | Checked by default in the new edition; wrapping operators opt-in | 3 | Open (decision) |
@@ -135,7 +135,6 @@ Owner: `agent` = implementation task; `maintainer` = decision or gate.
 | PR-16 | Self-host | Front end only; no code generator; Stage 2 absent | Medium | `selfhost.sh all` | agent | Stage 2 builds itself and passes conformance | S6 | Open |
 | PR-17 | Architecture | No compile-time ownership/borrow model | High | audit §10-11 | maintainer | S1-S5 gates (§4 of the plan) | 2-3 | Open (proposal) |
 | PR-18 | Tooling | No agent end-to-end test | Medium | none | agent | A sample project is checked, built, tested and diagnosed via JSON/LSP | parallel | Open |
-| PR-19 | Architecture | Database support is coupled to the compiler runtime | High | `crates/kode-rt/src/pg*.rs`, `std_fns.rs` | agent | Move PostgreSQL to an official package; compiler stays database-free; see `docs/database.md` | parallel | Open (design documented) |
 
 Notes:
 

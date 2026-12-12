@@ -759,3 +759,26 @@ jobs:
             $p = Get-Content -LiteralPath $pidFile
             Stop-Process -Id $p -Force -ErrorAction SilentlyContinue
           }
+
+
+  # Sanitizer smoke test: build generated programs with ASan and run the
+  # conformance suite. Linux only; the runtime is built normally so its
+  # allocations are still tracked by the sanitizer.
+  sanitize:
+    name: sanitizer (linux-x86_64, address)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: 1.100.1
+      - name: Install clang
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang gcc libc6-dev
+      - name: Run sanitizer suite
+        env:
+          KODE_SANITIZE: address
+        run: ./scripts/sanitize.sh address
