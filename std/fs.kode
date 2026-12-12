@@ -1,0 +1,91 @@
+/// File-system helpers composed over the `read_file`, `write_file`, `read_dir`,
+/// `is_file` and `is_dir` runtime functions.
+///
+/// This is Kode source (ADR 0056).
+///
+///     import "std/fs"
+///     write_text("out.txt", "hello")
+///     print(read_text("out.txt"))
+
+/// Read a text file. Raises when the file cannot be read.
+pub fn read_text(path: string) -> string {
+    return read_file(path)
+}
+
+/// Write a text file, replacing any existing content. Raises on failure.
+pub fn write_text(path: string, content: string) {
+    write_file(path, content)
+}
+
+/// Append `content` to a file (read, concatenate, write). Raises on failure.
+pub fn append(path: string, content: string) {
+    existing = ""
+    if is_file(path) {
+        existing = read_file(path)
+    }
+    write_file(path, existing + content)
+}
+
+/// True when the path is a regular file.
+pub fn is_file_path(path: string) -> bool {
+    return is_file(path)
+}
+
+/// True when the path is a directory.
+pub fn is_dir_path(path: string) -> bool {
+    return is_dir(path)
+}
+
+/// True when the path exists as a file or a directory.
+pub fn exists(path: string) -> bool {
+    return is_file(path) or is_dir(path)
+}
+
+/// The entries of a directory. Raises when the directory cannot be read.
+pub fn list_dir(path: string) -> [string] {
+    return read_dir(path)
+}
+
+/// Read a text file and split it into lines.
+pub fn read_lines(path: string) -> [string] {
+    return read_file(path).lines()
+}
+
+/// Write a list of lines, joined by `sep`, to a file.
+pub fn write_lines(path: string, lines: [string], sep: string) {
+    write_file(path, lines.join(sep))
+}
+
+/// The last path segment, or the whole path when there is no separator.
+pub fn basename(path: string) -> string {
+    parts = path.split("/")
+    if parts.len() == 0 {
+        return path
+    }
+    return parts[parts.len() - 1]
+}
+
+/// Everything before the last separator, or "" when there is none.
+pub fn dirname(path: string) -> string {
+    i = path.size() - 1
+    while i >= 0 {
+        if path.byte_at(i) == 47 {
+            return path.slice(0, i)
+        }
+        i = i - 1
+    }
+    return ""
+}
+
+/// The file extension without the leading dot, or "" when there is none.
+pub fn extension(path: string) -> string {
+    base = basename(path)
+    i = base.size() - 1
+    while i >= 0 {
+        if base.byte_at(i) == 46 {
+            return base.slice(i + 1, base.size())
+        }
+        i = i - 1
+    }
+    return ""
+}

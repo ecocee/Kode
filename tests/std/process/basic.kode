@@ -1,0 +1,24 @@
+import "std/process"
+
+missing = false
+try {
+    run("kode-no-such-program-9f3a", [])
+} catch e {
+    missing = e.message.len() > 0
+}
+print(missing)
+
+empty = false
+try {
+    run("", [])
+} catch e {
+    empty = e.message.len() > 0
+}
+print(empty)
+
+// succeeded/failed on a real command (unix)
+r = run("/usr/bin/true", [])
+print(succeeded(r), failed(r))
+
+r2 = run("/bin/sh", ["-c", "printf hi"])
+print(r2.code, r2.stdout, succeeded(r2))
