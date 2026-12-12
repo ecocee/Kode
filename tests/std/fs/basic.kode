@@ -1,0 +1,13 @@
+import "std/fs"
+
+tmp = env("TEMP") ?? env("TMPDIR") ?? "/tmp"
+path = tmp + "/kode_std_fs_basic.txt"
+write_text(path, "hello\nworld")
+print(read_text(path))
+print(exists(path), is_file_path(path), is_dir_path(path))
+print(basename("/tmp/kode_std_fs_basic.txt"), dirname("/tmp/kode_std_fs_basic.txt"), extension("/tmp/kode_std_fs_basic.txt"))
+print(read_lines(path).len())
+write_lines(path, ["a", "b", "c"], "\n")
+print(read_text(path))
+append(path, "\nEND")
+print(read_text(path))

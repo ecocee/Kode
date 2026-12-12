@@ -1,0 +1,23 @@
+import "std/process"
+
+missing = false
+try {
+    run("kode-no-such-program-9f3a", [])
+} catch e {
+    missing = e.message.len() > 0
+}
+print(missing)
+
+empty = false
+try {
+    run("", [])
+} catch e {
+    empty = e.message.len() > 0
+}
+print(empty)
+
+r = run("echo", ["hello"])
+print(succeeded(r), failed(r))
+
+r2 = run("echo", ["hi"])
+print(r2.code, r2.stdout.trim(), succeeded(r2))

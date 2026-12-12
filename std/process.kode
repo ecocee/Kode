@@ -1,0 +1,39 @@
+/// Process helpers composed over the `exec` runtime function.
+///
+/// This is Kode source (ADR 0056). `exec` runs a program directly, without a
+/// shell, so paths and arguments with spaces or quotes are safe.
+///
+///     import "std/process"
+///     r = run("echo", ["hello"])
+///     print(r.code, r.stdout.trim())
+
+/// Run `program` with `args` in the current directory.
+pub fn run(program: string, args: [string]) -> ProcessResult {
+    return exec(program, args, "")
+}
+
+/// Run `program` with `args` in `cwd`.
+pub fn run_in(program: string, args: [string], cwd: string) -> ProcessResult {
+    return exec(program, args, cwd)
+}
+
+/// True when the process exited with code 0.
+pub fn succeeded(r: ProcessResult) -> bool {
+    return r.code == 0
+}
+
+/// True when the process did not exit with code 0.
+pub fn failed(r: ProcessResult) -> bool {
+    return r.code != 0
+}
+
+/// The combined output as `stdout` followed by `stderr`.
+pub fn output(r: ProcessResult) -> string {
+    if r.stderr.is_empty() {
+        return r.stdout
+    }
+    if r.stdout.is_empty() {
+        return r.stderr
+    }
+    return r.stdout + r.stderr
+}
