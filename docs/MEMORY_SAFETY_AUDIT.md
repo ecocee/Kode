@@ -49,20 +49,29 @@ A borrowed value is usually retained when stored or returned. An owned value is 
 
 ### 1.3 MIR verification
 
-`crates/kode-mir/src/verify.rs:4` validates structural MIR correctness:
+`crates/kode-mir/src/verify.rs` now validates structural MIR correctness plus
+ownership state and the runtime ABI contract:
 
 - Local indexes exist.
 - Blocks and terminators exist.
 - Calls reference valid functions and signatures.
 - Operand types and targets exist.
+- `Retain`/`Release` operands are reference values; scalars are rejected.
+- Double release and use-after-release are rejected, including across blocks
+  via a worklist dataflow analysis (`Live` / `Released` / `Indeterminate`).
+- Retaining a released or indeterminate local is rejected.
+- Runtime call arity and result presence match `RtFn::arity` / `RtFn::returns`
+  and the `StdSig` table.
+- Unreachable blocks are checked with a conservative all-`Live` entry.
 
-It does **not** verify:
+It still does **not** verify:
 
-- `retain`/`release` balance.
-- Ownership state of locals.
+- Full `retain`/`release` balance at function exit (relies on lowering's exit
+  block); double release and use-after-release are caught per path.
 - Whether a runtime ABI consumes or borrows an argument.
 - Refmask width or field-index coverage.
 - Whether temporary cleanup and normal cleanup are mutually exclusive.
+- Interprocedural ownership or use-after-move.
 
 ### 1.4 LLVM lowering
 
