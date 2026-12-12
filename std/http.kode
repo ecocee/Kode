@@ -484,4 +484,3 @@ pub fn json_response_with_status(code: int, value: Json) -> Response {
 pub fn text_response_with_status(code: int, body: string) -> Response {
     return Response(status: code, body: body, content_type: "text/plain; charset=utf-8")
 }
-
