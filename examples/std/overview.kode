@@ -1,0 +1,16 @@
+import "std/math"
+import "std/strings"
+import "std/collections"
+import "std/json"
+import "std/time"
+import "std/encoding"
+
+print(clamp(5.0, 0.0, 3.0))
+print(pad_left("7", 3, "0"))
+print(sum([1, 2, 3]))
+print(get_int(parse("{\"a\":1}"), "a", 0))
+print(base64_encode("hello"))
+sw = Stopwatch()
+sw.start()
+sleep_ms(5)
+print(sw.elapsed() >= 0)

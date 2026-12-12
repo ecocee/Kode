@@ -1,0 +1,78 @@
+/// Encoding helpers in Kode source.
+///
+///     import "std/encoding"
+///     print(base64_encode("hello"))  // aGVsbG8=
+pub fn hex_encode(s: string) -> string {
+    hex = "0123456789abcdef"
+    out = ""
+    i = 0
+    while i < s.size() {
+        b = s.byte_at(i)
+        out = out + hex.char_at(b / 16) + hex.char_at(b % 16)
+        i += 1
+    }
+    return out
+}
+pub fn hex_decode(s: string) -> string {
+    if s.size() % 2 != 0 {
+        throw Error(message: "hex_decode: odd length")
+    }
+    out = ""
+    i = 0
+    while i < s.size() {
+        hi = hex_value(s.char_at(i))
+        lo = hex_value(s.char_at(i + 1))
+        out = out + chr(hi * 16 + lo)
+        i += 2
+    }
+    return out
+}
+pub fn hex_value(c: string) -> int {
+    code = c.byte_at(0)
+    if code >= 48 and code <= 57 {
+        return code - 48
+    }
+    if code >= 65 and code <= 70 {
+        return code - 65 + 10
+    }
+    if code >= 97 and code <= 102 {
+        return code - 97 + 10
+    }
+    throw Error(message: "hex_decode: invalid hex digit")
+}
+pub fn base64_encode(s: string) -> string {
+    table = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    out = ""
+    i = 0
+    n = s.size()
+    while i < n {
+        b0 = s.byte_at(i)
+        b1 = 0
+        b2 = 0
+        has1 = i + 1 < n
+        has2 = i + 2 < n
+        if has1 {
+            b1 = s.byte_at(i + 1)
+        }
+        if has2 {
+            b2 = s.byte_at(i + 2)
+        }
+        idx0 = b0 / 4
+        idx1 = (b0 % 4) * 16 + b1 / 16
+        idx2 = (b1 % 16) * 4 + b2 / 64
+        idx3 = b2 % 64
+        out = out + table.char_at(idx0) + table.char_at(idx1)
+        if has1 {
+            out = out + table.char_at(idx2)
+        } else {
+            out = out + "="
+        }
+        if has2 {
+            out = out + table.char_at(idx3)
+        } else {
+            out = out + "="
+        }
+        i += 3
+    }
+    return out
+}

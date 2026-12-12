@@ -1,13 +1,9 @@
-/// Integer list helpers composed over the list runtime methods.
+/// Collection helpers composed over built-in list methods.
 ///
-/// This is Kode source (ADR 0056). The functions take `[int]` because the
-/// language has no generic free functions yet; a generic version is blocked on
-/// that, not on this module.
+/// This is Kode source (ADR 0056).
 ///
 ///     import "std/collections"
-///     print(sum([1, 2, 3]))   // 6
-
-/// The sum of the list; the empty list sums to `0`.
+///     print(sum([1, 2, 3]))  // 6
 pub fn sum(xs: [int]) -> int {
     total = 0
     for x in xs {
@@ -15,48 +11,110 @@ pub fn sum(xs: [int]) -> int {
     }
     return total
 }
-
-/// The smallest item. Raises on an empty list.
+pub fn sum_float(xs: [float]) -> float {
+    total = 0.0
+    for x in xs {
+        total = total + x
+    }
+    return total
+}
+pub fn product(xs: [int]) -> int {
+    if xs.len() == 0 {
+        return 1
+    }
+    total = 1
+    for x in xs {
+        total = total * x
+    }
+    return total
+}
 pub fn min_of(xs: [int]) -> int {
     if xs.len() == 0 {
         throw Error(message: "min_of: empty list")
     }
-    best = xs[0]
+    r = xs[0]
     for x in xs {
-        if x < best {
-            best = x
+        if x < r {
+            r = x
         }
     }
-    return best
+    return r
 }
-
-/// The largest item. Raises on an empty list.
 pub fn max_of(xs: [int]) -> int {
     if xs.len() == 0 {
         throw Error(message: "max_of: empty list")
     }
-    best = xs[0]
+    r = xs[0]
     for x in xs {
-        if x > best {
-            best = x
+        if x > r {
+            r = x
         }
     }
-    return best
+    return r
 }
-
-/// A copy in reverse order.
+pub fn min_of_float(xs: [float]) -> float {
+    if xs.len() == 0 {
+        throw Error(message: "min_of_float: empty list")
+    }
+    r = xs[0]
+    for x in xs {
+        if x < r {
+            r = x
+        }
+    }
+    return r
+}
+pub fn max_of_float(xs: [float]) -> float {
+    if xs.len() == 0 {
+        throw Error(message: "max_of_float: empty list")
+    }
+    r = xs[0]
+    for x in xs {
+        if x > r {
+            r = x
+        }
+    }
+    return r
+}
+pub fn average(xs: [int]) -> float {
+    if xs.len() == 0 {
+        throw Error(message: "average: empty list")
+    }
+    return float(sum(xs)) / float(xs.len())
+}
+pub fn average_float(xs: [float]) -> float {
+    if xs.len() == 0 {
+        throw Error(message: "average_float: empty list")
+    }
+    return sum_float(xs) / float(xs.len())
+}
 pub fn reversed(xs: [int]) -> [int] {
     out: [int] = []
     i = xs.len() - 1
     while i >= 0 {
         out.add(xs[i])
-        i = i - 1
+        i -= 1
     }
     return out
 }
-
-/// The items with duplicates removed, in first-seen order. `contains` makes
-/// this quadratic; it is honest about the cost.
+pub fn reversed_float(xs: [float]) -> [float] {
+    out: [float] = []
+    i = xs.len() - 1
+    while i >= 0 {
+        out.add(xs[i])
+        i -= 1
+    }
+    return out
+}
+pub fn reversed_str(xs: [string]) -> [string] {
+    out: [string] = []
+    i = xs.len() - 1
+    while i >= 0 {
+        out.add(xs[i])
+        i -= 1
+    }
+    return out
+}
 pub fn unique(xs: [int]) -> [int] {
     out: [int] = []
     for x in xs {
@@ -66,24 +124,342 @@ pub fn unique(xs: [int]) -> [int] {
     }
     return out
 }
-
-/// How many times `value` occurs.
+pub fn unique_str(xs: [string]) -> [string] {
+    out: [string] = []
+    for x in xs {
+        if not out.contains(x) {
+            out.add(x)
+        }
+    }
+    return out
+}
 pub fn count_of(xs: [int], value: int) -> int {
     n = 0
     for x in xs {
         if x == value {
-            n = n + 1
+            n += 1
         }
     }
     return n
 }
-
-/// One flat list from a list of lists.
+pub fn count_of_str(xs: [string], value: string) -> int {
+    n = 0
+    for x in xs {
+        if x == value {
+            n += 1
+        }
+    }
+    return n
+}
 pub fn flatten(xs: [[int]]) -> [int] {
     out: [int] = []
     for inner in xs {
         for x in inner {
             out.add(x)
+        }
+    }
+    return out
+}
+pub fn flatten_str(xs: [[string]]) -> [string] {
+    out: [string] = []
+    for inner in xs {
+        for x in inner {
+            out.add(x)
+        }
+    }
+    return out
+}
+pub fn contains(xs: [int], value: int) -> bool {
+    return xs.contains(value)
+}
+pub fn contains_str(xs: [string], value: string) -> bool {
+    return xs.contains(value)
+}
+pub fn index_of(xs: [int], value: int) -> int {
+    return xs.index_of(value)
+}
+pub fn index_of_str(xs: [string], value: string) -> int {
+    return xs.index_of(value)
+}
+pub fn first(xs: [int]) -> int? {
+    if xs.len() == 0 {
+        return none
+    }
+    return xs[0]
+}
+pub fn last(xs: [int]) -> int? {
+    if xs.len() == 0 {
+        return none
+    }
+    return xs[xs.len() - 1]
+}
+pub fn first_str(xs: [string]) -> string? {
+    if xs.len() == 0 {
+        return none
+    }
+    return xs[0]
+}
+pub fn last_str(xs: [string]) -> string? {
+    if xs.len() == 0 {
+        return none
+    }
+    return xs[xs.len() - 1]
+}
+pub fn take(xs: [int], n: int) -> [int] {
+    if n < 0 {
+        throw Error(message: "take: negative count")
+    }
+    out: [int] = []
+    i = 0
+    while i < n and i < xs.len() {
+        out.add(xs[i])
+        i += 1
+    }
+    return out
+}
+pub fn take_str(xs: [string], n: int) -> [string] {
+    if n < 0 {
+        throw Error(message: "take_str: negative count")
+    }
+    out: [string] = []
+    i = 0
+    while i < n and i < xs.len() {
+        out.add(xs[i])
+        i += 1
+    }
+    return out
+}
+pub fn drop(xs: [int], n: int) -> [int] {
+    if n < 0 {
+        throw Error(message: "drop: negative count")
+    }
+    out: [int] = []
+    i = n
+    while i < xs.len() {
+        out.add(xs[i])
+        i += 1
+    }
+    return out
+}
+pub fn drop_str(xs: [string], n: int) -> [string] {
+    if n < 0 {
+        throw Error(message: "drop_str: negative count")
+    }
+    out: [string] = []
+    i = n
+    while i < xs.len() {
+        out.add(xs[i])
+        i += 1
+    }
+    return out
+}
+pub fn slice(xs: [int], start: int, end: int) -> [int] {
+    if start < 0 or end < start or end > xs.len() {
+        throw Error(message: "slice: invalid range")
+    }
+    out: [int] = []
+    i = start
+    while i < end {
+        out.add(xs[i])
+        i += 1
+    }
+    return out
+}
+pub fn slice_str(xs: [string], start: int, end: int) -> [string] {
+    if start < 0 or end < start or end > xs.len() {
+        throw Error(message: "slice_str: invalid range")
+    }
+    out: [string] = []
+    i = start
+    while i < end {
+        out.add(xs[i])
+        i += 1
+    }
+    return out
+}
+pub fn chunk(xs: [int], size: int) -> [[int]] {
+    if size <= 0 {
+        throw Error(message: "chunk: size must be positive")
+    }
+    out: [[int]] = []
+    i = 0
+    while i < xs.len() {
+        part: [int] = []
+        j = 0
+        while j < size and i + j < xs.len() {
+            part.add(xs[i + j])
+            j += 1
+        }
+        out.add(part)
+        i += size
+    }
+    return out
+}
+pub fn zip(xs: [int], ys: [int]) -> [[int]] {
+    out: [[int]] = []
+    n = xs.len()
+    if ys.len() < n {
+        n = ys.len()
+    }
+    i = 0
+    while i < n {
+        pair: [int] = [xs[i], ys[i]]
+        out.add(pair)
+        i += 1
+    }
+    return out
+}
+pub fn zip_str(xs: [string], ys: [string]) -> [[string]] {
+    out: [[string]] = []
+    n = xs.len()
+    if ys.len() < n {
+        n = ys.len()
+    }
+    i = 0
+    while i < n {
+        pair: [string] = [xs[i], ys[i]]
+        out.add(pair)
+        i += 1
+    }
+    return out
+}
+pub fn map_int(xs: [int], f: fn(int) -> int) -> [int] {
+    out: [int] = []
+    for x in xs {
+        out.add(f(x))
+    }
+    return out
+}
+pub fn map_float(xs: [float], f: fn(float) -> float) -> [float] {
+    out: [float] = []
+    for x in xs {
+        out.add(f(x))
+    }
+    return out
+}
+pub fn map_str(xs: [string], f: fn(string) -> string) -> [string] {
+    out: [string] = []
+    for x in xs {
+        out.add(f(x))
+    }
+    return out
+}
+pub fn filter_int(xs: [int], pred: fn(int) -> bool) -> [int] {
+    out: [int] = []
+    for x in xs {
+        if pred(x) {
+            out.add(x)
+        }
+    }
+    return out
+}
+pub fn filter_str(xs: [string], pred: fn(string) -> bool) -> [string] {
+    out: [string] = []
+    for x in xs {
+        if pred(x) {
+            out.add(x)
+        }
+    }
+    return out
+}
+pub fn reduce_int(xs: [int], init: int, f: fn(int, int) -> int) -> int {
+    r = init
+    for x in xs {
+        r = f(r, x)
+    }
+    return r
+}
+pub fn reduce_str(xs: [string], init: string, f: fn(string, string) -> string) -> string {
+    r = init
+    for x in xs {
+        r = f(r, x)
+    }
+    return r
+}
+pub fn any_int(xs: [int], pred: fn(int) -> bool) -> bool {
+    for x in xs {
+        if pred(x) {
+            return true
+        }
+    }
+    return false
+}
+pub fn all_int(xs: [int], pred: fn(int) -> bool) -> bool {
+    for x in xs {
+        if not pred(x) {
+            return false
+        }
+    }
+    return true
+}
+pub fn find_int(xs: [int], pred: fn(int) -> bool) -> int? {
+    for x in xs {
+        if pred(x) {
+            return x
+        }
+    }
+    return none
+}
+pub fn find_str(xs: [string], pred: fn(string) -> bool) -> string? {
+    for x in xs {
+        if pred(x) {
+            return x
+        }
+    }
+    return none
+}
+pub fn partition_int(xs: [int], pred: fn(int) -> bool) -> [[int]] {
+    yes: [int] = []
+    no: [int] = []
+    for x in xs {
+        if pred(x) {
+            yes.add(x)
+        } else {
+            no.add(x)
+        }
+    }
+    return [yes, no]
+}
+pub fn sort_copy(xs: [int]) -> [int] {
+    out = xs
+    out.sort()
+    return out
+}
+pub fn sort_copy_str(xs: [string]) -> [string] {
+    out = xs
+    out.sort()
+    return out
+}
+pub fn sort_desc(xs: [int]) -> [int] {
+    out = xs
+    out.sort()
+    return reversed(out)
+}
+pub fn range(start: int, end: int) -> [int] {
+    out: [int] = []
+    i = start
+    while i < end {
+        out.add(i)
+        i += 1
+    }
+    return out
+}
+pub fn range_step(start: int, end: int, step: int) -> [int] {
+    if step == 0 {
+        throw Error(message: "range_step: step cannot be zero")
+    }
+    out: [int] = []
+    if step > 0 {
+        i = start
+        while i < end {
+            out.add(i)
+            i += step
+        }
+    } else {
+        i = start
+        while i > end {
+            out.add(i)
+            i += step
         }
     }
     return out

@@ -134,9 +134,11 @@ next to the importing file, and a package cannot shadow the embedded module.
 | `std/math` | `clamp`, `clamp_int`, `lerp`, `sign`, `is_even`, `is_odd`, `gcd`, `lcm`, `average` | none directly |
 | `std/strings` | `pad_left`, `pad_right`, `capitalize`, `is_blank`, `truncate`, `join`, `split_lines` | string methods (`size`, `slice`, `repeat`, `lines`, ...) |
 | `std/collections` | `sum`, `min_of`, `max_of`, `reversed`, `unique`, `count_of`, `flatten` | list methods (`len`, `add`, `contains`) |
-| `std/json` | `parse`, `stringify`, `null`, `object`, `map`, `list`, `get`, `get_int`, `get_string`, `has_key`, `keys_of` | `json_parse`, `json_encode`, `json_null`, `json_obj`, `json_map`, `json_list` and the `Json` methods |
-| `std/time` | `sleep_ms`, `elapsed_ms`, `elapsed_ns` | `sleep`, `now_ms`, `now_ns` |
-| `std/http` | `fetch`, `post`, `status`, `body`, `ok` | `http_get`, `http_post` and the `HttpResponse` fields |
+| `std/json` | `parse`, `stringify`, `pretty`, `null`, `bool`, `object`, `map`, `list`, `get_value`, `get_path`, `get_int`, `get_float`, `get_string`, `get_bool`, `get_list`, `get_map`, `has_key`, `keys_of`, `len_of`, `require`, `merge`, `is_null`, `is_bool`, `is_int`, `is_float`, `is_string`, `is_list`, `is_map` | `json_parse`, `json_encode`, `json_null`, `json_bool`, `json_obj`, `json_map`, `json_list` and the `Json` methods |
+| `std/time` | `sleep_ms`, `sleep_seconds`, `elapsed_ms`, `elapsed_ns`, `elapsed_seconds`, `format_ms`, `format_duration`, `measure_ms`, `benchmark_ms`, `is_timeout`, `deadline_ms`, `is_past_deadline`, `remaining_ms`, `Stopwatch` | `sleep`, `now_ms`, `now_ns` |
+| `std/http` | `fetch`, `fetch_with`, `post`, `post_with`, `put`, `patch`, `delete`, `head`, `options`, `post_json`, `put_json`, `patch_json`, `request_json`, `query_url`, `url_encode`, `hex_byte`, `status`, `body`, `is_success`, `is_redirect`, `is_client_error`, `is_server_error`, `ensure_ok`, `parse_response`, `retry_get`, `retry_request`, `text_response`, `json_response`, `status_response`, `not_found`, `bad_request`, `unauthorized`, `forbidden`, `internal_error`, `no_content`, `with_header`, `bearer`, `empty_headers` | `http_get`, `http_post`, `http_request` and the `HttpResponse`/`Response` types |
+| `std/encoding` | `hex_encode`, `hex_decode`, `hex_value`, `base64_encode` | byte access (`byte_at`, `char_at`) |
+| `std/test` | `assert_true`, `assert_false`, `assert_eq_int`, `assert_eq_float`, `assert_eq_str`, `assert_ne_int`, `assert_ne_str`, `assert_contains`, `assert_starts_with`, `assert_ends_with`, `fail` | `throw` |
 
 These are the modules that compose behavior. The remaining approved modules are
 deliberately not created yet:
