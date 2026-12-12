@@ -34,7 +34,7 @@ use crate::collections::list::{kode_list_get, kode_list_len, kode_list_new, kode
 use crate::collections::map::{kode_map_new, kode_map_set};
 use crate::core::error::throw_msg;
 use crate::core::object::{kode_release, Header};
-use crate::json::json::{
+use crate::json::value::{
     bool_of, float_of, int_of, kind_of, make_bool, make_float, make_int, make_null, make_string,
     string_of, wrap_list, wrap_map, BOOL, FLOAT, INT, NULL, STR,
 };
@@ -674,7 +674,7 @@ mod tests {
     use super::affected;
     use super::parameter;
     use crate::core::object::kode_release;
-    use crate::json::json::{make_bool, make_int, make_null, make_string};
+    use crate::json::value::{make_bool, make_int, make_null, make_string};
     use crate::text::string::from_bytes;
 
     #[test]
@@ -712,7 +712,7 @@ mod tests {
             );
             kode_release(text);
 
-            let list = crate::json::json::wrap_list(crate::collections::list::kode_list_new(1));
+            let list = crate::json::value::wrap_list(crate::collections::list::kode_list_new(1));
             let error = parameter(list).expect_err("a list is not a parameter");
             assert!(error.contains("must be null, a bool"));
             kode_release(list);

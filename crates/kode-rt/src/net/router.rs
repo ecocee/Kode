@@ -423,7 +423,7 @@ pub unsafe extern "C" fn kode_response_text(body: *mut Header) -> *mut Header {
 /// `value` must be a valid `Json` value.
 #[no_mangle]
 pub unsafe extern "C" fn kode_response_json(value: *mut Header) -> *mut Header {
-    let text = match crate::json::json::encode_value(value) {
+    let text = match crate::json::value::encode_value(value) {
         Ok(text) => text,
         Err(msg) => {
             throw_msg(&msg);

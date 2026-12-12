@@ -7,7 +7,7 @@
 use crate::collections::list::{kode_list_new, kode_list_push};
 use crate::collections::map::{kode_map_new, kode_map_set};
 use crate::core::object::{kode_release, Header};
-use crate::json::json::{
+use crate::json::value::{
     make_bool, make_float, make_int, make_null, make_string, wrap_list, wrap_map,
 };
 use crate::text::string::from_bytes;

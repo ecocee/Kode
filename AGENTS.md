@@ -41,7 +41,7 @@ Paths below were true when this file was last checked. If one is wrong, fix this
 | the port's MIR lowering (S4) | `selfhost/lower_core.kode` (the builder), `lower_stmt.kode`, `lower_expr.kode`, `ops.kode`, `lower.kode` (functions, classes, `main`), `classes.kode` (the class table: offsets, defaults, method shapes), `consts.kode` (the const table, inlined at use), `pieces.kode` (interpolation, holes, literals, call arguments), `lists.kode` (list element kinds and the line an index passes); the dump is `mir.kode`, the interpreter `eval.kode` with the values and shadow counts in `own.kode`; the module graph it lowers is `modules.kode` (`Loaded.order` is the oracle's post-order); multi-file cases in `selfhost/spec/modules/`; gates via `./scripts/selfhost.sh mir\|run\|modules\|own\|report\|corpus`; `selfhost/spec/own/` is the ownership stress set |
 | language server | `kode lsp` in `kode-cli`; editor setup in `docs/guides/editors.md` |
 | `kode doc` and the docs site | `docs/site/build.sh` |
-| PostgreSQL client | `crates/kode-rt/src/pg.rs` (API, handles, JSON results), `pg_wire.rs` (protocol, SCRAM), `sha256.rs` + `base64.rs` (SCRAM hashing) |
+| PostgreSQL client | `crates/kode-rt/src/pg/client.rs` (API, handles, JSON results), `pg/pg_wire.rs` (protocol, SCRAM), `text/sha256.rs` + `text/base64.rs` (SCRAM hashing) |
 | LLVM IR and machine code | `crates/kode-llvm/src/lower.rs`, `clang.rs` |
 | linking objects with the runtime | `crates/kode-link/src/link.rs` |
 | runtime functions | `crates/kode-rt/src/` (object, string, list, map, error, io, and others); register new ones in `kode-mir/src/ir.rs` (`RtFn`) and `crates/kode-llvm/src/lower.rs` (`RT`) |

@@ -8,10 +8,21 @@ on:
   # opened as a pull request, which is how the Windows-only failures were found.
   workflow_dispatch:
 
+# A push that lands while an older run of the same branch is still going makes
+# that older run useless, so cancel it. `main` is not cancelled: its run is the
+# record of what is on `main`.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # Every supported platform runs the same gates in the same order. Nothing here
 # relies on a tool that happens to be on the image: clang and the C linker are
 # installed or verified explicitly, and each job asserts the architecture it
 # claims to test before building anything.
+#
+# Time budget, per job and not per workflow: the slowest single job is what a
+# reviewer waits for. Keep the build work out of the four-way matrix where it
+# only means something on one platform, and let `needs` order the rest.
 permissions:
   contents: read
 
@@ -20,49 +31,46 @@ env:
   RUST_BACKTRACE: "1"
 
 jobs:
-  # The measured block in docs/STATUS.md is generated from the tree, not written
-  # by hand. A commit that changes the counts without regenerating it fails here,
-  # instead of leaving a stale number on the page (the drift this replaced said
-  # 46/98 while the tree held 58/112). No build needed: the block is file counts.
-  status:
-    name: status page is current
+  # Everything that only reads the tree: the measured block in docs/STATUS.md,
+  # the site's status snapshot, the benchmark report header, the relative links
+  # and rustfmt. None of them needs a build of the compiler, and each takes
+  # seconds, so they share one checkout and one runner instead of five. The
+  # checks are unchanged; only the number of runners is.
+  checks:
+    name: tree, docs and formatting are current
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
+
+      # The block is generated from the tree, not written by hand. A commit that
+      # changes the counts without regenerating it fails here, instead of
+      # leaving a stale number on the page (the drift this replaced said 46/98
+      # while the tree held 58/112).
       - name: The measured block in docs/STATUS.md matches the tree
         shell: bash
         run: ./scripts/status.sh --check
+
       # The site builds from this snapshot, so it has to be regenerated with the
       # pages it summarises; a stale one would publish the previous version.
       - name: docs/site/status.json matches the status pages
         shell: bash
         run: python3 scripts/site_status.py --check
 
-  # The benchmark report is evidence, so it has to name the compiler that produced
-  # it. This compares that header with Cargo.toml, which is what would have caught
-  # a 0.3.6 report sitting in a 0.3.11 release. It reads files only: no build, no
-  # measurements, so it is cheap enough to run on every pull request.
-  report:
-    name: benchmark report matches the version
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
+      # The benchmark report is evidence, so it has to name the compiler that
+      # produced it. This is what would have caught a 0.3.6 report sitting in a
+      # 0.3.11 release.
       - name: The benchmark report is for this compiler
         shell: bash
         run: python3 benchmarks/run.py --check
 
-  # Formatting is the same on every platform, so it runs once instead of in the
-  # four-way matrix. It is checked here rather than left to review because a
-  # contributor following CONTRIBUTING.md runs `cargo fmt --all`, and that must
-  # be a no-op on a clean tree or the instruction produces unrelated diffs.
-  format:
-    name: rustfmt is a no-op
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
+      - name: Every relative link in tracked Markdown resolves
+        shell: bash
+        run: python3 scripts/check-links.py
+
+      # Formatting is the same on every platform, and a contributor following
+      # CONTRIBUTING.md runs `cargo fmt --all`, so it must be a no-op on a clean
+      # tree or that instruction produces unrelated diffs.
       - name: Install Rust
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
         with:
@@ -71,29 +79,50 @@ jobs:
       - name: cargo fmt --all --check
         run: cargo fmt --all --check
 
+  # Which platforms this run covers. A pull request builds the two that catch
+  # most mistakes, Linux x86_64 and Windows, and reports sooner; `main`, a
+  # manual run or the `full-ci` label adds the two arm64 runners. A branch that
+  # needs all four before merge is one workflow_dispatch away, which is how the
+  # Windows-only failures were found.
+  platforms:
+    name: choose the test matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      tests: ${{ steps.pick.outputs.tests }}
+    steps:
+      - id: pick
+        shell: bash
+        env:
+          FULL: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+        run: |
+          set -euo pipefail
+          linux='{"name":"linux-x86_64","os":"ubuntu-24.04","arch":"x86_64"}'
+          windows='{"name":"windows-x86_64","os":"windows-latest","arch":"x86_64"}'
+          # Native arm64 runners. Public repositories only; see docs/reference/platforms.md.
+          linux_arm='{"name":"linux-aarch64","os":"ubuntu-24.04-arm","arch":"aarch64"}'
+          macos='{"name":"macos-aarch64","os":"macos-15","arch":"arm64"}'
+          if [ "$FULL" = "true" ]; then
+            echo "tests=[$linux,$linux_arm,$macos,$windows]" >> "$GITHUB_OUTPUT"
+          else
+            echo "tests=[$linux,$windows]" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Build and test only. The release binary, the archive split and the HTTP
+  # request used to sit here too, which made every platform rebuild the whole
+  # workspace with optimisations for checks that only mean something on Linux;
+  # they are in the `release` job now.
   test:
     name: test (${{ matrix.name }})
+    needs: platforms
     runs-on: ${{ matrix.os }}
-    # The full suite is a few minutes on Linux and longer on Windows; a hang in
-    # the compiler must fail the job instead of holding a runner for six hours.
-    timeout-minutes: 40
+    # A hang in the compiler must fail the job instead of holding a runner for
+    # six hours.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: linux-x86_64
-            os: ubuntu-24.04
-            arch: x86_64
-          # Native arm64 runner. Public repositories only; see docs/reference/platforms.md.
-          - name: linux-aarch64
-            os: ubuntu-24.04-arm
-            arch: aarch64
-          - name: macos-aarch64
-            os: macos-15
-            arch: arm64
-          - name: windows-x86_64
-            os: windows-latest
-            arch: x86_64
+        include: ${{ fromJSON(needs.platforms.outputs.tests) }}
 
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
@@ -179,39 +208,75 @@ jobs:
             *) echo "unknown arch ${{ matrix.arch }}"; exit 1 ;;
           esac
 
-      - name: Build
-        run: cargo build --workspace
+      # A dependency build is the same on every run of the same lockfile. Before
+      # this cache, every job compiled the 37 crates from scratch, which was most
+      # of the wall time. `shared-key` keeps one cache per platform.
+      - name: Cache the Rust build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: ${{ matrix.name }}
 
+      # Clippy compiles every target anyway, so a full build here would do the
+      # same work twice. Only the `kode` binary is built first, because the Kode
+      # formatting check on Linux runs it.
+      - name: Build the compiler
+        run: cargo build -p kode-cli --bin kode
+
+      # Clippy reads the same source on every platform, except for `cfg(windows)`
+      # code, which only compiles there. Two runners cover that; the arm64 pair
+      # does not add a finding.
       - name: Lints
+        if: matrix.arch == 'x86_64'
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      # `cargo test --workspace` already runs every integration test of every
+      # crate with the leak checker on: `kode-cli`'s `llvm_conformance` compares
+      # run-pass output and compile-fail codes, and `memory_safety` is a test
+      # target in the same crate. Running them again by name was duplicate work.
       - name: Test (with leak checks)
         run: cargo test --workspace
         env:
           KODE_LEAK_CHECK: "1"
 
-      - name: Memory management regressions
-        run: cargo test -p kode-cli --test memory_safety
-        env:
-          KODE_LEAK_CHECK: "1"
-
-      # run-pass output and compile-fail error codes are compared by this test.
-      - name: Conformance (run-pass and compile-fail)
-        run: cargo test -p kode-cli --test llvm_conformance
-
       - name: Formatting is a no-op
+        if: matrix.name == 'linux-x86_64'
         shell: bash
         run: ./target/debug/kode fmt tests/run-pass tests/std std examples --check
+
+  # Everything that needs the release binary and the real ELF tools, on the one
+  # platform where those checks mean something: the archive split (`ar`, `nm`,
+  # `strip`), a hello that must not link the network half, a TLS program that
+  # must, and a HTTP request against a server that linked only the core half.
+  release:
+    name: release binary and ELF link checks (linux-x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1 (stable)
+        with:
+          toolchain: 1.100.1
+
+      - name: Install clang and a C linker
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang gcc libc6-dev
+
+      - name: Cache the Rust build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release-linux-x86_64
+
+      - name: Release build
+        run: cargo build --release -p kode-cli
 
       # The notices that ship inside a release are generated from the lockfile;
       # this fails if a dependency changed and the file was not regenerated.
       - name: Third-party notices match the lockfile
-        if: runner.os == 'Linux'
         shell: bash
         run: python3 scripts/third-party-notices.py --check
-
-      - name: Release build
-        run: cargo build --release -p kode-cli
 
       - name: Hello world from the release binary
         shell: bash
@@ -222,11 +287,7 @@ jobs:
           test "$("$out/hello")" = "hello world"
           ./target/release/kode doctor
 
-      # The runtime is embedded as two archives, split at build time by symbol
-      # family. This is the only place the ELF half of that split is exercised:
-      # `ar`/`nm` differ from Apple's, so a green macOS build says nothing here.
       - name: Runtime split on ELF (Linux)
-        if: runner.os == 'Linux'
         shell: bash
         timeout-minutes: 10
         run: |
@@ -281,8 +342,7 @@ jobs:
 
       # A request has to come back out of a server that linked only the core
       # archive: linking is not the same as serving.
-      - name: Plaintext HTTP server answers a request (Linux)
-        if: runner.os == 'Linux'
+      - name: Plaintext HTTP server answers a request
         shell: bash
         timeout-minutes: 5
         run: |
@@ -333,6 +393,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang gcc libc6-dev
+
+      - name: Cache the Rust build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: selfhost
 
       - name: Stage 0 builds the oracle
         run: ./scripts/selfhost.sh stage0
@@ -460,6 +525,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang gcc libc6-dev
+
+      - name: Cache the Rust build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: installer-${{ matrix.platform }}
 
       - name: Build kode
         run: cargo build --release -p kode-cli
@@ -759,15 +829,3 @@ jobs:
             $p = Get-Content -LiteralPath $pidFile
             Stop-Process -Id $p -Force -ErrorAction SilentlyContinue
           }
-
-
-  # Every relative link in tracked Markdown resolves. This is cheap and it
-  # catches a moved page that left a reader with a dead link.
-  links:
-    name: documentation links resolve
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
-      - name: Check relative links
-        run: python3 scripts/check-links.py

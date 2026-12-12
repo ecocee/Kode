@@ -113,27 +113,41 @@ MSVC-built archive references symbols MinGW cannot resolve (`__chkstk`,
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push to `main` and every pull request:
+`.github/workflows/ci.yml` runs on every push to `main` and every pull request.
+A pull request builds the two x86-64 platforms; `main`, a manual run
+(`workflow_dispatch`) and a pull request carrying the `full-ci` label add the
+arm64 pair.
 
 | Job | Runner | Actual architecture |
 |---|---|---|
-| `test (linux-x86_64)` | `ubuntu-latest` | x86-64, native |
-| `test (linux-aarch64)` | `ubuntu-24.04-arm` | arm64, native |
-| `test (macos-aarch64)` | `macos-15` | arm64, native |
+| `test (linux-x86_64)` | `ubuntu-24.04` | x86-64, native |
+| `test (linux-aarch64)` | `ubuntu-24.04-arm` | arm64, native (`main` or `full-ci`) |
+| `test (macos-aarch64)` | `macos-15` | arm64, native (`main` or `full-ci`) |
 | `test (windows-x86_64)` | `windows-latest` | x86-64, native |
 
-Each job asserts `uname -m` matches the architecture it claims before building,
-installs clang explicitly (apt on Linux, Chocolatey LLVM on Windows, the system
-Command Line Tools on macOS after verifying they exist), and then runs the same
-gates in the same order:
+Each test job asserts `uname -m` matches the architecture it claims before
+building, installs clang explicitly (apt on Linux, Chocolatey LLVM on Windows,
+the system Command Line Tools on macOS after verifying they exist), reuses the
+dependency build with `Swatinem/rust-cache`, and then runs the same gates in the
+same order:
 
-1. `cargo build --workspace`
-2. `cargo clippy --workspace --all-targets -- -D warnings`
-3. `cargo test --workspace` with `KODE_LEAK_CHECK=1`
-4. `cargo test -p kode-cli --test llvm_conformance` (run-pass output, compile-fail codes)
-5. `kode fmt tests/run-pass examples --check`
-6. `cargo build --release -p kode-cli`
-7. build `examples/basics/hello.kode` with the release binary, run it, compare output, `kode doctor`
+1. `cargo build -p kode-cli --bin kode` (clippy compiles every target anyway)
+2. `cargo clippy --workspace --all-targets -- -D warnings` (the two x86-64 jobs;
+   `cfg(windows)` code is the only platform-specific source)
+3. `cargo test --workspace` with `KODE_LEAK_CHECK=1`, which already includes the
+   conformance and `memory_safety` test targets
+4. `kode fmt tests/run-pass tests/std std examples --check` (Linux x86-64 only)
+
+The release binary and the ELF link checks are their own job on Linux x86-64 —
+`cargo build --release -p kode-cli`, the third-party notices, a hello world built
+and run with it, the archive split (`ar`, `nm`, `strip`), the TLS selection and a
+request against a plaintext HTTP server. They used to run inside every platform
+of the matrix, where three of them rebuilt the whole workspace to test a linker
+that only differs on Linux.
+
+The file-only checks share one job: the measured block in `docs/STATUS.md`, the
+site status snapshot, the benchmark report header, the relative links and
+`cargo fmt --all --check`.
 
 There is no skip list and no `continue-on-error`: a failing platform is a red
 build. The one environmental constraint is `ubuntu-24.04-arm`, which GitHub only
