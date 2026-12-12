@@ -9,14 +9,14 @@ What Kode runs on, what each platform needs, and how each claim was checked.
 |---|---|---|---|
 | macOS 14+ | arm64 | **supported** | native, macOS 27.2 arm64 (M-series), Apple clang 21.0.0 |
 | Linux (glibc) | arm64 | **supported** | native, Docker on the same arm64 host, Debian clang 19.1.7 |
-| Linux (glibc) | x86-64 | **supported** | **emulated** only (Docker Desktop + Rosetta on arm64), Debian clang 19.1.7 |
+| Linux (glibc) | x86-64 | **supported** | native in CI (`test (linux-x86_64)`); by hand only **emulated** (Docker Desktop + Rosetta on arm64), Debian clang 19.1.7 |
 | Windows | x86-64 | **preview** | CI builds, tests and publishes an archive; it has never been run by hand on a Windows machine |
 
 "Emulated" means the compiler and every test ran inside a Linux x86-64 container
 whose instructions are translated by Rosetta. It is not the same as a native
 x86-64 machine: timing numbers from it are meaningless, and a green run there
-does not prove a native run is green. Native x86-64 validation is the main gap,
-tracked in `docs/STATUS.md` (5.1, 5.2).
+does not prove a native run is green. The native x86-64 run is the CI job
+`test (linux-x86_64)` (see [Continuous integration](#continuous-integration)).
 
 ## Cross-compilation
 

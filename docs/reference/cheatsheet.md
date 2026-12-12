@@ -117,7 +117,7 @@ match c {
 ## Functions, classes and interfaces
 
 ```
-fn add(a: int, b: int = 0) -> int {
+fn add(a: int, b: int) -> int {
     return a + b
 }
 
