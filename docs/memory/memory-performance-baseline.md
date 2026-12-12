@@ -12,7 +12,7 @@ No performance claim is made until the script is run and the JSON and machine co
 
 ## Measured baseline
 
-Machine: Darwin 27.2.0 / arm64. Compiler: `kode 0.3.11`. Builds: debug workspace compiler and `kode build` defaults. Leak checking: enabled. Final run: 2026-12-09.
+Machine: Darwin 27.2.0 / arm64. Compiler: `kode 0.3.12`. Builds: debug workspace compiler and `kode build` defaults. Leak checking: enabled. Final run: 2026-12-09.
 
 | workload | wall ms | peak RSS | exit |
 |---|---:|---:|---:|
