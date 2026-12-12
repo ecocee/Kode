@@ -1,0 +1,18 @@
+/// Time helpers composed over the `now_ms`, `now_ns` and `sleep` runtime functions.
+///
+/// This is Kode source (ADR 0056). The primitives are runtime functions that
+/// cannot be redefined; the functions below add composition and new names.
+///
+///     import "std/time"
+///     t0 = now_ms()
+///     sleep_ms(10)
+///     print(elapsed_ms(t0) >= 0)
+pub fn sleep_ms(ms: int) {
+    sleep(ms)
+}
+pub fn elapsed_ms(start: int) -> int {
+    return now_ms() - start
+}
+pub fn elapsed_ns(start: int) -> int {
+    return now_ns() - start
+}

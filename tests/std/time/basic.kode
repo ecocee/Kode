@@ -1,0 +1,6 @@
+import "std/time"
+
+t0 = now_ms()
+sleep_ms(10)
+print(elapsed_ms(t0) >= 0)
+print(elapsed_ns(now_ms() - now_ms()) >= 0)

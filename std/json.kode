@@ -1,0 +1,77 @@
+/// JSON helpers composed over the `json_*` runtime functions.
+///
+/// This is Kode source (ADR 0056). The parsing and building primitives are
+/// runtime functions; the functions below are ordinary Kode code.
+///
+///     import "std/json"
+///     v = parse("{\"a\":1}")
+///     print(get_int(v, "a", 0))
+pub fn parse(text: string) -> Json {
+    return json_parse(text)
+}
+pub fn stringify(value: Json) -> string {
+    return json_encode(value)
+}
+pub fn null() -> Json {
+    return json_null()
+}
+pub fn bool(value: bool) -> Json {
+    return json_bool(value)
+}
+pub fn list(value: [Json]) -> Json {
+    return json_list(value)
+}
+pub fn object() -> {string: Json} {
+    return json_obj()
+}
+pub fn map(value: {string: Json}) -> Json {
+    return json_map(value)
+}
+/// Look up a key in a JSON object, or return null when it is missing or not an object.
+pub fn get(v: Json, key: string) -> Json {
+    try {
+        if v.has(key) {
+            return v[key]
+        }
+    } catch e {
+    }
+    return json_null()
+}
+/// Read an integer field, or return `default` when it is missing or not an int.
+pub fn get_int(v: Json, key: string, default: int) -> int {
+    child = get(v, key)
+    try {
+        return child.as_int()
+    } catch e {
+        return default
+    }
+    return default
+}
+/// Read a string field, or return `default` when it is missing or not a string.
+pub fn get_string(v: Json, key: string, default: string) -> string {
+    child = get(v, key)
+    try {
+        return child.as_string()
+    } catch e {
+        return default
+    }
+    return default
+}
+/// True when the object contains the key.
+pub fn has_key(v: Json, key: string) -> bool {
+    try {
+        return v.has(key)
+    } catch e {
+        return false
+    }
+    return false
+}
+/// The keys of a JSON object, or an empty list otherwise.
+pub fn keys_of(v: Json) -> [string] {
+    try {
+        return v.as_map().keys()
+    } catch e {
+        return []
+    }
+    return []
+}
