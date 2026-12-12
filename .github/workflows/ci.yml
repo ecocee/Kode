@@ -216,8 +216,11 @@ jobs:
         with:
           shared-key: ${{ matrix.name }}
 
-      - name: Build
-        run: cargo build --workspace
+      # Clippy compiles every target anyway, so a full build here would do the
+      # same work twice. Only the `kode` binary is built first, because the Kode
+      # formatting check on Linux runs it.
+      - name: Build the compiler
+        run: cargo build -p kode-cli --bin kode
 
       # Clippy reads the same source on every platform, except for `cfg(windows)`
       # code, which only compiles there. Two runners cover that; the arm64 pair

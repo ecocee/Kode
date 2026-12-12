@@ -131,7 +131,7 @@ the system Command Line Tools on macOS after verifying they exist), reuses the
 dependency build with `Swatinem/rust-cache`, and then runs the same gates in the
 same order:
 
-1. `cargo build --workspace`
+1. `cargo build -p kode-cli --bin kode` (clippy compiles every target anyway)
 2. `cargo clippy --workspace --all-targets -- -D warnings` (the two x86-64 jobs;
    `cfg(windows)` code is the only platform-specific source)
 3. `cargo test --workspace` with `KODE_LEAK_CHECK=1`, which already includes the
