@@ -131,23 +131,30 @@ next to the importing file, and a package cannot shadow the embedded module.
 
 | Module | Kode-source functions | Native functions it uses |
 |---|---|---|
-| `std/math` | `clamp`, `clamp_int`, `lerp`, `sign`, `is_even`, `is_odd`, `gcd`, `lcm`, `average` | none directly |
-| `std/strings` | `pad_left`, `pad_right`, `capitalize`, `is_blank`, `truncate`, `join`, `split_lines` | string methods (`size`, `slice`, `repeat`, `lines`, ...) |
-| `std/collections` | `sum`, `min_of`, `max_of`, `reversed`, `unique`, `count_of`, `flatten` | list methods (`len`, `add`, `contains`) |
-| `std/json` | `parse`, `stringify`, `pretty`, `null`, `bool`, `object`, `map`, `list`, `get_value`, `get_path`, `get_int`, `get_float`, `get_string`, `get_bool`, `get_list`, `get_map`, `has_key`, `keys_of`, `len_of`, `require`, `merge`, `is_null`, `is_bool`, `is_int`, `is_float`, `is_string`, `is_list`, `is_map` | `json_parse`, `json_encode`, `json_null`, `json_bool`, `json_obj`, `json_map`, `json_list` and the `Json` methods |
-| `std/time` | `sleep_ms`, `sleep_seconds`, `elapsed_ms`, `elapsed_ns`, `elapsed_seconds`, `format_ms`, `format_duration`, `measure_ms`, `benchmark_ms`, `is_timeout`, `deadline_ms`, `is_past_deadline`, `remaining_ms`, `Stopwatch` | `sleep`, `now_ms`, `now_ns` |
-| `std/http` | `fetch`, `fetch_with`, `post`, `post_with`, `put`, `patch`, `delete`, `head`, `options`, `post_json`, `put_json`, `patch_json`, `request_json`, `query_url`, `url_encode`, `hex_byte`, `status`, `body`, `is_success`, `is_redirect`, `is_client_error`, `is_server_error`, `ensure_ok`, `parse_response`, `retry_get`, `retry_request`, `text_response`, `json_response`, `status_response`, `not_found`, `bad_request`, `unauthorized`, `forbidden`, `internal_error`, `no_content`, `with_header`, `bearer`, `empty_headers` | `http_get`, `http_post`, `http_request` and the `HttpResponse`/`Response` types |
+| `std/math` | `clamp`, `clamp_int`, `lerp`, `lerp_clamped`, `smoothstep`, `remap`, `sign`, `sign_int`, `is_even`, `is_odd`, `is_positive`, `is_negative`, `is_zero`, `abs_int`, `min_int`, `max_int`, `min_float`, `max_float`, `gcd`, `lcm`, `gcd_list`, `lcm_list`, `sum_int`, `product_int`, `product_float`, `factorial`, `pow_int`, `in_range`, `in_range_int`, `hypot`, `degrees`, `radians`, `round_to`, `ceil_to`, `floor_to` | none directly |
+| `std/strings` | `pad_left`, `pad_right`, `center`, `capitalize`, `title_case`, `is_blank`, `truncate`, `truncate_with`, `join`, `split_lines`, `split`, `reverse`, `contains_substring`, `starts_with`, `ends_with`, `find_index`, `count_occurrences`, `replace_all`, `remove_prefix`, `remove_suffix`, `ensure_prefix`, `ensure_suffix`, `repeat`, `left`, `right`, `substring`, `to_upper`, `to_lower`, `trim`, `word_count`, `is_alpha`, `is_digit`, `is_alnum`, `to_int_or`, `to_float_or`, `parse_int`, `parse_float` | string methods (`size`, `slice`, `repeat`, `lines`, ...) |
+| `std/collections` | `sum`, `sum_float`, `product`, `min_of`, `max_of`, `min_of_float`, `max_of_float`, `average`, `average_float`, `reversed`, `reversed_float`, `reversed_str`, `unique`, `unique_str`, `count_of`, `count_of_str`, `flatten`, `flatten_str`, `contains`, `contains_str`, `index_of`, `index_of_str`, `first`, `last`, `first_str`, `last_str`, `take`, `take_str`, `drop`, `drop_str`, `slice`, `slice_str`, `chunk`, `zip`, `zip_str`, `map_int`, `map_float`, `map_str`, `filter_int`, `filter_str`, `reduce_int`, `reduce_str`, `any_int`, `all_int`, `find_int`, `find_str`, `partition_int`, `sort_copy`, `sort_copy_str`, `sort_desc`, `range`, `range_step` | list methods (`len`, `add`, `contains`) |
+| `std/json` | `parse`, `stringify`, `pretty`, `null`, `bool`, `list`, `object`, `map`, `is_null`, `is_bool`, `is_int`, `is_float`, `is_string`, `is_list`, `is_map`, `get_value`, `get_path`, `get_int`, `get_float`, `get_string`, `get_bool`, `get_list`, `get_map`, `has_key`, `keys_of`, `len_of`, `require`, `merge`, `from_map` | `json_parse`, `json_encode`, `json_null`, `json_bool`, `json_obj`, `json_map`, `json_list` and the `Json` methods |
+| `std/time` | `sleep_ms`, `sleep_seconds`, `elapsed_ms`, `elapsed_ns`, `elapsed_seconds`, `format_ms`, `format_duration`, `measure_ms`, `benchmark_ms`, `is_timeout`, `deadline_ms`, `is_past_deadline`, `remaining_ms`, `Stopwatch`, `pad_int` | `sleep`, `now_ms`, `now_ns` |
+| `std/http` | `request`, `fetch`, `fetch_with`, `post`, `post_with`, `put`, `patch`, `delete`, `head`, `options`, `query`, `query_json`, `post_json`, `put_json`, `patch_json`, `get_json`, `request_json`, `with_header`, `with_accept`, `with_content_type`, `bearer`, `basic_auth`, `empty_headers`, `query_url`, `url_encode`, `form_encode`, `form_body`, `hex_byte`, `status`, `body`, `header`, `header_or`, `content_type`, `text`, `is_success`, `is_redirect`, `is_client_error`, `is_server_error`, `ensure_ok`, `expect_status`, `parse_response`, `status_text`, `valid_method_token`, `is_safe_method`, `is_idempotent_method`, `method_allows_body`, `retry_get`, `retry_request`, `retry_request_if`, `text_response`, `text_response_with_status`, `json_response`, `json_response_with_status`, `status_response`, `not_found`, `bad_request`, `unauthorized`, `forbidden`, `internal_error`, `no_content` | `http_get`, `http_post`, `http_request` and the `HttpResponse`/`Response` types |
+| `std/fs` | `read_text`, `write_text`, `append`, `is_file_path`, `is_dir_path`, `exists`, `list_dir`, `read_lines`, `write_lines`, `write_lines_default`, `copy_file`, `move_file`, `basename`, `dirname`, `extension`, `stem`, `join_path`, `join_paths`, `normalize`, `is_absolute`, `change_extension`, `ensure_dir`, `file_size_text`, `is_empty_file`, `read_text_or`, `write_if_missing` | `read_file`, `write_file`, `read_dir`, `is_file`, `is_dir` |
+| `std/process` | `run`, `run_in`, `succeeded`, `failed`, `output`, `stdout_of`, `stderr_of`, `code_of`, `run_checked`, `run_checked_in`, `run_or`, `command_exists`, `lines`, `env_or`, `env_int`, `env_bool`, `env_list`, `require_env` | `exec`, `env` |
 | `std/encoding` | `hex_encode`, `hex_decode`, `hex_value`, `base64_encode` | byte access (`byte_at`, `char_at`) |
 | `std/test` | `assert_true`, `assert_false`, `assert_eq_int`, `assert_eq_float`, `assert_eq_str`, `assert_ne_int`, `assert_ne_str`, `assert_contains`, `assert_starts_with`, `assert_ends_with`, `fail` | `throw` |
 
-These are the modules that compose behavior. The remaining approved modules are
-deliberately not created yet:
+These are the modules that compose behavior.
 
-- `std/fs` and `std/process` exist as composition modules (see `std/fs.kode`
-  and `std/process.kode`); `std/filesystem` was renamed to `std/fs`.
 - PostgreSQL stays native and belongs to the separate `kode-pg` package (ADR 0052).
   TLS and other OS-resource code stay native per rule 4 of
   `docs/architecture/stdlib-boundaries.md`.
+
+Limitations:
+- `std/fs.move_file` and `std/fs.ensure_dir` are best-effort because the runtime
+  has no delete or mkdir primitive.
+- `std/http` has no configurable timeout (fixed 30s), redirect following, or
+  pagination helpers; transport failures raise, HTTP error responses return.
+- `std/json.pretty` produces indented output; `std/process.command_exists` runs
+  the program with no arguments.
 
 Limitations of the current language show up in the modules: free functions cannot
 be generic yet, so `std/collections` takes `[int]`; and `s.slice` is byte-based,

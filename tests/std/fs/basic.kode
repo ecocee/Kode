@@ -1,0 +1,13 @@
+import "std/fs"
+
+write_text("/tmp/kode_fs_test.txt", "hello\nworld")
+print(read_text("/tmp/kode_fs_test.txt"))
+print(exists("/tmp/kode_fs_test.txt"))
+print(is_file_path("/tmp/kode_fs_test.txt"))
+print(basename("/tmp/kode_fs_test.txt"))
+print(dirname("/tmp/kode_fs_test.txt"))
+print(extension("/tmp/kode_fs_test.txt"))
+print(stem("/tmp/kode_fs_test.txt"))
+print(join_path("/tmp", "x.txt"))
+print(normalize("/tmp//a/"))
+print(is_empty_file("/tmp/kode_fs_test.txt"))

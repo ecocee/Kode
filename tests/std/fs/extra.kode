@@ -1,0 +1,12 @@
+import "std/fs"
+
+write_text("/tmp/kode_fs_extra.txt", "a\nb\nc")
+print(read_lines("/tmp/kode_fs_extra.txt").len())
+print(is_empty_file("/tmp/kode_fs_extra.txt"))
+write_if_missing("/tmp/kode_fs_extra.txt", "x")
+print(read_text("/tmp/kode_fs_extra.txt"))
+print(read_text_or("/tmp/nope.txt", "def"))
+print(change_extension("/tmp/a.txt", "md"))
+print(join_paths(["/tmp", "a", "b.txt"]))
+print(stem("/tmp/a.txt"))
+print(extension("/tmp/a.tar.gz"))

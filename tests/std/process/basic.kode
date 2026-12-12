@@ -1,0 +1,9 @@
+import "std/process"
+
+r = run("echo", ["hello"])
+print(r.code)
+print(r.stdout.trim())
+print(succeeded(r))
+print(failed(r))
+print(run_checked("echo", ["hi"]))
+print(run_or("no-such-program-xyz", [], "fallback"))

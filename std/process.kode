@@ -64,7 +64,7 @@ pub fn run_or(program: string, args: [string], fallback: string) -> string {
 }
 pub fn command_exists(name: string) -> bool {
     try {
-        r = exec(name, [], "")
+        exec(name, [], "")
         return true
     } catch e {
         return false

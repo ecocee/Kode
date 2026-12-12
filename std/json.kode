@@ -13,6 +13,55 @@ pub fn stringify(value: Json) -> string {
     return json_encode(value)
 }
 pub fn pretty(value: Json) -> string {
+    return pretty_value(value, 0)
+}
+
+fn pretty_indent(level: int) -> string {
+    return "  ".repeat(level)
+}
+
+fn pretty_value(value: Json, level: int) -> string {
+    if is_list(value) {
+        items = value.as_list()
+        if items.len() == 0 {
+            return "[]"
+        }
+        out = "[\n"
+        i = 0
+        for item in items {
+            out = out + pretty_indent(level + 1)
+            out = out + pretty_value(item, level + 1)
+            if i < items.len() - 1 {
+                out = out + ","
+            }
+            out = out + "\n"
+            i += 1
+        }
+        out = out + pretty_indent(level) + "]"
+        return out
+    }
+    if is_map(value) {
+        m = value.as_map()
+        keys = m.keys()
+        if keys.len() == 0 {
+            return "{}"
+        }
+        out = "{\n"
+        i = 0
+        for k in keys {
+            out = out + pretty_indent(level + 1)
+            out = out + json_encode(json_string(k))
+            out = out + ": "
+            out = out + pretty_value(m[k], level + 1)
+            if i < keys.len() - 1 {
+                out = out + ","
+            }
+            out = out + "\n"
+            i += 1
+        }
+        out = out + pretty_indent(level) + "}"
+        return out
+    }
     return json_encode(value)
 }
 pub fn null() -> Json {

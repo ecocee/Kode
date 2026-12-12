@@ -186,7 +186,14 @@ pub fn word_count(s: string) -> int {
     if t.is_empty() {
         return 0
     }
-    return t.split(" ").len()
+    parts = t.split(" ")
+    n = 0
+    for p in parts {
+        if not p.is_empty() {
+            n += 1
+        }
+    }
+    return n
 }
 pub fn is_alpha(s: string) -> bool {
     if s.is_empty() {

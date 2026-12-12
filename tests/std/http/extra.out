@@ -1,0 +1,23 @@
+200 hi
+200 {"a":1}
+http://x
+abc
+FF
+true
+400
+404
+401
+403
+500
+204
+201
+true
+false
+true
+false
+false
+a=1+2&b=x
+true
+true
+Basic dTpw
+Not Found

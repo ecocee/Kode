@@ -19,11 +19,12 @@ pub static MODULES: &[(&str, &str)] = &[
         include_str!("../../../std/collections.kode"),
     ),
     ("std/encoding", include_str!("../../../std/encoding.kode")),
+    ("std/fs", include_str!("../../../std/fs.kode")),
     ("std/http", include_str!("../../../std/http.kode")),
     ("std/json", include_str!("../../../std/json.kode")),
+    ("std/process", include_str!("../../../std/process.kode")),
+    ("std/test", include_str!("../../../std/test.kode")),
     ("std/time", include_str!("../../../std/time.kode")),
-    ("std/test", include_str!("../../../std/test.kode")),
-    ("std/test", include_str!("../../../std/test.kode")),
 ];
 
 /// The module name for a path such as `std/math.kode`, if it is embedded.

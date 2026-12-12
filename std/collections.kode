@@ -421,17 +421,26 @@ pub fn partition_int(xs: [int], pred: fn(int) -> bool) -> [[int]] {
     return [yes, no]
 }
 pub fn sort_copy(xs: [int]) -> [int] {
-    out = xs
+    out: [int] = []
+    for x in xs {
+        out.add(x)
+    }
     out.sort()
     return out
 }
 pub fn sort_copy_str(xs: [string]) -> [string] {
-    out = xs
+    out: [string] = []
+    for x in xs {
+        out.add(x)
+    }
     out.sort()
     return out
 }
 pub fn sort_desc(xs: [int]) -> [int] {
-    out = xs
+    out: [int] = []
+    for x in xs {
+        out.add(x)
+    }
     out.sort()
     return reversed(out)
 }
