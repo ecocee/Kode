@@ -18,6 +18,8 @@ pub static MODULES: &[(&str, &str)] = &[
         "std/collections",
         include_str!("../../../std/collections.kode"),
     ),
+    ("std/fs", include_str!("../../../std/fs.kode")),
+    ("std/process", include_str!("../../../std/process.kode")),
 ];
 
 /// The module name for a path such as `std/math.kode`, if it is embedded.

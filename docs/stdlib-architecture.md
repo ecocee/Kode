@@ -7,7 +7,7 @@ Kode has five kinds of library code. Each has one job. Do not blur them.
 | Compiler intrinsic | `crates/kode-sema/src/builtins.rs` | `print`, `len`, `StringBuilder`, `channel`, `assert` | The language and its ADRs |
 | Runtime function | `crates/kode-rt/src/` + `crates/kode-sema/src/std_fns.rs` | `read_file`, `json_parse`, `math_sqrt`, `pg_query` | The runtime ABI |
 | Native library | a dependency of `kode-rt` | `rustls`, the C library | A third-party notice and a size budget |
-| Kode-source module | `std/` (ADR 0056) | `std/math`, `std/strings` | The language and the package rules |
+| Kode-source module | `std/` (ADR 0056) | `std/math`, `std/strings`, `std/fs`, `std/process` | The language and the package rules |
 | Package | a folder with `kode.toml` | a user's `utils` | Its own maintainer |
 
 ## Rules
