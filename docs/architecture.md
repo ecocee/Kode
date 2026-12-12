@@ -45,7 +45,7 @@ running 295 KB binary on macOS arm64.
 | `kode-llvm` | MIR → textual LLVM IR, and the `clang` invocation |
 | `kode-link` | linking the object with the runtime archive, per platform |
 | `kode-toolchain` | finding `clang`/`cc` (or the bundled `kode-codegen`), target packs |
-| `kode-rt` | the runtime: objects, strings, lists, maps, JSON, HTTP, TLS, Postgres |
+| `kode-rt` | the runtime: objects, strings, lists, maps, JSON, HTTP, TLS (PostgreSQL client is legacy; see `docs/database.md`) |
 | `kode-target` | target specs and platform names |
 | `kode-diagnostics` | spans, diagnostics, the text and JSON renderers |
 | `kode-cli` | the `kode` binary: driver, fmt, test runner, explain, doc, LSP, packages |
