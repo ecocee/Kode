@@ -177,7 +177,7 @@ channels safe (ADR 0026).
 Two contracts are worth knowing:
 
 - **Layout and ABI.** The runtime exposes a marker string
-  (`kode-layout/abi=0006/layout=2/hdr=16/rc=0/kind=8/refmask=16/weakmask=24/weakrc=32/field=40/list=list-v1/len=16/cap=24/data=32/map=map-v1/mapptr=16`)
+  (`kode-layout/abi=0006/layout=3/hdr=16/rc=0/kind=8/refmask=16/weakmask=24/weakrc=32/field=40/mask=bitset64/ext=16/list=list-v1/len=16/cap=24/data=32/map=map-v1/mapptr=16`)
   that the compiler and `kode doctor` both check, so a mismatched runtime is
   refused instead of misread. The record covers the class base (fields at 40,
   after the weak mask and weak count), lists and maps. The compiler compares
@@ -189,9 +189,9 @@ Two contracts are worth knowing:
   suite sets it for every run-pass program, so a retain/release regression fails
   a test rather than a release.
 
-Reference counting cannot reclaim cycles; `weak` is designed in ADR 0038 and not
-implemented. That, and the rest of the runtime's limits, are listed in
-[STATUS.md](../STATUS.md).
+Reference counting cannot reclaim a strong cycle. A class field can be declared
+`weak` (ADR 0038), which breaks a cycle by hand; there is no cycle collector. That,
+and the rest of the runtime's limits, are listed in [STATUS.md](../STATUS.md).
 
 ## 8. The self-hosted port
 

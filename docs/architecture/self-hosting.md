@@ -48,20 +48,28 @@ acceptance tests are in [PLAN-self-hosting.md](../planning/PLAN-self-hosting.md)
   the exit status of the cases that must fail to lex). Parser and later stages do
   not exist yet.
 
-### NOT IMPLEMENTED
+### NOT IMPLEMENTED IN THE PORT
 
-- **Generic classes, generic methods, constraints, explicit type arguments** —
-  9.9. A generic function used as a value is E0251, a generic method is E0252.
-- **Enum payloads and type tests.** Enums are tags only (ADR 0009); there is no
-  `Shape.Circle(radius)`, no `x is Circle`, no safe downcast.
+The compiler accepts these; the Kode port has not lowered them yet.
+
+- **Generic class and generic method lowering.** The port checks generic
+  functions and classes (`selfhost/generics.kode`); lowering is still incomplete.
+- **Payload enum lowering and type tests.** The compiler supports
+  `Shape.Circle(radius)` and `x is Shape.Circle`; the port does not lower them yet.
+- **Optional scalars in more positions.** The language supports them as locals,
+  fields, parameters and returns. A list or map of an optional scalar is still
+  E0219 (ADR 0041).
+- **Weak fields in the port.** The language supports `weak` class fields; the
+  port does not use them yet.
+
+Language-wide limits that also affect the port:
+
 - **Fixed-width integers and binary data.** Only 64-bit `int`. No `u8`/`i32`
   families, no binary encode/decode. Byte buffers (`bytes(n)`, ADR 0043) and
   `StringBuilder` (ADR 0044) are done.
 - **Integer map keys.** Maps are string-keyed by decision (ADR 0014).
-- **Optional types beyond locals.** `string?`, `[T]?`, class optionals work as
-  fields and parameters; `int?`/`float?`/`bool?` work only as locals (ADR 0024).
-- **Cycle-safe memory management.** Reference counting only; no `weak`, no
-  arenas, no regions.
+- **No cycle collector.** `weak` fields can break a cycle by hand; there is no
+  automatic collection of strong cycles.
 - **A compiler written in Kode.** The lexer and parser do (`selfhost/lexer.kode` S1,
   `selfhost/parser.kode` S2, with the 128-level nesting limit in
   `selfhost/depth.kode`), and the checker resolves names across a loaded module

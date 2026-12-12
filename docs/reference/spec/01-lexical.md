@@ -6,7 +6,7 @@
 - A line continues when it ends with a binary operator or a comma, or when it is inside `( )`.
 - Comments: `// to end of line` and `/* block */`.
 - Identifiers: letters, digits and `_`, not starting with a digit.
-- Keywords: `fn const if else while for in break continue return true false and or not class enum match import from pub throw try catch none test`.
+- Keywords: `fn const if else while for in is break continue return true false and or not class interface implements enum match import from as pub throw try catch finally none test spawn await weak`.
 - Integers: `42`, `1_000`. Also base 2, 8 and 16: `0b1010`, `0o755`, `0x6b` (prefix
   in either case, `_` between digits). A literal that does not fit an `int` is
   E0005; a base prefix with no digits after it is E0006. The one value past

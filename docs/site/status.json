@@ -80,7 +80,7 @@
   "limits": [
     "*One integer type",
     "*Arithmetic wraps",
-    "*Cycles leak",
+    "*Cycles leak unless broken with `weak`",
     "*TLS servers are thread-per-connection",
     "*No cycle collector, no cancellation, no `shared` classes",
     "*Package dependencies are paths",

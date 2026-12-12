@@ -30,8 +30,8 @@ type: `pair(1, "a")` is error E0208 because `T` is first `int` and then `string`
 - A generic function is not a value. The expression `f = first` is error E0251
   ("a generic function cannot be used as a value"). To store one, wrap a concrete
   call in a closure.
-- A method with type parameters is error E0252 ("a method cannot have type parameters
-  yet").
+- A method of a non-generic class may declare its own type parameters. A method
+  of a generic class cannot declare its own yet; that is E0252.
 
 ## Monomorphization
 
@@ -111,7 +111,7 @@ declaration in order and binds both. The return type can be one of the parameter
 |---|---|
 | E0250 | A type parameter cannot be inferred from the call. |
 | E0251 | A generic function was used as a value. |
-| E0252 | A method was given type parameters. |
+| E0252 | A method of a generic class was given its own type parameters. |
 
 Two existing error codes cover the other cases: E0207 when the call has the wrong
 number of arguments, and E0208 when a parameter that is used more than once would get

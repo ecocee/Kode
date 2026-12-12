@@ -54,9 +54,10 @@ Each one is enforced by the compiler or the runtime and covered by a test.
 - **Arithmetic wraps.** `9223372036854775807 + 1` produces the wrapped value;
   checked arithmetic and `wrapping_*` / `saturating_*` are not implemented
   (ADR 0009).
-- **Cycles leak.** Reference counting cannot reclaim a cycle. `weak` is designed
-  in ADR 0038 and measured in `benchmarks/leaks/report.md`, but not implemented.
-  `KODE_LEAK_CHECK=1` is how the test suite proves a program has no leaks.
+- **Cycles leak unless broken with `weak`.** Reference counting cannot reclaim
+  a strong cycle. A class field may be declared `weak` (ADR 0038); an unbroken
+  strong cycle still leaks. `KODE_LEAK_CHECK=1` is how the test suite proves a
+  program has no leaks.
 - **TLS servers are thread-per-connection.** Plaintext servers use the event
   loop; TLS servers have a practical ceiling around 1,024 connections and RSS
   grows with connections, not request rate (ADR 0034, 0037).

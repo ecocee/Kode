@@ -1,7 +1,8 @@
 # Kode cheat sheet
 
-One page of shapes. The chapters in [`spec/`](spec/) explain the rules; this is
-for looking things up quickly.
+One page of shapes. The [syntax reference](syntax.md) is the single authoritative
+list; the chapters in [`spec/`](spec/) explain the rules. This page is for looking
+things up quickly.
 
 ## Values and types
 
@@ -47,9 +48,8 @@ if score != none {
 
 - `?.` reads a field only when the object is not none.
 - `int?`, `float?` and `bool?` work as **local variables**, **class fields**,
-  **parameters** and **returns** and are stored as a
-  value plus a `present` flag, with no boxing. As a parameter, return type, field
-  or list item they are still E0219.
+  **parameters** and **returns** and are stored as a value plus a `present` flag,
+  with no boxing. A **list or map** of an optional scalar is still E0219.
 - Narrowing holds inside `if x != none { }`, inside `while x != none { }`, and in
   the code after `if x == none { return }`. An assignment ends it.
 
@@ -111,7 +111,8 @@ match c {
 ```
 
 - `print` and `${}` write an enum the way it is written in source: `Color.Green`.
-  Enums are ints underneath, so `==` and `match` are unchanged.
+  A tag-only enum is an int underneath. If any variant has fields, the enum is a
+  heap object; `==` on it is E0420, so compare the variant or its fields.
 - `match` covers every case or ends with `_ =>` (E0224).
 
 ## Functions, classes and interfaces
@@ -136,6 +137,8 @@ print(u.greet())
 
 - Classes are reference types; `v = u` is the same object.
 - No inheritance: compose, or implement an interface.
+- A weak field is written `parent: weak Parent? = none`; it does not keep the
+  object alive.
 
 ## Function values and closures
 

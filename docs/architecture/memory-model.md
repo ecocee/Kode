@@ -44,7 +44,7 @@ object is left at the end. `cargo test` sets it for every run-pass program.
   non-atomically while another updated it atomically, which is undefined behaviour.
 - Two objects that point at each other leak, because reference counting cannot see a cycle.
   Measured with `KODE_LEAK_CHECK=1`: a two-object cycle leaks 2 objects, a ring of 10,000 leaks
-  10,000 (`benchmarks/leaks/report.md`). `weak` references are designed in
-  [ADR 0038](../adr/0038-weak-references.md) but not implemented; until then keep back-links out
-  of the object graph or break them by hand (`a.next = none`). `weak` makes a cycle avoidable —
-  it does not collect one that is already built from strong fields.
+  10,000 (`benchmarks/leaks/report.md`). A class field may be declared `weak`
+  ([ADR 0038](../adr/0038-weak-references.md)), so a back-link can be made weak and the cycle
+  broken. `weak` makes a cycle avoidable; it does not collect a cycle built only from strong
+  fields.

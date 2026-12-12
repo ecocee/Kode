@@ -705,6 +705,7 @@ page_header() {
 
     <div class="sidebar-group">
         <div class="sidebar-label">Language</div>
+        <a href="syntax.html">Syntax reference</a>
         <a href="cheatsheet.html">Quick reference</a>
         <a href="generics.html">Generics</a>
     </div>
@@ -1130,6 +1131,13 @@ HTML
         "adr" \
         "Architecture decisions" \
         "Technical decisions and design records."
+
+    add_single_document \
+        "$ROOT/docs/reference/syntax.md" \
+        "syntax.html" \
+        "Syntax reference" \
+        "Language reference" \
+        "The authoritative list of Kode syntax and supported features."
 
     add_single_document \
         "$ROOT/docs/reference/cheatsheet.md" \

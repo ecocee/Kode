@@ -2,6 +2,7 @@
 
 The language and the lookup pages.
 
+- [Syntax reference](syntax.md) — the authoritative list of supported syntax.
 - [Specification](spec/) — the chapters, from lexing to the standard library.
 - [Error codes](errors/index.md) — every `E0xxx` and `W0xxx`.
 - [Cheat sheet](cheatsheet.md) — the language in one page.

@@ -6,7 +6,7 @@ Start with the [project README](../README.md) and the
 | Section | What it holds | Entry point |
 | --- | --- | --- |
 | Guides | install, packages, editors, toolchain | [guides/](guides/README.md) |
-| Reference | the language spec, error codes, platforms | [reference/](reference/README.md) |
+| Reference | the language spec, syntax reference, error codes, platforms | [reference/](reference/README.md) |
 | Architecture | compiler, runtime, memory, tests, self-hosting | [architecture/](architecture/README.md) |
 | Decisions | one ADR per design choice | [adr/](adr/README.md) |
 | Audits | dated evidence snapshots | [audits/](audits/README.md) |
@@ -22,6 +22,7 @@ Start with the [project README](../README.md) and the
 | install, pin a version, upgrade, uninstall | [guides/install.md](guides/install.md) |
 | add a dependency, or understand `kode.toml` | [guides/packages.md](guides/packages.md) |
 | learn the language in one page | [reference/cheatsheet.md](reference/cheatsheet.md) |
+| read the authoritative syntax reference | [reference/syntax.md](reference/syntax.md) |
 | read the exact syntax and semantics | [reference/spec/](reference/spec/) |
 | try real programs | [../examples/README.md](../examples/README.md) |
 | use my editor | [guides/editors.md](guides/editors.md) |

@@ -84,5 +84,7 @@ print(apply_all([1, 2], |n: int| "n${n}")[0])     # n1
   hand-written one. Calls with identical types share one compiled function.
 - A generic function is not a value: `f = first` is E0251. Wrap a concrete call
   in a closure instead.
-- Methods cannot declare type parameters yet (E0252). Generic classes,
-  constraints and explicit type arguments are not implemented.
+- A method of a non-generic class may declare its own type parameters:
+  `fn id<T>(x: T) -> T => x`. A method of a generic class cannot declare its own
+  yet (E0252). Generic classes work (ADR 0040). Constraints and explicit call
+  type arguments are not implemented.
