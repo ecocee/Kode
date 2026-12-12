@@ -75,8 +75,17 @@ impl Options {
     }
 }
 
+/// `std::env::args` panics on an argument that is not UTF-8, so a file name with
+/// a Latin-1 byte crashed the compiler (exit 101). It is now a usage error.
 pub fn parse() -> Result<Options, String> {
-    parse_from(std::env::args().skip(1))
+    let args = std::env::args_os()
+        .skip(1)
+        .map(|arg| {
+            arg.into_string()
+                .map_err(|arg| format!("`{}` is not valid UTF-8", arg.to_string_lossy()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    parse_from(args)
 }
 
 /// Parse the arguments after the program name.
