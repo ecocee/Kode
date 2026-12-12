@@ -135,6 +135,7 @@ Owner: `agent` = implementation task; `maintainer` = decision or gate.
 | PR-16 | Self-host | Front end only; no code generator; Stage 2 absent | Medium | `selfhost.sh all` | agent | Stage 2 builds itself and passes conformance | S6 | Open |
 | PR-17 | Architecture | No compile-time ownership/borrow model | High | audit §10-11 | maintainer | S1-S5 gates (§4 of the plan) | 2-3 | Open (proposal) |
 | PR-18 | Tooling | No agent end-to-end test | Medium | none | agent | A sample project is checked, built, tested and diagnosed via JSON/LSP | parallel | Open |
+| PR-19 | Architecture | Database support is coupled to the compiler runtime | High | `crates/kode-rt/src/pg*.rs`, `std_fns.rs` | agent | Move PostgreSQL to an official package; compiler stays database-free; see `docs/database.md` | parallel | Open (design documented) |
 
 Notes:
 

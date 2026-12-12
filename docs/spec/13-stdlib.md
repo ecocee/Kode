@@ -239,6 +239,11 @@ Not yet: redirects, custom CAs and client certificates.
 
 ## PostgreSQL
 
+> Status: the `pg` module is currently a built-in runtime feature (legacy,
+coupled to the compiler). It is documented as the initial contract of the
+future `kode-pg` package; see `docs/database.md` for the migration plan and
+proposed API. No compiler or runtime changes are made by that plan.
+
 ```kode
 url = "postgres://bench:bench@127.0.0.1:5432/app?sslmode=disable"
 db = pg.connect(url)
