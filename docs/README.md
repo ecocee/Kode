@@ -22,6 +22,7 @@ wait until you need it.
 | look up an error or warning code | [errors/index.md](errors/index.md) |
 | cut a release | [releasing.md](releasing.md) |
 | understand how the compiler and runtime fit together | [architecture.md](architecture.md) |
+| understand database support architecture | [database.md](database.md) |
 | read the measurements | [benchmarks/report.md](../benchmarks/report.md) |
 
 ## Design and history
