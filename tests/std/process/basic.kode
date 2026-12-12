@@ -16,9 +16,8 @@ try {
 }
 print(empty)
 
-// succeeded/failed on a real command (unix)
-r = run("/usr/bin/true", [])
+r = run("echo", ["hello"])
 print(succeeded(r), failed(r))
 
-r2 = run("/bin/sh", ["-c", "printf hi"])
-print(r2.code, r2.stdout, succeeded(r2))
+r2 = run("echo", ["hi"])
+print(r2.code, r2.stdout.trim(), succeeded(r2))
