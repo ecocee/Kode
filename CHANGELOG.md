@@ -7,9 +7,21 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ### Added
 
+- **Encoding decoders.** `std/encoding` gains `base64_decode`, `base64_index` and
+  `url_decode`. Decoded bytes are checked as UTF-8, so invalid sequences are a
+  catchable error instead of mojibake or a panic.
+
 ### Changed
 
 ### Fixed
+
+- **The string helpers count characters, not bytes.** `reverse`, `capitalize`,
+  `left`, `right`, `substring`, `truncate` and `truncate_with` now handle
+  multibyte UTF-8 text. Before, `reverse("café")` indexed past the byte length.
+- **`hex_value` and `base64_index` reject an empty argument** with a catchable
+  error instead of aborting the program on an out-of-range byte read.
+- **Standard-library test outputs end with a newline**, so `cargo test` and
+  `./scripts/test-std.sh` agree on the expected output.
 
 ## 0.3.12 — 2026-12-12
 
