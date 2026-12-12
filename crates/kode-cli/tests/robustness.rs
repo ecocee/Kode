@@ -239,7 +239,10 @@ fn a_successful_build_writes_nothing_to_stderr() {
     let exe = dir.join("hello");
     let out = run(&[
         "build",
-        &root().join("examples/hello.kode").display().to_string(),
+        &root()
+            .join("examples/basics/hello.kode")
+            .display()
+            .to_string(),
         "-o",
         &exe.display().to_string(),
     ]);

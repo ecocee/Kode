@@ -50,22 +50,22 @@ facts() {
     rust_loc=$(loc $(find crates -name '*.rs' -type f))
     port_files=$(find selfhost -maxdepth 1 -name '*.kode' -type f | wc -l | tr -d ' ')
     port_loc=$(loc selfhost/*.kode)
-    kode_loc=$(loc selfhost/*.kode examples/*.kode tests/run-pass/*.kode tests/compile-fail/*.kode)
+    kode_loc=$(loc selfhost/*.kode tests/run-pass/*.kode tests/compile-fail/*.kode $(find examples -name '*.kode' -type f | LC_ALL=C sort))
     runpass=$(find tests/run-pass -maxdepth 1 -name '*.kode' -type f | wc -l | tr -d ' ')
     compilefail=$(find tests/compile-fail -maxdepth 1 -name '*.kode' -type f | wc -l | tr -d ' ')
     adrs=$(find docs/adr -maxdepth 1 -name '*.md' -type f | wc -l | tr -d ' ')
-    spec=$(find docs/spec -maxdepth 1 -name '*.md' -type f | wc -l | tr -d ' ')
+    spec=$(find docs/reference/spec -maxdepth 1 -name '*.md' -type f | wc -l | tr -d ' ')
     corpus_out=$(cut -f1 selfhost/spec/corpus-out-of-scope.txt 2>/dev/null |
         grep -v '^#' | grep -v '^$' | sort -u | wc -l | tr -d ' ')
     in_scope=$((runpass - corpus_out))
 
     codes_used=$(grep -rhoE '"E0[0-9]{3}"' crates --include='*.rs' | tr -d '"' | sort -u)
-    codes_doc=$(grep -v "(retired)" docs/errors/index.md | grep -oE 'E0[0-9]{3}' | sort -u)
+    codes_doc=$(grep -v "(retired)" docs/reference/errors/index.md | grep -oE 'E0[0-9]{3}' | sort -u)
     codes_count=$(printf '%s\n' "$codes_used" | grep -c . || true)
     if [ "$codes_used" = "$codes_doc" ]; then
-        codes_agree="the same set in the compiler and in \`docs/errors/index.md\`"
+        codes_agree="the same set in the compiler and in \`docs/reference/errors/index.md\`"
     else
-        codes_agree="**out of sync** with \`docs/errors/index.md\`"
+        codes_agree="**out of sync** with \`docs/reference/errors/index.md\`"
     fi
 
     cat <<EOF

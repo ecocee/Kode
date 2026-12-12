@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# The self-hosting bootstrap harness (docs/PLAN-self-hosting.md, stage S0).
+# The self-hosting bootstrap harness (docs/planning/PLAN-self-hosting.md, stage S0).
 #
 #   ./scripts/selfhost.sh stage0     build Stage 0 and record the oracles
 #   ./scripts/selfhost.sh stage1     compile the port and compare it with Stage 0
@@ -612,7 +612,7 @@ check_corpus() {
 }
 
 readiness() {
-    echo "Self-host readiness (docs/PLAN-self-hosting.md)"
+    echo "Self-host readiness (docs/planning/PLAN-self-hosting.md)"
     if [[ -d "$OUT/dumps/stage0" ]]; then
         echo "  R0 oracle: present"
     else
@@ -678,10 +678,10 @@ readiness() {
             'index(skip, " " $1 " ") == 0 && $5 == "blocked" {print $1; exit}' "$OUT/gates.txt")"
     fi
     if [[ -n "$next" ]]; then
-        echo "  next: $next (docs/PLAN-self-hosting.md §3)"
+        echo "  next: $next (docs/planning/PLAN-self-hosting.md §3)"
     else
         echo "  next: the S4 ledger, then the S5 backend - every work packet on the path is met"
-        echo "  WP-12 process streaming stays until S5 (docs/PLAN-self-hosting.md §3)"
+        echo "  WP-12 process streaming stays until S5 (docs/planning/PLAN-self-hosting.md §3)"
     fi
 }
 
@@ -776,7 +776,7 @@ diff_dumps() {
 build_stage1() {
     if [[ ! -f "$PORT" ]]; then
         echo "  no $PORT yet: the Kode compiler arrives with stage S1." >&2
-        echo "  See docs/PLAN-self-hosting.md; Gate 0 (9.5-9.9) still blocks it." >&2
+        echo "  See docs/planning/PLAN-self-hosting.md; Gate 0 (9.5-9.9) still blocks it." >&2
         return 2
     fi
     mkdir -p "$(dirname "$STAGE1")"
@@ -799,7 +799,7 @@ stage0)
 stage1)
     if [[ ! -f "$PORT" ]]; then
         echo "  no $PORT yet: the Kode compiler arrives with stage S1." >&2
-        echo "  See docs/PLAN-self-hosting.md; Gate 0 (9.5-9.9) still blocks it." >&2
+        echo "  See docs/planning/PLAN-self-hosting.md; Gate 0 (9.5-9.9) still blocks it." >&2
         exit 2
     fi
     echo "S1: Stage 0 compiles the port"
@@ -841,7 +841,7 @@ compare)
     echo "compare: green"
     ;;
 gates)
-    echo "Self-host work packets (docs/PLAN-self-hosting.md §3)"
+    echo "Self-host work packets (docs/planning/PLAN-self-hosting.md §3)"
     [[ -x "$STAGE0" ]] || ( cd "$ROOT" && cargo build --workspace )
     check_gates
     ;;

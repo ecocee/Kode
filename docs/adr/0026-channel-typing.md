@@ -62,6 +62,6 @@ names: Channel<string> = channel()
 - Three new builtins (`channel`, `send`, `recv`, `close`) and four runtime
   functions. The object layout gains one kind (`CHAN`), and no existing layout
   changes, so the ABI marker stays `kode_rt_abi_0002`.
-- E0240 is added to `docs/errors/index.md`.
+- E0240 is added to `docs/reference/errors/index.md`.
 - Covered by `tests/run-pass/channels.kode`: a producer/consumer pair over two
   channels, a close, and a receive after close that is caught.

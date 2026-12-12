@@ -145,7 +145,7 @@ fn resolve_type_name(ast: Ast, names: Names, diags: [Diag], id: int) -> Type {
     help = available_types()
     if fixed_width(name) {
         help = "`${name}` is a fixed-width number, which Kode does not have yet " +
-            "(planned; see docs/ROADMAP.md). `int` is already 64-bit and `float` is " +
+            "(planned; see docs/planning/ROADMAP.md). `int` is already 64-bit and `float` is " +
             "64-bit. " + help
     }
     diag_help(ast, diags, "E0303", "unknown type `${name}`", id, help)

@@ -54,7 +54,7 @@ Already have clang and a C linker? Then `install.sh` (or `install.ps1` on
 Windows) installs just the compiler. Add `--version 0.3.12` to install a
 specific release, `--update` to upgrade and `--uninstall` to remove it.
 Paths, checksums, offline installs and supported platforms are in
-[docs/install.md](docs/install.md).
+[docs/guides/install.md](docs/guides/install.md).
 
 Every version, with its checksums and the Windows installer, is on the
 [releases page](https://github.com/ecocee/Kode/releases).
@@ -112,7 +112,7 @@ and the HTML docs generator (`kode doc`).
   every error and warning has a numeric code (`E0220`) that `kode explain`
   describes and `--format=json` hands to editors.
 - **A small language.** One integer type, strings, lists, maps, classes,
-  enums, generics and modules. It fits on one [cheat sheet](docs/cheatsheet.md).
+  enums, generics and modules. It fits on one [cheat sheet](docs/reference/cheatsheet.md).
 - **Readable diagnostics.** Every error and warning has a code, a hint, and
   `--format=json` for editors.
 
@@ -133,14 +133,14 @@ You need Rust 1.91 or newer, plus `clang` 15+ and a C linker (`cc` on macOS,
 
 | I want to… | Start here |
 | --- | --- |
-| get running from an empty machine | [Getting started](docs/getting-started.md) |
-| learn the language quickly | [Cheat sheet](docs/cheatsheet.md) |
-| read the exact rules | [Language specification](docs/spec/) |
+| get running from an empty machine | [Getting started](docs/guides/getting-started.md) |
+| learn the language quickly | [Cheat sheet](docs/reference/cheatsheet.md) |
+| read the exact rules | [Language specification](docs/reference/spec) |
 | see working programs | [Examples](examples/README.md) |
 | know what works today | [Status](docs/STATUS.md) |
-| use my editor | [Editors and the LSP](docs/editors.md) |
+| use my editor | [Editors and the LSP](docs/guides/editors.md) |
 | see performance numbers | [Benchmarks](benchmarks/report.md) |
-| understand the design | [Architecture](docs/architecture.md) |
+| understand the design | [Architecture](docs/architecture/compiler.md) |
 | read the decision records | [Architecture decisions](docs/adr/) |
 
 The [documentation map](docs/README.md) lists every guide in the repository, in
@@ -149,7 +149,7 @@ one place.
 ## Known limitations
 
 Kode is a 0.x compiler. The list below is the honest state; the full register
-with evidence and owners is in [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md).
+with evidence and owners is in [docs/planning/PRODUCTION_READINESS.md](docs/planning/PRODUCTION_READINESS.md).
 
 - **No JIT, no shared runtime.** Programs are ahead-of-time compiled; each
   binary carries the runtime functions it uses.

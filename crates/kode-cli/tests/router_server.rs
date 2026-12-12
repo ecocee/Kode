@@ -1,4 +1,4 @@
-//! End-to-end test of the Router API: start `examples/api.kode` on a free port
+//! End-to-end test of the Router API: start `examples/web/api.kode` on a free port
 //! and talk to it over a real socket.
 
 use std::io::{Read, Write};
@@ -49,7 +49,7 @@ fn get(port: u16, path: &str) -> (u16, String, String) {
 #[test]
 fn router_serves_routes_params_query_and_errors() {
     let port = free_port();
-    let program = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/api.kode");
+    let program = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/web/api.kode");
     let mut child = Command::new(env!("CARGO_BIN_EXE_kode"))
         .arg("run")
         .arg(&program)

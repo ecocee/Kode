@@ -14,8 +14,8 @@ without a narrowing is `E0419` rather than a runtime check. Only `E0418` stays
 folded into `E0208`/`E0216` (constructor field names), and a pattern with the wrong
 number of names is `E0207`.
 Date: 2026-11-11.
-Plan item: `docs/PLAN-v1.md` 9.7, `docs/STATUS.md` 1.1. Blocks S2 of
-`docs/PLAN-self-hosting.md`.
+Plan item: `docs/planning/PLAN-v1.md` 9.7, `docs/STATUS.md` 1.1. Blocks S2 of
+`docs/planning/PLAN-self-hosting.md`.
 Related: ADR 0009 (tag enums today), ADR 0027 (enum printing), ADR 0010 (only MIR
 reaches the backend).
 
@@ -27,7 +27,7 @@ of an enum is `Ty::Int` (`kode-mir/src/lower/mod.rs`: `Type::Int | Type::Enum(_)
 
 That is exactly right for a tag enum and exactly wrong for an AST, which is a
 tagged union: a node is a call *with* a callee and arguments, or an identifier
-*with* a name. `docs/PLAN-v1.md` states the consequence already — without
+*with* a name. `docs/planning/PLAN-v1.md` states the consequence already — without
 payloads the AST becomes "N parallel fields plus a tag", the duplication the
 project exists to avoid. S2 (the parser in Kode) cannot be written honestly
 before this lands.
@@ -142,10 +142,10 @@ Consequences:
 
 `E0253` ("enum payloads are not supported yet") is today's diagnostic for
 `Shape.Circle(1)`; slice 1 removes it, and it must be deleted from
-`docs/errors/index.md` in that commit rather than left as a dead code.
+`docs/reference/errors/index.md` in that commit rather than left as a dead code.
 
 Reserved codes, to land with their implementations and their
-`docs/errors/index.md` rows so `kode explain` works:
+`docs/reference/errors/index.md` rows so `kode explain` works:
 
 | code | condition | hint |
 |---|---|---|

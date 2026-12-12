@@ -3,7 +3,7 @@
 Status: **accepted**, and implemented. The port's AST is a flat list of nodes with
 `int?` links; `weak` is not on the S2 path.
 Date: 2026-11-13.
-Plan item: `docs/PLAN-self-hosting.md` WP-11 (and WP-07 by consequence),
+Plan item: `docs/planning/PLAN-self-hosting.md` WP-11 (and WP-07 by consequence),
 `docs/STATUS.md` 1.3.
 Related: ADR 0038 (`weak` references, still proposed), ADR 0039 (payload enums),
 ADR 0040 (generic classes), ADR 0041 (optional scalar fields).

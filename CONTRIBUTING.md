@@ -148,7 +148,7 @@ Merging, approving, releasing and publishing are separate, deliberate steps.
 - **Editors:** `kode lsp` and the VS Code extension's grammar, snippets and
   client.
 - **Platforms:** running the suite on a machine the CI matrix does not cover is
-  useful evidence; `docs/platforms.md` says what is tested where.
+  useful evidence; `docs/reference/platforms.md` says what is tested where.
 
 Proposing an idea before implementing it is normal here. Open an issue with the
 problem, the smallest design you have in mind, and the test you would write; the
@@ -163,7 +163,7 @@ answer will be a decision or a request for an ADR, not silence.
 2. Keep a file under about 500 lines and split by idea.
 3. A language change needs a short ADR in `docs/adr/`.
 4. Update the docs the change touches in the same commit (`README.md`,
-   `CHANGELOG.md`, `docs/PLAN-v1.md`, the relevant `docs/spec/` chapter).
+   `CHANGELOG.md`, `docs/planning/PLAN-v1.md`, the relevant `docs/reference/spec/` chapter).
 5. Format and lint: `cargo fmt --all`, `cargo clippy --workspace`, and
    `./target/debug/kode fmt --check <the files you changed>`.
 6. One idea per pull request. Ask before touching the memory model, the binary
@@ -193,7 +193,7 @@ branch lands as one commit on `main` and its head branch is deleted.
 
 Much of the current work lives in `selfhost/`: a port of the compiler written in
 Kode and compared with the Rust compiler byte for byte.
-`docs/PLAN-self-hosting.md` is the plan.
+`docs/planning/PLAN-self-hosting.md` is the plan.
 
 ```bash
 ./scripts/selfhost.sh all   # every gate: parse, check, mir, run, modules, own, report, corpus

@@ -482,7 +482,7 @@ jobs:
             --output-signature SHA256SUMS.txt.sig \
             --output-certificate SHA256SUMS.txt.cert
         # Note: the key is passed via the COSIGN_PRIVATE_KEY secret mapped to
-        # env by the runner; see docs/releasing.md for setup.
+        # env by the runner; see docs/operations/releasing.md for setup.
 
       - name: Upload signatures
         if: ${{ env.COSIGN_PRIVATE_KEY != '' }}

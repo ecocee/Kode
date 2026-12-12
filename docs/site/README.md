@@ -16,5 +16,5 @@ cannot show last release's version a week after the compiler moved.
 
 `build.sh` is unrelated to that: it renders the specification, ADRs and guides
 into `out/` with AWK for local reading, is git-ignored, and is not deployed
-anywhere. See [PLAN-website.md](../PLAN-website.md) for how `kode.ecocee.in` is
+anywhere. See [PLAN-website.md](../planning/PLAN-website.md) for how `kode.ecocee.in` is
 built and what would make it read `status.json`.

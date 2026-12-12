@@ -261,7 +261,7 @@ def compilation_time_section() -> list[str]:
 
 def startup_section() -> list[str]:
     """What a process costs before it does anything: start-up time and bytes."""
-    hello = ROOT / "examples" / "hello.kode"
+    hello = ROOT / "examples" / "basics" / "hello.kode"
     if not hello.exists():
         return []
     d = BUILD / "startup"
@@ -271,7 +271,7 @@ def startup_section() -> list[str]:
         [str(KODE), "build", str(hello), "-o", str(kode_exe), "--release"], capture_output=True
     ).returncode != 0:
         return []
-    binaries = [("Kode (examples/hello.kode)", kode_exe)]
+    binaries = [("Kode (examples/basics/hello.kode)", kode_exe)]
     c_src = d / "hello.c"
     c_src.write_text('#include <stdio.h>\nint main(void) { printf("hello, world\\n"); return 0; }\n')
     c_exe = d / "hello-c"
@@ -466,12 +466,12 @@ def unoptimized_recursion_section() -> list[str]:
 
 
 def hello_sizes() -> dict[str, int]:
-    """`examples/hello.kode`, because README quotes its binary size.
+    """`examples/basics/hello.kode`, because README quotes its binary size.
 
     Measuring it here keeps that quote reproducible: the same command, the same
     machine block, the same report.
     """
-    source = ROOT / "examples" / "hello.kode"
+    source = ROOT / "examples" / "basics" / "hello.kode"
     if not source.exists():
         return {}
     exe = BUILD / "hello"
@@ -482,7 +482,7 @@ def hello_sizes() -> dict[str, int]:
     if r.returncode != 0 or not exe.exists():
         return {}
     before = exe.stat().st_size
-    sizes = {"hello (examples/hello.kode)": before}
+    sizes = {"hello (examples/basics/hello.kode)": before}
     # `--release` already strips the symbols, so a second `strip -x` normally
     # changes nothing. Record the row only when it does something.
     stripped = BUILD / "hello.stripped"
@@ -490,7 +490,7 @@ def hello_sizes() -> dict[str, int]:
     if subprocess.run(["strip", "-x", str(stripped)], capture_output=True).returncode == 0:
         after = stripped.stat().st_size
         if after != before:
-            sizes["hello (examples/hello.kode, stripped again)"] = after
+            sizes["hello (examples/basics/hello.kode, stripped again)"] = after
     return sizes
 
 

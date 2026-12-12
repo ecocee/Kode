@@ -17,7 +17,7 @@ print(chr(1114112))     # printed it again
 Nothing in that output says the value was rejected, so `chr` disagreed with
 every other indexing builtin: `s.char_at(i)`, `s.slice(a, b)` and `bytes.set`
 raise a catchable error for an out-of-range position. The spec table in
-`docs/spec/13-stdlib.md` already stated that `chr` "raises an error unless
+`docs/reference/spec/13-stdlib.md` already stated that `chr` "raises an error unless
 `0 <= n <= 1114111` and `n` is not a surrogate", so the compiler and its own
 documentation disagreed. The replacement character also silently corrupts text
 a program goes on to write to a file or send to a server: U+FFFD is a legal
@@ -87,7 +87,7 @@ program that wanted the replacement character can write `chr(0xFFFD)`.
 - `crates/kode-rt/src/std_fns.rs` (`kode_chr`) throws
   `chr({n}) is not a Unicode scalar value`; `crates/kode-sema/src/std_fns.rs`
   carries `throws: true` for the row.
-- `docs/spec/13-stdlib.md` states the rule, and the `CHANGELOG.md` "Unreleased"
+- `docs/reference/spec/13-stdlib.md` states the rule, and the `CHANGELOG.md` "Unreleased"
   entry records the fix and refers to this ADR.
 - `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test
   --workspace`, `cargo test -p kode-cli --test llvm_conformance` and

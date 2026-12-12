@@ -1,5 +1,5 @@
 // The self-hosted compiler's entry point (stage S1 of
-// docs/PLAN-self-hosting.md).
+// docs/planning/PLAN-self-hosting.md).
 //
 //   kode-stage1 tokens <file.kode>
 //   kode-stage1 ast <file.kode>

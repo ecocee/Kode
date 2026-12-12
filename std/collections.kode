@@ -1,0 +1,90 @@
+/// Integer list helpers composed over the list runtime methods.
+///
+/// This is Kode source (ADR 0056). The functions take `[int]` because the
+/// language has no generic free functions yet; a generic version is blocked on
+/// that, not on this module.
+///
+///     import "std/collections"
+///     print(sum([1, 2, 3]))   // 6
+
+/// The sum of the list; the empty list sums to `0`.
+pub fn sum(xs: [int]) -> int {
+    total = 0
+    for x in xs {
+        total = total + x
+    }
+    return total
+}
+
+/// The smallest item. Raises on an empty list.
+pub fn min_of(xs: [int]) -> int {
+    if xs.len() == 0 {
+        throw Error(message: "min_of: empty list")
+    }
+    best = xs[0]
+    for x in xs {
+        if x < best {
+            best = x
+        }
+    }
+    return best
+}
+
+/// The largest item. Raises on an empty list.
+pub fn max_of(xs: [int]) -> int {
+    if xs.len() == 0 {
+        throw Error(message: "max_of: empty list")
+    }
+    best = xs[0]
+    for x in xs {
+        if x > best {
+            best = x
+        }
+    }
+    return best
+}
+
+/// A copy in reverse order.
+pub fn reversed(xs: [int]) -> [int] {
+    out: [int] = []
+    i = xs.len() - 1
+    while i >= 0 {
+        out.add(xs[i])
+        i = i - 1
+    }
+    return out
+}
+
+/// The items with duplicates removed, in first-seen order. `contains` makes
+/// this quadratic; it is honest about the cost.
+pub fn unique(xs: [int]) -> [int] {
+    out: [int] = []
+    for x in xs {
+        if not out.contains(x) {
+            out.add(x)
+        }
+    }
+    return out
+}
+
+/// How many times `value` occurs.
+pub fn count_of(xs: [int], value: int) -> int {
+    n = 0
+    for x in xs {
+        if x == value {
+            n = n + 1
+        }
+    }
+    return n
+}
+
+/// One flat list from a list of lists.
+pub fn flatten(xs: [[int]]) -> [int] {
+    out: [int] = []
+    for inner in xs {
+        for x in inner {
+            out.add(x)
+        }
+    }
+    return out
+}

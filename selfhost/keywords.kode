@@ -7,7 +7,7 @@ from "./tokens" import TokenKind
 ///
 /// Returning `Ident` for "not a keyword" keeps the caller to one branch and
 /// avoids an optional of an enum, which the language does not store yet
-/// (`docs/self-hosting.md`, 9.8).
+/// (`docs/architecture/self-hosting.md`, 9.8).
 pub fn keyword_of(word: string) -> TokenKind {
     kind = TokenKind.Ident
     match word {

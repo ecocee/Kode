@@ -1,0 +1,16 @@
+// A quick, self-contained latency sanity check. The benchmark client and its
+// harness depend on `now_ns()` measuring a true monotonic nanosecond clock.
+sleep(1)
+a = now_ns()
+sleep(1)
+b = now_ns()
+c = now_ms()
+print(a, b, b - a, c)
+
+if b - a < 900000 {
+    throw Error(message: "now_ns did not advance by ~1ms")
+}
+if c <= 0 {
+    throw Error(message: "now_ms did not return a positive value")
+}
+print("ok")

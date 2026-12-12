@@ -11,11 +11,11 @@ with `kode build --release`, sizes after `strip -x`.
 
 | Program | Size (bytes) | Delta |
 |---|---:|---:|
-| `examples/hello.kode` | 1,077,600 | — |
+| `examples/basics/hello.kode` | 1,077,600 | — |
 | benchmark server, plaintext `serve` | 1,484,136 | +406,536 over hello |
 | benchmark server, `serve_tls` | 5,431,968 | **+3,947,832 over the plaintext server** |
 
-All three are over the 1 MB stripped budget in `docs/PLAN-v1.md`; plaintext
+All three are over the 1 MB stripped budget in `docs/planning/PLAN-v1.md`; plaintext
 hello already was before TLS, because the PostgreSQL client pulled `rustls` and
 `webpki-roots` into every program (ADR 0033). The TLS *server* adds about 3.9 MB
 on top, almost all of it server-side `rustls`/`aws-lc-rs` code that a program

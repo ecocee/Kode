@@ -6,6 +6,8 @@
 //! * `tests/compile-fail/name.kode` + `name.err` -> `kode check --strict --format=json`
 //!   must fail and report every diagnostic code written in `name.err` (one per line
 //!   or separated by spaces; a case with two codes documents a rule of its own).
+//! * `tests/compile-pass/name.kode` -> `kode check --strict` must succeed. These
+//!   programs pin down that a construct type-checks; they have no `.out`.
 //!
 //! These files, not the Rust code, are the source of truth for the language.
 //! The runtime library is rebuilt automatically before the tests run.
@@ -123,6 +125,33 @@ fn compile_fail() {
             .any(|c| !stdout.contains(&format!("\"code\":\"{c}\"")))
         {
             failures.push(format!("{name}: expected {code}, got\n{stdout}"));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} of {} programs failed:\n\n{}",
+        failures.len(),
+        files.len(),
+        failures.join("\n\n")
+    );
+}
+
+#[test]
+fn compile_pass() {
+    let files = kode_files(&tests_dir("compile-pass"));
+    assert!(!files.is_empty(), "no compile-pass programs found");
+    let mut failures = Vec::new();
+    for file in &files {
+        let name = file.file_stem().unwrap().to_string_lossy().to_string();
+        let result = Command::new(kode())
+            .args(["check", "--strict"])
+            .arg(file)
+            .output()
+            .unwrap();
+        if !result.status.success() {
+            let stdout = String::from_utf8_lossy(&result.stdout).to_string();
+            let stderr = String::from_utf8_lossy(&result.stderr).to_string();
+            failures.push(format!("{name}: expected success\n{stdout}{stderr}"));
         }
     }
     assert!(

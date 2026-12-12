@@ -14,7 +14,7 @@
 #   LLD, sharing the same LLVM library   Mach-O, ELF and PE/COFF
 #   no Clang, no LLDB, no MLIR, no tools, no docs, no examples, no tests
 #
-# Sizes measured on macOS arm64 (see docs/toolchain.md): libLLVM.dylib 69.3 MB
+# Sizes measured on macOS arm64 (see docs/guides/toolchain.md): libLLVM.dylib 69.3 MB
 # before stripping, 59.4 MB after; lld 5.2 MB. A full build is about 35 minutes at
 # -j8 on 10 cores.
 set -eu

@@ -1,0 +1,79 @@
+/// Text helpers composed over the string runtime methods.
+///
+/// This is Kode source (ADR 0056). `pad_left`, `pad_right` and `truncate` count
+/// bytes, because `s.slice` is byte-based. Use them with ASCII padding and
+/// ASCII text; `capitalize` is also ASCII-only.
+///
+///     import "std/strings"
+///     print(pad_left("7", 3, "0"))   // 007
+
+/// Pad on the left until the string is `width` bytes wide. `fill` must not be
+/// empty and is repeated, then cut to the exact width.
+pub fn pad_left(s: string, width: int, fill: string) -> string {
+    if fill.is_empty() {
+        throw Error(message: "pad_left: fill must not be empty")
+    }
+    needed = width - s.size()
+    if needed <= 0 {
+        return s
+    }
+    pad = ""
+    while pad.size() < needed {
+        pad = pad + fill
+    }
+    return pad.slice(0, needed) + s
+}
+
+/// Pad on the right, with the same rules as `pad_left`.
+pub fn pad_right(s: string, width: int, fill: string) -> string {
+    if fill.is_empty() {
+        throw Error(message: "pad_right: fill must not be empty")
+    }
+    needed = width - s.size()
+    if needed <= 0 {
+        return s
+    }
+    pad = ""
+    while pad.size() < needed {
+        pad = pad + fill
+    }
+    return s + pad.slice(0, needed)
+}
+
+/// The first character uppercased, the rest unchanged. ASCII only: the byte
+/// slice after the first character assumes a one-byte first character.
+pub fn capitalize(s: string) -> string {
+    if s.is_empty() {
+        return s
+    }
+    return s.char_at(0).upper() + s.slice(1, s.size())
+}
+
+/// True when the string is empty or contains only whitespace.
+pub fn is_blank(s: string) -> bool {
+    return s.trim().is_empty()
+}
+
+/// Cut to at most `max` bytes. Raises when `max` is negative.
+pub fn truncate(s: string, max: int) -> string {
+    if max < 0 {
+        throw Error(message: "truncate: max must not be negative")
+    }
+    if s.size() <= max {
+        return s
+    }
+    return s.slice(0, max)
+}
+
+/// Join a list of strings with `sep`; an empty list gives an empty string.
+pub fn join(xs: [string], sep: string) -> string {
+    if xs.len() == 0 {
+        return ""
+    }
+    return xs.join(sep)
+}
+
+/// The lines of `text`, without the trailing `\r` of CRLF input.
+pub fn split_lines(text: string) -> [string] {
+    return text.lines()
+}

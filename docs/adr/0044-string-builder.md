@@ -21,7 +21,7 @@ it failed at the first token:
 sb = StringBuilder()    # E0206: unknown function `StringBuilder`
 ```
 
-`docs/self-hosting.md` listed "no growable string builder" as a gap from the
+`docs/architecture/self-hosting.md` listed "no growable string builder" as a gap from the
 first version of the plan; it is the last language feature S2–S5 need that is not
 about diagnostics (WP-10, `stderr`) or process output (WP-12, streaming `exec`).
 

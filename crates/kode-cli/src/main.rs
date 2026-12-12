@@ -15,6 +15,7 @@ mod report;
 mod resolve;
 mod selfupdate;
 mod source;
+mod std_sources;
 mod style;
 mod target;
 mod tmpdir;

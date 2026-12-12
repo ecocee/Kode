@@ -1,6 +1,6 @@
 //! Every code the documentation lists must resolve through `kode explain`.
 //!
-//! `docs/errors/index.md` and the compiler's code table are meant to be the same
+//! `docs/reference/errors/index.md` and the compiler's code table are meant to be the same
 //! set: a user who copies a code out of an error message, or out of the index,
 //! gets the same explanation. This test reads the index and asks the binary for
 //! each code, so a code that exists in one place and not the other fails here
@@ -19,7 +19,8 @@ fn root() -> PathBuf {
 
 /// The codes in the index's `| E0001 | ... |` table rows, in order.
 fn documented_codes() -> Vec<String> {
-    let index = std::fs::read_to_string(root().join("docs/errors/index.md")).expect("read index");
+    let index =
+        std::fs::read_to_string(root().join("docs/reference/errors/index.md")).expect("read index");
     let mut codes = Vec::new();
     for line in index.lines() {
         let line = line.trim();
@@ -62,7 +63,7 @@ fn every_documented_code_explains_itself() {
     }
     assert!(
         failures.is_empty(),
-        "{} code(s) in docs/errors/index.md do not resolve:\n{}",
+        "{} code(s) in docs/reference/errors/index.md do not resolve:\n{}",
         failures.len(),
         failures.join("\n")
     );

@@ -17,6 +17,7 @@ use kode_syntax::{lexer, parser};
 use crate::manifest::{self, Manifest};
 use crate::resolve::{self, Resolved};
 use crate::source::SourceMap;
+use crate::std_sources;
 
 pub struct Loaded {
     pub program: Program,
@@ -131,22 +132,25 @@ fn load_file(
     let canon = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     let text = match overlay(path) {
         Some(text) => text,
-        None => match std::fs::read_to_string(path) {
-            Ok(text) => text,
-            Err(e) => {
-                // Record the file before reporting. The diagnostic renders
-                // against the source map, and a map with no entry for the file
-                // used to be indexed anyway, which aborted the compiler instead
-                // of showing this message. `E0401` covers a source that cannot
-                // be opened as well as one that cannot be found.
-                st.map.add(path.display().to_string(), String::new());
-                return Err(vec![Diagnostic::error(
-                    "E0401",
-                    format!("cannot read {}: {e}", path.display()),
-                    Default::default(),
-                )
-                .with_help("the source must be a readable UTF-8 file")]);
-            }
+        None => match std_sources::source(path) {
+            Some(text) => text.to_string(),
+            None => match std::fs::read_to_string(path) {
+                Ok(text) => text,
+                Err(e) => {
+                    // Record the file before reporting. The diagnostic renders
+                    // against the source map, and a map with no entry for the file
+                    // used to be indexed anyway, which aborted the compiler instead
+                    // of showing this message. `E0401` covers a source that cannot
+                    // be opened as well as one that cannot be found.
+                    st.map.add(path.display().to_string(), String::new());
+                    return Err(vec![Diagnostic::error(
+                        "E0401",
+                        format!("cannot read {}: {e}", path.display()),
+                        Default::default(),
+                    )
+                    .with_help("the source must be a readable UTF-8 file")]);
+                }
+            },
         },
     };
     let base = st.map.add(path.display().to_string(), text.clone());
@@ -174,7 +178,7 @@ fn load_file(
                 continue;
             }
         };
-        if !target.exists() {
+        if std_sources::source(&target).is_none() && !target.exists() {
             let help = match st.manifest.as_ref() {
                 Some(m) if !st.deps.is_empty() => format!(
                     "looked for {} in package `{}` {}; dependencies: {}",
@@ -286,6 +290,16 @@ fn resolve_import(
     raw: &str,
     span: kode_diagnostics::Span,
 ) -> Result<PathBuf, Diagnostic> {
+    // `std/...` is the embedded standard library. It resolves before any
+    // package root and never reads the disk (ADR 0056). A relative `./std/...`
+    // still means a folder next to the importing file.
+    if raw.starts_with("std/") {
+        let mut path = PathBuf::from(raw);
+        if path.extension().is_none() {
+            path.set_extension("kode");
+        }
+        return Ok(path);
+    }
     let relative = raw.starts_with("./") || raw.starts_with("../") || Path::new(raw).is_absolute();
     if let Some(m) = manifest.filter(|_| !relative) {
         if !m.root.is_dir() {

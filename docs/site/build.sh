@@ -1120,7 +1120,7 @@ INDEX="$OUT/index.html"
 HTML
 
     add_document_section \
-        "$ROOT/docs/spec/*.md" \
+        "$ROOT/docs/reference/spec/*.md" \
         "spec" \
         "Language specification" \
         "Language rules, syntax and compiler behaviour."
@@ -1132,21 +1132,21 @@ HTML
         "Technical decisions and design records."
 
     add_single_document \
-        "$ROOT/docs/cheatsheet.md" \
+        "$ROOT/docs/reference/cheatsheet.md" \
         "cheatsheet.html" \
         "Quick reference" \
         "Quick reference" \
         "A compact reference for Kode syntax and examples."
 
     add_single_document \
-        "$ROOT/docs/editors.md" \
+        "$ROOT/docs/guides/editors.md" \
         "editors.html" \
         "Editor setup" \
         "Developer guides" \
         "Configure your development environment for Kode."
 
     add_single_document \
-        "$ROOT/docs/platforms.md" \
+        "$ROOT/docs/reference/platforms.md" \
         "platforms.html" \
         "Platform support" \
         "Developer guides" \
@@ -1160,7 +1160,7 @@ HTML
         "Learn about generic types and functions."
 
     add_single_document \
-        "$ROOT/docs/errors/index.md" \
+        "$ROOT/docs/reference/errors/index.md" \
         "errors.html" \
         "Compiler errors" \
         "Compiler reference" \

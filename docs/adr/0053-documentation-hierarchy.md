@@ -6,9 +6,9 @@ Status: **accepted** for the repository restructure.
 
 `docs/` holds 100+ Markdown files. Guides, language reference, architecture,
 audits, plans and status pages are mixed at one level. Two architecture pages
-exist (`docs/architecture.md` and `docs/design/architecture.md`), memory-safety
-material is split across `docs/MEMORY_SAFETY_AUDIT.md` and `docs/memory/`, and
-`docs/spec/11-modules-tests-tools.md` is a placeholder. A new contributor must
+exist (`docs/architecture/compiler.md` and `docs/architecture/compiler.md`), memory-safety
+material is split across `docs/architecture/memory/safety-audit.md` and `docs/architecture/memory/`, and
+`docs/reference/spec/11-modules-tests-tools.md` is a placeholder. A new contributor must
 read `docs/README.md` and then guess where a page belongs.
 
 ## Decision

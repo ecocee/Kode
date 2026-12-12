@@ -5,15 +5,15 @@ change has been made; each step below is a separate, test-first change and needs
 the maintainer's approval, because it touches the memory model and the object
 layout (AGENTS.md "Ask the maintainer first").
 Date: 2026-11-11.
-Plan item: `docs/PLAN-v1.md` 9.5 (`weak` references), `docs/STATUS.md` 1.3.
+Plan item: `docs/planning/PLAN-v1.md` 9.5 (`weak` references), `docs/STATUS.md` 1.3.
 Evidence: `benchmarks/leaks/` (`run.sh`, `report.md`).
 
 ## 1. Context
 
 Every heap value is reference counted (ADR-free by now, documented in
-`docs/design/memory-model.md`). The compiler inserts `retain`/`release`; counts
+`docs/architecture/memory-model.md`). The compiler inserts `retain`/`release`; counts
 cannot see a cycle, so two objects that point at each other keep each other's
-count above zero and are never freed. `docs/design/memory-model.md` tells users
+count above zero and are never freed. `docs/architecture/memory-model.md` tells users
 to "keep back-links out of the object graph or break them by hand
 (`a.next = none`)", which is exactly the failure mode `weak` is meant to remove.
 
@@ -84,7 +84,7 @@ Type      : "weak"? TypeName ("?" )?
   `x: weak Dir? = none` inside a body are compile errors.
 
 Two codes are **reserved** here and land with the implementation, together with
-their rows in `docs/errors/index.md` so `kode explain` works:
+their rows in `docs/reference/errors/index.md` so `kode explain` works:
 
 | code | condition | hint |
 |---|---|---|
@@ -230,7 +230,7 @@ program is added to the benchmark set when the feature lands.
   default. Could be offered later as an explicitly unsafe escape hatch.
 - **Arena / region allocation for the AST-style graphs.** The right answer for a
   compiler's own data structures, and probably what self-hosting needs
-  (`docs/self-hosting.md` step 4). It is a different memory model for a
+  (`docs/architecture/self-hosting.md` step 4). It is a different memory model for a
   different purpose; it does not replace a back-edge in an ordinary object
   graph.
 - **Weak links that store `none` by rewriting the referrer's fields at free
@@ -250,7 +250,7 @@ program is added to the benchmark set when the feature lands.
   link goes; a program that keeps weak links to dead objects forever keeps their
   shells. Documented, and visible in `KODE_LEAK_CHECK` only if the shells
   outlive the program.
-- `weak` does not stop strong cycles. `docs/PLAN-v1.md` and `docs/ROADMAP.md`
+- `weak` does not stop strong cycles. `docs/planning/PLAN-v1.md` and `docs/planning/ROADMAP.md`
   used to promise "cycle-safe memory"; they now say "cycle-avoiding", because
   this design does not collect a cycle that strong fields already built.
 - No change to pending/error paths, no change to how lists or maps own items.

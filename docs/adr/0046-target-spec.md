@@ -72,7 +72,7 @@ newer than LLVM 21 (they list `arm64e.x1-macos`), so the linker reads a filtered
 copy of the SDK's `.tbd` stubs through `-syslibroot` and passes no
 `-undefined dynamic_lookup`; the machine still needs its own SDK or CLT. A native-only install is 78.3 MiB
 installed and 18.9 MiB compressed; the all-packs compressed installer is 24.73 MiB.
-Stable doc: `docs/toolchain.md`.
+Stable doc: `docs/guides/toolchain.md`.
 
 Cross-compiling is still not available: only `macos-aarch64` carries a runtime
 archive, and every other row is refused with a message that says so. Adding one

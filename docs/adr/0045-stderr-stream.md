@@ -17,7 +17,7 @@ write_file("/dev/stderr", report)
 
 That works on Unix and nowhere else, it reopens the stream for every report, and
 it writes bytes while the runtime holds stdout in a locked handle — so the two
-streams have no ordering discipline at all. `docs/self-hosting.md` listed "no
+streams have no ordering discipline at all. `docs/architecture/self-hosting.md` listed "no
 stderr stream" as the last language gap S5 needed; the WP-10 probe was:
 
 ```

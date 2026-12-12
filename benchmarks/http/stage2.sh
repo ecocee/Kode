@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ============================================================
 # stage2.sh: the measurements Stage 2 of
-# docs/plan-fix-http-concurrency.md asks for, and the evidence behind
+# docs/planning/plan-fix-http-concurrency.md asks for, and the evidence behind
 # ADR 0037 (the HTTP I/O model).
 #
 # Protocol (from the plan):

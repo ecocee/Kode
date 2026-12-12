@@ -71,7 +71,7 @@ check: a deep file is a diagnostic, never a crash.
   in every front end, instead of a crash. Programs with 129 or more chained
   binary operators are refused too; split them or use a loop.
 - The limit is a language rule, so it is documented in
-  `docs/spec/03-expressions.md` and `kode explain E0118`.
+  `docs/reference/spec/03-expressions.md` and `kode explain E0118`.
 - The constant lives in one place. Raising it is a one-line change once the
   compiler runs on a bigger stack, and the two tests that pin the boundary
   (`deep_*.kode`, `nesting_ok.kode`) will say whether the new value is safe.

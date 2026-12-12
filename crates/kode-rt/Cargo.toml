@@ -24,7 +24,7 @@ kode-target = { workspace = true }
 # backend for `x86_64-w64-windows-gnu`, which blocked the Windows runtime pack.
 # `ring` ships the same TLS 1.2/1.3 surface and builds on MinGW, so the
 # managed Windows SDK can link networking programs. See
-# docs/LLVM_DISTRIBUTION_AND_WINDOWS_DX.md.
+# docs/audits/llvm-distribution-windows.md.
 rustls = { version = "0.23", default-features = false, features = ["logging", "std", "tls12", "ring"] }
 webpki-roots = "0.26"
 
