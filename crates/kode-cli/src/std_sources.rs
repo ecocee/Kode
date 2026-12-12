@@ -12,7 +12,10 @@ use std::path::Path;
 
 /// `(module path without `.kode`, source text)`.
 pub static MODULES: &[(&str, &str)] = &[
-    ("std/collections", include_str!("../../../std/collections.kode")),
+    (
+        "std/collections",
+        include_str!("../../../std/collections.kode"),
+    ),
     ("std/encoding", include_str!("../../../std/encoding.kode")),
     ("std/fs", include_str!("../../../std/fs.kode")),
     ("std/http", include_str!("../../../std/http.kode")),
@@ -29,16 +32,16 @@ pub fn key(path: &Path) -> Option<&'static str> {
     let text = path.to_str()?;
     let text = text.strip_suffix(".kode").unwrap_or(text);
     MODULES
-    .iter()
-    .find(|(name, _)| *name == text)
-    .map(|(name, _)| *name)
+        .iter()
+        .find(|(name, _)| *name == text)
+        .map(|(name, _)| *name)
 }
 
 /// The embedded source of a path such as `std/math.kode`.
 pub fn source(path: &Path) -> Option<&'static str> {
     let key = key(path)?;
     MODULES
-    .iter()
-    .find(|(name, _)| *name == key)
-    .map(|(_, source)| *source)
+        .iter()
+        .find(|(name, _)| *name == key)
+        .map(|(_, source)| *source)
 }
