@@ -149,7 +149,7 @@ one place.
 ## Known limitations
 
 Kode is a 0.x compiler. The list below is the honest state; the full register
-with evidence and owners is in [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md).
+with evidence and owners is in [docs/planning/PRODUCTION_READINESS.md](docs/planning/PRODUCTION_READINESS.md).
 
 - **No JIT, no shared runtime.** Programs are ahead-of-time compiled; each
   binary carries the runtime functions it uses.

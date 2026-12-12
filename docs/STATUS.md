@@ -1,6 +1,6 @@
 # Status
 
-Kode 0.3.11 is an ahead-of-time compiler for a statically typed language. The
+Kode 0.3.12 is an ahead-of-time compiler for a statically typed language. The
 front end (lexer, parser, checker, MIR) is Rust; code generation is textual LLVM
 IR assembled by clang or by the bundled `kode-codegen`; compiled programs link a
 C-ABI runtime archive with reference-counted heap values. The development target
@@ -16,14 +16,14 @@ describes.
 <!-- generated:facts:begin -->
 | Measure | Value |
 | --- | --- |
-| Version | 0.3.11 |
-| Rust | 147 files, 41998 lines |
+| Version | 0.3.12 |
+| Rust | 147 files, 42293 lines |
 | Kode in the port | 64 files, 13473 lines |
 | Kode in the port, examples and tests | 17606 lines |
 | Run-pass / compile-fail programs | 66 / 121 |
 | Run-pass programs the self-hosted walk lowers end to end | 9 / 66 (57 recorded as out of scope) |
 | Error codes | 98, the same set in the compiler and in `docs/reference/errors/index.md` |
-| Architecture decisions | 55 |
+| Architecture decisions | 56 |
 | Spec chapters | 13 |
 <!-- generated:facts:end -->
 

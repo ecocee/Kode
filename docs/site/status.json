@@ -2,16 +2,16 @@
   "generated_by": "scripts/site_status.py",
   "source_of_truth": [
     "docs/STATUS.md",
-    "docs/platforms.md"
+    "docs/reference/platforms.md"
   ],
   "facts": {
     "Version": "0.3.12",
-    "Rust": "138 files, 42102 lines",
+    "Rust": "147 files, 42293 lines",
     "Kode in the port": "64 files, 13473 lines",
-    "Kode in the port, examples and tests": "17563 lines",
+    "Kode in the port, examples and tests": "17606 lines",
     "Run-pass / compile-fail programs": "66 / 121",
     "Run-pass programs the self-hosted walk lowers end to end": "9 / 66 (57 recorded as out of scope)",
-    "Error codes": "98, the same set in the compiler and in `docs/errors/index.md`",
+    "Error codes": "98, the same set in the compiler and in `docs/reference/errors/index.md`",
     "Architecture decisions": "56",
     "Spec chapters": "13"
   },
@@ -74,7 +74,7 @@
     {
       "area": "Targets",
       "detail": "macOS arm64 and Linux x86-64 release artifacts; runtime packs for linux-aarch64 (gnu and musl), linux-x86_64, macos-arm64, windows-x86_64",
-      "evidence": "`tools/packs/`, `docs/platforms.md`"
+      "evidence": "`tools/packs/`, `docs/reference/platforms.md`"
     }
   ],
   "limits": [
@@ -113,8 +113,8 @@
   ],
   "links": {
     "status": "docs/STATUS.md",
-    "platforms": "docs/platforms.md",
+    "platforms": "docs/reference/platforms.md",
     "benchmarks": "benchmarks/report.md",
-    "errors": "docs/errors/index.md"
+    "errors": "docs/reference/errors/index.md"
   }
 }

@@ -85,7 +85,7 @@ language: a patch release fixes bugs, a minor release may add syntax.
   clean checkout reported the committed ledger as stale. The script now runs
   with `LC_ALL=C`, the byte order the ledger was generated in.
 
-## 0.3.11 — 2026-12-07
+## 0.3.12 — 2026-12-07
 
 ### Added
 - Attempt runtime archive splitting on COFF (Windows) via LLVM tools, with fallback.
