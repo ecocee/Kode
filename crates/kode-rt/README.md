@@ -10,9 +10,9 @@ The runtime library linked into every compiled Kode program. Compiled code calls
 | `src/core/` | `object`, `error` | object header, reference counting, allocation, weak references, leak counter, `throw`/`catch` | text, collections, net (channel/task for object layout) |
 | `src/text/` | `string`, `buffer`, `repr`, `base64`, `sha256`, `std_fns` | the string and byte-buffer types, text formatting, encodings, the builtin dispatch table | core, collections, json, system |
 | `src/collections/` | `list`, `map` | the built-in list and map | core, text |
-| `src/json/` | `json`, `json_parse` | dynamic JSON values, builder, parser, encoder | core, text, collections |
+| `src/json/` | `value`, `json_parse` | dynamic JSON values, builder, parser, encoder | core, text, collections |
 | `src/net/` | `channel`, `task`, `http`, `http_wire`, `http_client`, `tls`, `router` | channels, spawn/await, HTTP server and client, request parsing, TLS, the router API | core, text, collections, json, system |
-| `src/pg/` | `pg`, `pg_message`, `pg_scram`, `pg_url`, `pg_wire` | PostgreSQL protocol, SCRAM, URL parsing, wire format, connection pool | core, text, net (TLS) |
+| `src/pg/` | `client`, `pg_message`, `pg_scram`, `pg_url`, `pg_wire` | PostgreSQL protocol, SCRAM, URL parsing, wire format, connection pool | core, text, net (TLS) |
 | `src/system/` | `process`, `clock_time`, `math`, `io` | process spawning, clock and `now_ns`, math, stdout/stderr | core, text |
 
 ADR 0054 asks `core/` to depend on nothing else. The current code does not meet
