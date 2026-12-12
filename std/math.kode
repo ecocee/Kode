@@ -1,12 +1,14 @@
+const PI = 3.141592653589793
+const E = 2.718281828459045
+
 /// Integer and float helpers composed over the `math` runtime functions.
 ///
-/// This is Kode source (ADR 0056). The trigonometry and rounding primitives are
-/// runtime functions; the functions below are ordinary Kode code.
+/// This is Kode source (ADR 0056). The trigonometry and rounding primitives
+/// are runtime functions; the functions below are ordinary Kode code.
 ///
 ///     import "std/math"
 ///     print(clamp(5.0, 0.0, 3.0))   // 3.0
-
-/// Keep `x` between `lo` and `hi`. Raises when the bounds are reversed.
+///     print(gcd(12, 18))            // 6
 pub fn clamp(x: float, lo: float, hi: float) -> float {
     if lo > hi {
         throw Error(message: "clamp: lo is greater than hi")
@@ -19,8 +21,6 @@ pub fn clamp(x: float, lo: float, hi: float) -> float {
     }
     return x
 }
-
-/// The integer form of `clamp`.
 pub fn clamp_int(x: int, lo: int, hi: int) -> int {
     if lo > hi {
         throw Error(message: "clamp_int: lo is greater than hi")
@@ -33,13 +33,26 @@ pub fn clamp_int(x: int, lo: int, hi: int) -> int {
     }
     return x
 }
-
-/// Linear interpolation: `t = 0` gives `a`, `t = 1` gives `b`.
 pub fn lerp(a: float, b: float, t: float) -> float {
     return a + (b - a) * t
 }
-
-/// `-1`, `0` or `1` for a negative, zero or positive value.
+pub fn lerp_clamped(a: float, b: float, t: float) -> float {
+    return lerp(a, b, clamp(t, 0.0, 1.0))
+}
+pub fn smoothstep(edge0: float, edge1: float, x: float) -> float {
+    if edge0 == edge1 {
+        return 0.0
+    }
+    t = clamp((x - edge0) / (edge1 - edge0), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+}
+pub fn remap(x: float, in_lo: float, in_hi: float, out_lo: float, out_hi: float) -> float {
+    if in_hi == in_lo {
+        throw Error(message: "remap: input range is empty")
+    }
+    t = (x - in_lo) / (in_hi - in_lo)
+    return out_lo + (out_hi - out_lo) * t
+}
 pub fn sign(x: float) -> int {
     if x < 0.0 {
         return -1
@@ -49,16 +62,60 @@ pub fn sign(x: float) -> int {
     }
     return 0
 }
-
+pub fn sign_int(n: int) -> int {
+    if n < 0 {
+        return -1
+    }
+    if n > 0 {
+        return 1
+    }
+    return 0
+}
 pub fn is_even(n: int) -> bool {
     return n % 2 == 0
 }
-
 pub fn is_odd(n: int) -> bool {
     return n % 2 != 0
 }
-
-/// Greatest common divisor of the absolute values. `gcd(0, 0)` is `0`.
+pub fn is_positive(n: int) -> bool {
+    return n > 0
+}
+pub fn is_negative(n: int) -> bool {
+    return n < 0
+}
+pub fn is_zero(n: int) -> bool {
+    return n == 0
+}
+pub fn abs_int(n: int) -> int {
+    if n < 0 {
+        return -n
+    }
+    return n
+}
+pub fn min_int(a: int, b: int) -> int {
+    if a < b {
+        return a
+    }
+    return b
+}
+pub fn max_int(a: int, b: int) -> int {
+    if a > b {
+        return a
+    }
+    return b
+}
+pub fn min_float(a: float, b: float) -> float {
+    if a < b {
+        return a
+    }
+    return b
+}
+pub fn max_float(a: float, b: float) -> float {
+    if a > b {
+        return a
+    }
+    return b
+}
 pub fn gcd(a: int, b: int) -> int {
     x = a
     y = b
@@ -75,23 +132,135 @@ pub fn gcd(a: int, b: int) -> int {
     }
     return x
 }
-
-/// Least common multiple. `lcm(0, n)` is `0`.
 pub fn lcm(a: int, b: int) -> int {
     if a == 0 or b == 0 {
         return 0
     }
-    return (a / gcd(a, b)) * b
+    return abs_int((a / gcd(a, b)) * b)
 }
-
-/// The arithmetic mean. Raises on an empty list.
-pub fn average(xs: [float]) -> float {
+pub fn gcd_list(xs: [int]) -> int {
     if xs.len() == 0 {
-        throw Error(message: "average: empty list")
+        throw Error(message: "gcd_list: empty list")
     }
-    total = 0.0
+    r = xs[0]
+    i = 1
+    while i < xs.len() {
+        r = gcd(r, xs[i])
+        i += 1
+    }
+    return r
+}
+pub fn lcm_list(xs: [int]) -> int {
+    if xs.len() == 0 {
+        throw Error(message: "lcm_list: empty list")
+    }
+    r = xs[0]
+    i = 1
+    while i < xs.len() {
+        r = lcm(r, xs[i])
+        i += 1
+    }
+    return r
+}
+pub fn sum_int(xs: [int]) -> int {
+    total = 0
     for x in xs {
         total = total + x
     }
-    return total / float(xs.len())
+    return total
+}
+pub fn product_int(xs: [int]) -> int {
+    if xs.len() == 0 {
+        return 1
+    }
+    total = 1
+    for x in xs {
+        total = total * x
+    }
+    return total
+}
+pub fn product_float(xs: [float]) -> float {
+    if xs.len() == 0 {
+        return 1.0
+    }
+    total = 1.0
+    for x in xs {
+        total = total * x
+    }
+    return total
+}
+pub fn factorial(n: int) -> int {
+    if n < 0 {
+        throw Error(message: "factorial: negative input")
+    }
+    r = 1
+    i = 2
+    while i <= n {
+        r = r * i
+        i += 1
+    }
+    return r
+}
+pub fn pow_int(base: int, exp: int) -> int {
+    if exp < 0 {
+        throw Error(message: "pow_int: negative exponent")
+    }
+    r = 1
+    i = 0
+    while i < exp {
+        r = r * base
+        i += 1
+    }
+    return r
+}
+pub fn in_range(x: float, lo: float, hi: float) -> bool {
+    return x >= lo and x <= hi
+}
+pub fn in_range_int(x: int, lo: int, hi: int) -> bool {
+    return x >= lo and x <= hi
+}
+pub fn hypot(a: float, b: float) -> float {
+    return math_sqrt(a * a + b * b)
+}
+pub fn degrees(rad: float) -> float {
+    return rad * 180.0 / PI
+}
+pub fn radians(deg: float) -> float {
+    return deg * PI / 180.0
+}
+pub fn round_to(x: float, places: int) -> float {
+    if places < 0 {
+        throw Error(message: "round_to: negative places")
+    }
+    f = 1.0
+    i = 0
+    while i < places {
+        f = f * 10.0
+        i += 1
+    }
+    return math_round(x * f) / f
+}
+pub fn ceil_to(x: float, places: int) -> float {
+    if places < 0 {
+        throw Error(message: "ceil_to: negative places")
+    }
+    f = 1.0
+    i = 0
+    while i < places {
+        f = f * 10.0
+        i += 1
+    }
+    return math_ceil(x * f) / f
+}
+pub fn floor_to(x: float, places: int) -> float {
+    if places < 0 {
+        throw Error(message: "floor_to: negative places")
+    }
+    f = 1.0
+    i = 0
+    while i < places {
+        f = f * 10.0
+        i += 1
+    }
+    return math_floor(x * f) / f
 }

@@ -1,0 +1,31 @@
+import "std/http"
+import "std/json"
+
+r = text_response("hi")
+print(r.status, r.body)
+r = json_response(parse("{\"a\":1}"))
+print(r.status, r.body)
+print(query_url("http://x", {}))
+print(url_encode("abc"))
+print(hex_byte(255))
+print(empty_headers().len() == 0)
+print(bad_request("bad").status)
+print(not_found("nf").status)
+print(unauthorized("u").status)
+print(forbidden("f").status)
+print(internal_error("e").status)
+print(no_content().status)
+print(status_response(201, "x", "text/plain").status)
+
+print(valid_method_token("GET"))
+print(valid_method_token("BAD METHOD"))
+print(is_safe_method("query"))
+print(is_idempotent_method("POST"))
+print(method_allows_body("GET"))
+print(form_body({"a": "1 2", "b": "x"}))
+
+print(with_accept(empty_headers(), "application/json").len() == 1)
+print(with_content_type(empty_headers(), "text/plain").len() == 1)
+h = basic_auth(empty_headers(), "u", "p")
+print(h["authorization"])
+print(status_text(404))

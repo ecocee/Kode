@@ -1,0 +1,9 @@
+import "std/process"
+
+r = run("echo", ["a b"])
+print(code_of(r))
+print(stdout_of(r).trim())
+print(failed(r))
+print(output(r).trim())
+print(env_or("KODE_TEST_MISSING", "default"))
+print(env_bool("KODE_TEST_BOOL", false))

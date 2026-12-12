@@ -1,0 +1,16 @@
+import "std/time"
+
+print(format_ms(500))
+print(format_ms(1000))
+print(format_ms(1500))
+print(format_duration(0))
+print(format_duration(65000))
+print(is_timeout(now_ms() - 1000000, 10))
+d = deadline_ms(1000)
+print(is_past_deadline(d - 2000))
+print(remaining_ms(d - 2000))
+sw = Stopwatch()
+sw.start()
+print(sw.elapsed() >= 0)
+print(sw.stop() >= 0)
+print(sw.elapsed())

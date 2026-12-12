@@ -89,3 +89,73 @@ pub fn extension(path: string) -> string {
     }
     return ""
 }
+
+/// True when the path is a regular file with no content.
+pub fn is_empty_file(path: string) -> bool {
+    if not is_file(path) {
+        return false
+    }
+    return read_file(path).is_empty()
+}
+
+/// Write `content` to `path` only when the path does not already exist.
+pub fn write_if_missing(path: string, content: string) {
+    if not exists(path) {
+        write_file(path, content)
+    }
+}
+
+/// Read a text file, or return `default` when it cannot be read.
+pub fn read_text_or(path: string, default: string) -> string {
+    if not is_file(path) {
+        return default
+    }
+    return read_file(path)
+}
+
+/// Replace the extension of `path` with `ext`.
+pub fn change_extension(path: string, ext: string) -> string {
+    last_sep = -1
+    i = path.size() - 1
+    while i >= 0 {
+        if path.byte_at(i) == 47 {
+            last_sep = i
+            break
+        }
+        i = i - 1
+    }
+    last_dot = -1
+    j = path.size() - 1
+    while j > last_sep {
+        if path.byte_at(j) == 46 {
+            last_dot = j
+            break
+        }
+        j = j - 1
+    }
+    if last_dot == -1 {
+        if ext.is_empty() {
+            return path
+        }
+        return path + "." + ext
+    }
+    return path.slice(0, last_dot + 1) + ext
+}
+
+/// Join path segments with `/`.
+pub fn join_paths(parts: [string]) -> string {
+    return parts.join("/")
+}
+
+/// The file name without its extension.
+pub fn stem(path: string) -> string {
+    base = basename(path)
+    i = base.size() - 1
+    while i >= 0 {
+        if base.byte_at(i) == 46 {
+            return base.slice(0, i)
+        }
+        i = i - 1
+    }
+    return base
+}

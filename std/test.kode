@@ -1,0 +1,57 @@
+/// Testing and assertion helpers composed over Kode's error mechanism.
+///
+///     import "std/test"
+///     assert_eq(2 + 2, 4)
+pub fn assert_true(cond: bool) {
+    if not cond {
+        throw Error(message: "assertion failed: expected true")
+    }
+}
+pub fn assert_false(cond: bool) {
+    if cond {
+        throw Error(message: "assertion failed: expected false")
+    }
+}
+pub fn assert_eq_int(a: int, b: int) {
+    if a != b {
+        throw Error(message: "assertion failed: " + string(a) + " != " + string(b))
+    }
+}
+pub fn assert_eq_float(a: float, b: float) {
+    if a != b {
+        throw Error(message: "assertion failed: " + string(a) + " != " + string(b))
+    }
+}
+pub fn assert_eq_str(a: string, b: string) {
+    if a != b {
+        throw Error(message: "assertion failed: \"" + a + "\" != \"" + b + "\"")
+    }
+}
+pub fn assert_ne_int(a: int, b: int) {
+    if a == b {
+        throw Error(message: "assertion failed: values are equal")
+    }
+}
+pub fn assert_ne_str(a: string, b: string) {
+    if a == b {
+        throw Error(message: "assertion failed: values are equal")
+    }
+}
+pub fn assert_contains(haystack: string, needle: string) {
+    if not haystack.contains(needle) {
+        throw Error(message: "assertion failed: substring not found")
+    }
+}
+pub fn assert_starts_with(s: string, prefix: string) {
+    if not s.starts_with(prefix) {
+        throw Error(message: "assertion failed: missing prefix")
+    }
+}
+pub fn assert_ends_with(s: string, suffix: string) {
+    if not s.ends_with(suffix) {
+        throw Error(message: "assertion failed: missing suffix")
+    }
+}
+pub fn fail(message: string) {
+    throw Error(message: message)
+}

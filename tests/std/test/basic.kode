@@ -1,0 +1,7 @@
+import "std/test"
+
+assert_eq_int(2 + 2, 4)
+assert_eq_str("ab", "a" + "b")
+assert_true(true)
+assert_contains("hello world", "world")
+print("ok")

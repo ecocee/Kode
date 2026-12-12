@@ -39,10 +39,18 @@ The standard library has two layers.
 
 | Module | Source | Status |
 | --- | --- | --- |
-| `std/math` | `std/math.kode` | Kode source; 9 functions |
-| `std/strings` | `std/strings.kode` | Kode source; 7 functions; byte-based and ASCII-only where documented |
-| `std/collections` | `std/collections.kode` | Kode source; 7 functions; `[int]` until free functions are generic |
-| `std/json`, `std/filesystem`, `std/process`, `std/time` | not created | Wrappers over one runtime call; add them only when they compose behavior |
+| `std/math` | `std/math.kode` | Kode source |
+| `std/strings` | `std/strings.kode` | Kode source; byte-based and ASCII-only where documented |
+| `std/collections` | `std/collections.kode` | Kode source; `[int]` until free functions are generic |
+| `std/json` | `std/json.kode` | Kode source |
+| `std/time` | `std/time.kode` | Kode source |
+| `std/http` | `std/http.kode` | Kode source |
+| `std/fs` | `std/fs.kode` | Kode source |
+| `std/process` | `std/process.kode` | Kode source |
+| `std/encoding` | `std/encoding.kode` | Kode source |
+| `std/test` | `std/test.kode` | Kode source |
+| `std/json`, `std/time`, `std/http` | created | Composition helpers over the runtime primitives (see `std/`) |
+| `std/fs`, `std/process` | created | Composition helpers over file and process primitives |
 | networking, TLS, PostgreSQL | `crates/kode-rt/src/net/`, `src/pg/` | Native; resource ownership keeps them out of Kode source |
 
 A module is called "Kode" only when its behavior is in `.kode` source. A thin

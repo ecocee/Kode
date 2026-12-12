@@ -1,0 +1,5 @@
+import "std/encoding"
+
+print(base64_encode("hello"))
+print(hex_encode("AB"))
+print(hex_decode("4142"))

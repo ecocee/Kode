@@ -1,0 +1,10 @@
+import "std/json"
+
+v = parse("{\"a\":1,\"b\":\"hi\",\"c\":[1,2]}")
+print(get_int(v, "a", 0))
+print(get_string(v, "b", ""))
+print(get_string(v, "missing", "fallback"))
+print(has_key(v, "a"))
+print(has_key(v, "zzz"))
+print(keys_of(v).len())
+print(stringify(parse("42")))

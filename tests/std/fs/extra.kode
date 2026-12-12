@@ -1,0 +1,14 @@
+import "std/fs"
+
+tmp = env("TEMP") ?? env("TMPDIR") ?? "/tmp"
+file = tmp + "/kode_fs_extra.txt"
+write_text(file, "a\nb\nc")
+print(read_lines(file).len())
+print(is_empty_file(file))
+write_if_missing(file, "x")
+print(read_text(file))
+print(read_text_or(tmp + "/nope.txt", "def"))
+print(change_extension("/tmp/a.txt", "md"))
+print(join_paths(["/tmp", "a", "b.txt"]))
+print(stem("/tmp/a.txt"))
+print(extension("/tmp/a.tar.gz"))
