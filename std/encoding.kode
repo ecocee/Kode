@@ -13,20 +13,22 @@ pub fn hex_encode(s: string) -> string {
     }
     return out
 }
+
 pub fn hex_decode(s: string) -> string {
     if s.size() % 2 != 0 {
         throw Error(message: "hex_decode: odd length")
     }
-    out = ""
+    bytes: [int] = []
     i = 0
     while i < s.size() {
         hi = hex_value(s.char_at(i))
         lo = hex_value(s.char_at(i + 1))
-        out = out + chr(hi * 16 + lo)
+        bytes.add(hi * 16 + lo)
         i += 2
     }
-    return out
+    return utf8_decode(bytes)
 }
+
 pub fn hex_value(c: string) -> int {
     code = c.byte_at(0)
     if code >= 48 and code <= 57 {
@@ -40,6 +42,7 @@ pub fn hex_value(c: string) -> int {
     }
     throw Error(message: "hex_decode: invalid hex digit")
 }
+
 pub fn base64_encode(s: string) -> string {
     table = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
     out = ""
@@ -73,6 +76,149 @@ pub fn base64_encode(s: string) -> string {
             out = out + "="
         }
         i += 3
+    }
+    return out
+}
+
+pub fn base64_decode(s: string) -> string {
+    n = s.size()
+    if n % 4 != 0 {
+        throw Error(message: "base64_decode: invalid length")
+    }
+    bytes: [int] = []
+    i = 0
+    while i < n {
+        c0 = s.char_at(i)
+        c1 = s.char_at(i + 1)
+        c2 = s.char_at(i + 2)
+        c3 = s.char_at(i + 3)
+        has2 = c2 != "="
+        has3 = c3 != "="
+        i0 = base64_index(c0)
+        i1 = base64_index(c1)
+        i2 = 0
+        if has2 {
+            i2 = base64_index(c2)
+        }
+        i3 = 0
+        if has3 {
+            i3 = base64_index(c3)
+        }
+        b0 = i0 * 4 + i1 / 16
+        bytes.add(b0)
+        if has2 {
+            b1 = (i1 % 16) * 16 + i2 / 4
+            bytes.add(b1)
+        }
+        if has3 {
+            b2 = (i2 % 4) * 64 + i3
+            bytes.add(b2)
+        }
+        i += 4
+    }
+    return utf8_decode(bytes)
+}
+
+pub fn base64_index(c: string) -> int {
+    if c == "=" {
+        throw Error(message: "base64_decode: unexpected padding")
+    }
+    code = c.byte_at(0)
+    if code >= 65 and code <= 90 {
+        return code - 65
+    }
+    if code >= 97 and code <= 122 {
+        return code - 97 + 26
+    }
+    if code >= 48 and code <= 57 {
+        return code - 48 + 52
+    }
+    if c == "+" {
+        return 62
+    }
+    if c == "/" {
+        return 63
+    }
+    throw Error(message: "base64_decode: invalid character")
+}
+
+pub fn url_decode(s: string) -> string {
+    bytes: [int] = []
+    i = 0
+    n = s.size()
+    while i < n {
+        b = s.byte_at(i)
+        if b == 43 {
+            bytes.add(32)
+            i += 1
+        } else if b == 37 {
+            if i + 2 >= n {
+                throw Error(message: "url_decode: truncated escape")
+            }
+            hi = hex_value(s.char_at(i + 1))
+            lo = hex_value(s.char_at(i + 2))
+            bytes.add(hi * 16 + lo)
+            i += 3
+        } else {
+            bytes.add(b)
+            i += 1
+        }
+    }
+    return utf8_decode(bytes)
+}
+
+fn utf8_decode(bytes: [int]) -> string {
+    out = ""
+    i = 0
+    n = bytes.len()
+    while i < n {
+        b = bytes[i]
+        code = 0
+        width = 0
+        if b < 0x80 {
+            code = b
+            width = 1
+        } else if b >= 0xC2 and b <= 0xDF {
+            code = b - 0xC0
+            width = 2
+        } else if b >= 0xE0 and b <= 0xEF {
+            code = b - 0xE0
+            width = 3
+        } else if b >= 0xF0 and b <= 0xF4 {
+            code = b - 0xF0
+            width = 4
+        } else {
+            throw Error(message: "utf8_decode: invalid leading byte")
+        }
+        if i + width > n {
+            throw Error(message: "utf8_decode: truncated sequence")
+        }
+        j = 1
+        while j < width {
+            cb = bytes[i + j]
+            if cb < 0x80 or cb > 0xBF {
+                throw Error(message: "utf8_decode: invalid continuation byte")
+            }
+            code = code * 64 + (cb - 0x80)
+            j += 1
+        }
+        if width == 2 and code < 0x80 {
+            throw Error(message: "utf8_decode: overlong sequence")
+        }
+        if width == 3 and code < 0x800 {
+            throw Error(message: "utf8_decode: overlong sequence")
+        }
+        if width == 4 and code < 0x10000 {
+            throw Error(message: "utf8_decode: overlong sequence")
+        }
+        if code >= 0xD800 and code <= 0xDFFF {
+            throw Error(message: "utf8_decode: surrogate code point")
+        }
+        if code > 0x10FFFF {
+            throw Error(message: "utf8_decode: code point out of range")
+        }
+        out = out + chr(code)
+        i += width
     }
     return out
 }

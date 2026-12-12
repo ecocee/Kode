@@ -3,3 +3,9 @@ import "std/encoding"
 print(hex_encode("hello"))
 print(hex_decode("68656c6c6f"))
 print(base64_encode("hello"))
+
+print(base64_decode("aGVsbG8="))
+print(base64_decode(base64_encode("café")))
+print(url_decode("a+b"))
+print(url_decode("caf%C3%A9"))
+print(hex_decode(hex_encode("café")))
