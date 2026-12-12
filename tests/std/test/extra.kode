@@ -1,0 +1,8 @@
+import "std/test"
+
+assert_false(false)
+assert_ne_int(1, 2)
+assert_ne_str("a", "b")
+assert_starts_with("hello", "he")
+assert_ends_with("hello", "lo")
+print("ok")

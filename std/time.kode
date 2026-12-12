@@ -1,0 +1,114 @@
+/// Time helpers composed over the `now_ms`, `now_ns` and `sleep` runtime
+/// functions.
+///
+/// This is Kode source (ADR 0056). The primitives are runtime functions that
+/// cannot be redefined; the functions below add composition and new names.
+///
+///     import "std/time"
+///     t0 = now_ms()
+///     sleep_ms(10)
+///     print(elapsed_ms(t0) >= 0)
+pub fn sleep_ms(ms: int) {
+    sleep(ms)
+}
+pub fn sleep_seconds(s: int) {
+    sleep(s * 1000)
+}
+pub fn elapsed_ms(start: int) -> int {
+    return now_ms() - start
+}
+pub fn elapsed_ns(start: int) -> int {
+    return now_ns() - start
+}
+pub fn elapsed_seconds(start: int) -> float {
+    return float(now_ms() - start) / 1000.0
+}
+pub fn format_ms(ms: int) -> string {
+    if ms < 1000 {
+        return string(ms) + "ms"
+    }
+    seconds = ms / 1000
+    rem = ms % 1000
+    if rem == 0 {
+        return string(seconds) + "s"
+    }
+    return string(seconds) + "." + pad_int(rem, 3) + "s"
+}
+pub fn format_duration(ms: int) -> string {
+    if ms < 0 {
+        return "-" + format_duration(-ms)
+    }
+    if ms < 1000 {
+        return string(ms) + "ms"
+    }
+    if ms < 60000 {
+        return format_ms(ms)
+    }
+    minutes = ms / 60000
+    rem = ms % 60000
+    if rem == 0 {
+        return string(minutes) + "m"
+    }
+    return string(minutes) + "m " + format_ms(rem)
+}
+pub fn measure_ms(f: fn() -> int) -> int {
+    t0 = now_ms()
+    f()
+    return now_ms() - t0
+}
+pub fn benchmark_ms(f: fn() -> int, iterations: int) -> float {
+    if iterations <= 0 {
+        throw Error(message: "benchmark_ms: iterations must be positive")
+    }
+    t0 = now_ms()
+    i = 0
+    while i < iterations {
+        f()
+        i += 1
+    }
+    return float(now_ms() - t0) / float(iterations)
+}
+pub fn is_timeout(start: int, limit_ms: int) -> bool {
+    return elapsed_ms(start) >= limit_ms
+}
+pub fn deadline_ms(limit_ms: int) -> int {
+    return now_ms() + limit_ms
+}
+pub fn is_past_deadline(deadline: int) -> bool {
+    return now_ms() >= deadline
+}
+pub fn remaining_ms(deadline: int) -> int {
+    r = deadline - now_ms()
+    if r < 0 {
+        return 0
+    }
+    return r
+}
+class Stopwatch {
+    started_at: int = 0
+    running: bool = false
+    fn start() {
+        started_at = now_ms()
+        running = true
+    }
+    fn reset() {
+        started_at = now_ms()
+    }
+    fn elapsed() -> int {
+        if not running {
+            return 0
+        }
+        return now_ms() - started_at
+    }
+    fn stop() -> int {
+        running = false
+        return now_ms() - started_at
+    }
+}
+pub fn pad_int(n: int, width: int) -> string {
+    s = string(n)
+    while s.size() < width {
+        s = "0" + s
+    }
+    return s
+}

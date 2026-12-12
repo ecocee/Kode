@@ -1,0 +1,123 @@
+/// Process helpers composed over the `exec` runtime function.
+///
+/// This is Kode source (ADR 0056). `exec` runs a program directly, without a
+/// shell, so paths and arguments with spaces or quotes are safe.
+///
+///     import "std/process"
+///     r = run("echo", ["hello"])
+///     print(r.code, r.stdout.trim())
+pub fn run(program: string, args: [string]) -> ProcessResult {
+    return exec(program, args, "")
+}
+pub fn run_in(program: string, args: [string], cwd: string) -> ProcessResult {
+    return exec(program, args, cwd)
+}
+pub fn succeeded(r: ProcessResult) -> bool {
+    return r.code == 0
+}
+pub fn failed(r: ProcessResult) -> bool {
+    return r.code != 0
+}
+pub fn output(r: ProcessResult) -> string {
+    if r.stderr.is_empty() {
+        return r.stdout
+    }
+    if r.stdout.is_empty() {
+        return r.stderr
+    }
+    return r.stdout + r.stderr
+}
+pub fn stdout_of(r: ProcessResult) -> string {
+    return r.stdout
+}
+pub fn stderr_of(r: ProcessResult) -> string {
+    return r.stderr
+}
+pub fn code_of(r: ProcessResult) -> int {
+    return r.code
+}
+pub fn run_checked(program: string, args: [string]) -> string {
+    r = exec(program, args, "")
+    if r.code != 0 {
+        throw Error(message: "process failed: " + r.stderr)
+    }
+    return r.stdout
+}
+pub fn run_checked_in(program: string, args: [string], cwd: string) -> string {
+    r = exec(program, args, cwd)
+    if r.code != 0 {
+        throw Error(message: "process failed: " + r.stderr)
+    }
+    return r.stdout
+}
+pub fn run_or(program: string, args: [string], fallback: string) -> string {
+    try {
+        r = exec(program, args, "")
+        if r.code == 0 {
+            return r.stdout
+        }
+        return fallback
+    } catch e {
+        return fallback
+    }
+    return fallback
+}
+pub fn command_exists(name: string) -> bool {
+    try {
+        exec(name, [], "")
+        return true
+    } catch e {
+        return false
+    }
+    return false
+}
+pub fn lines(r: ProcessResult) -> [string] {
+    return r.stdout.lines()
+}
+pub fn env_or(name: string, default: string) -> string {
+    v = env(name)
+    if v == none {
+        return default
+    }
+    return v
+}
+pub fn env_int(name: string, default: int) -> int {
+    v = env(name)
+    if v == none {
+        return default
+    }
+    try {
+        return v.to_int()
+    } catch e {
+        return default
+    }
+    return default
+}
+pub fn env_bool(name: string, default: bool) -> bool {
+    v = env(name)
+    if v == none {
+        return default
+    }
+    low = v.lower()
+    if low == "1" or low == "true" or low == "yes" or low == "on" {
+        return true
+    }
+    if low == "0" or low == "false" or low == "no" or low == "off" {
+        return false
+    }
+    return default
+}
+pub fn env_list(name: string, sep: string) -> [string] {
+    v = env(name)
+    if v == none {
+        return []
+    }
+    return v.split(sep)
+}
+pub fn require_env(name: string) -> string {
+    v = env(name)
+    if v == none {
+        throw Error(message: "missing required env var: " + name)
+    }
+    return v
+}

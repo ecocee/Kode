@@ -1,0 +1,14 @@
+import "std/math"
+
+print(clamp(5.0, 3.0, 3.0))
+print(factorial(5))
+print(pow_int(2, 10))
+print(gcd_list([0, 0]))
+print(lcm_list([4, 6, 8]))
+print(round_to(2.345, 2))
+print(ceil_to(2.34, 1))
+print(floor_to(2.34, 1))
+print(degrees(3.141592653589793))
+print(in_range_int(5, 1, 5))
+print(hypot(3.0, 4.0))
+print(sign_int(0))

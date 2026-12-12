@@ -1,0 +1,260 @@
+/// JSON helpers composed over the `json_*` runtime functions.
+///
+/// This is Kode source (ADR 0056). The parsing and building primitives are
+/// runtime functions; the functions below are ordinary Kode code.
+///
+///     import "std/json"
+///     v = parse("{\"a\":1}")
+///     print(get_int(v, "a", 0))
+pub fn parse(text: string) -> Json {
+    return json_parse(text)
+}
+pub fn stringify(value: Json) -> string {
+    return json_encode(value)
+}
+pub fn pretty(value: Json) -> string {
+    return pretty_value(value, 0)
+}
+
+fn pretty_indent(level: int) -> string {
+    return "  ".repeat(level)
+}
+
+fn pretty_value(value: Json, level: int) -> string {
+    if is_list(value) {
+        items = value.as_list()
+        if items.len() == 0 {
+            return "[]"
+        }
+        out = "[\n"
+        i = 0
+        for item in items {
+            out = out + pretty_indent(level + 1)
+            out = out + pretty_value(item, level + 1)
+            if i < items.len() - 1 {
+                out = out + ","
+            }
+            out = out + "\n"
+            i += 1
+        }
+        out = out + pretty_indent(level) + "]"
+        return out
+    }
+    if is_map(value) {
+        m = value.as_map()
+        keys = m.keys()
+        if keys.len() == 0 {
+            return "{}"
+        }
+        out = "{\n"
+        i = 0
+        for k in keys {
+            out = out + pretty_indent(level + 1)
+            out = out + json_encode(json_string(k))
+            out = out + ": "
+            out = out + pretty_value(m[k], level + 1)
+            if i < keys.len() - 1 {
+                out = out + ","
+            }
+            out = out + "\n"
+            i += 1
+        }
+        out = out + pretty_indent(level) + "}"
+        return out
+    }
+    return json_encode(value)
+}
+pub fn null() -> Json {
+    return json_null()
+}
+pub fn bool(value: bool) -> Json {
+    return json_bool(value)
+}
+pub fn list(value: [Json]) -> Json {
+    return json_list(value)
+}
+pub fn object() -> {string: Json} {
+    return json_obj()
+}
+pub fn map(value: {string: Json}) -> Json {
+    return json_map(value)
+}
+pub fn is_null(v: Json) -> bool {
+    return v.is_null()
+}
+pub fn is_bool(v: Json) -> bool {
+    try {
+        v.as_bool()
+        return true
+    } catch e {
+        return false
+    }
+    return false
+}
+pub fn is_int(v: Json) -> bool {
+    try {
+        v.as_int()
+        return true
+    } catch e {
+        return false
+    }
+    return false
+}
+pub fn is_float(v: Json) -> bool {
+    try {
+        v.as_float()
+        return true
+    } catch e {
+        return false
+    }
+    return false
+}
+pub fn is_string(v: Json) -> bool {
+    try {
+        v.as_string()
+        return true
+    } catch e {
+        return false
+    }
+    return false
+}
+pub fn is_list(v: Json) -> bool {
+    try {
+        v.as_list()
+        return true
+    } catch e {
+        return false
+    }
+    return false
+}
+pub fn is_map(v: Json) -> bool {
+    try {
+        v.as_map()
+        return true
+    } catch e {
+        return false
+    }
+    return false
+}
+pub fn get_value(v: Json, key: string) -> Json {
+    try {
+        if v.has(key) {
+            return v[key]
+        }
+    } catch e {
+    }
+    return json_null()
+}
+pub fn get_path(v: Json, path: string) -> Json {
+    parts = path.split(".")
+    cur = v
+    for p in parts {
+        cur = get_value(cur, p)
+    }
+    return cur
+}
+pub fn get_int(v: Json, key: string, default: int) -> int {
+    child = get_value(v, key)
+    try {
+        return child.as_int()
+    } catch e {
+        return default
+    }
+    return default
+}
+pub fn get_float(v: Json, key: string, default: float) -> float {
+    child = get_value(v, key)
+    try {
+        return child.as_float()
+    } catch e {
+        return default
+    }
+    return default
+}
+pub fn get_string(v: Json, key: string, default: string) -> string {
+    child = get_value(v, key)
+    try {
+        return child.as_string()
+    } catch e {
+        return default
+    }
+    return default
+}
+pub fn get_bool(v: Json, key: string, default: bool) -> bool {
+    child = get_value(v, key)
+    try {
+        return child.as_bool()
+    } catch e {
+        return default
+    }
+    return default
+}
+pub fn get_list(v: Json, key: string) -> [Json] {
+    child = get_value(v, key)
+    try {
+        return child.as_list()
+    } catch e {
+        return []
+    }
+    return []
+}
+pub fn get_map(v: Json, key: string) -> {string: Json} {
+    child = get_value(v, key)
+    try {
+        return child.as_map()
+    } catch e {
+        return json_obj()
+    }
+    return json_obj()
+}
+pub fn has_key(v: Json, key: string) -> bool {
+    try {
+        return v.has(key)
+    } catch e {
+        return false
+    }
+    return false
+}
+pub fn keys_of(v: Json) -> [string] {
+    try {
+        return v.as_map().keys()
+    } catch e {
+        return []
+    }
+    return []
+}
+pub fn len_of(v: Json) -> int {
+    try {
+        return v.len()
+    } catch e {
+        return 0
+    }
+    return 0
+}
+pub fn require(v: Json, key: string) -> Json {
+    if not has_key(v, key) {
+        throw Error(message: "missing required field: " + key)
+    }
+    return get_value(v, key)
+}
+pub fn merge(a: Json, b: Json) -> Json {
+    out = json_obj()
+    try {
+        ma = a.as_map()
+        for k in ma.keys() {
+            out[k] = ma[k]
+        }
+    } catch e {
+    }
+    try {
+        mb = b.as_map()
+        for k in mb.keys() {
+            out[k] = mb[k]
+        }
+    } catch e {
+    }
+    return json_map(out)
+}
+pub fn from_map(m: {string: Json}) -> Json {
+    return json_map(m)
+}

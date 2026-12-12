@@ -1,0 +1,20 @@
+68656c6c6f
+hello
+aGVsbG8=
+hello
+café
+a b
+café
+café
+café
+bad-padding-1: THREW
+bad-padding-2: THREW
+bad-length: THREW
+bad-char: THREW
+truncated-escape: THREW
+bad-hex: THREW
+overlong: THREW
+surrogate: THREW
+truncated-utf8: THREW
+out-of-range: THREW
+é

@@ -1,0 +1,487 @@
+/// HTTP helpers composed over `http_get`, `http_post` and `http_request`.
+///
+/// This is Kode source (ADR 0056). Transport and TLS stay native; the functions
+/// below add method coverage, headers, query parameters, JSON helpers, status
+/// handling, retries and response validation.
+///
+///     import "std/http"
+///     r = get("https://example.com/")
+///     print(r.status, r.body.len())
+pub fn request(method: string, url: string, headers: {string: string}, body: string) -> HttpResponse {
+    return http_request(method, url, headers, body)
+}
+pub fn fetch(url: string) -> HttpResponse {
+    return http_get(url)
+}
+pub fn fetch_with(url: string, headers: {string: string}) -> HttpResponse {
+    return http_request("GET", url, headers, "")
+}
+pub fn post(url: string, content_type: string, body: string) -> HttpResponse {
+    return http_post(url, body, content_type)
+}
+pub fn post_with(url: string, headers: {string: string}, body: string) -> HttpResponse {
+    return http_request("POST", url, headers, body)
+}
+pub fn put(url: string, headers: {string: string}, body: string) -> HttpResponse {
+    return http_request("PUT", url, headers, body)
+}
+pub fn patch(url: string, headers: {string: string}, body: string) -> HttpResponse {
+    return http_request("PATCH", url, headers, body)
+}
+pub fn delete(url: string, headers: {string: string}) -> HttpResponse {
+    return http_request("DELETE", url, headers, "")
+}
+pub fn head(url: string, headers: {string: string}) -> HttpResponse {
+    return http_request("HEAD", url, headers, "")
+}
+pub fn options(url: string, headers: {string: string}) -> HttpResponse {
+    return http_request("OPTIONS", url, headers, "")
+}
+pub fn post_json(url: string, value: Json) -> HttpResponse {
+    h: {string: string} = {}
+    h["content-type"] = "application/json"
+    return http_request("POST", url, h, json_encode(value))
+}
+pub fn put_json(url: string, value: Json) -> HttpResponse {
+    h: {string: string} = {}
+    h["content-type"] = "application/json"
+    return http_request("PUT", url, h, json_encode(value))
+}
+pub fn patch_json(url: string, value: Json) -> HttpResponse {
+    h: {string: string} = {}
+    h["content-type"] = "application/json"
+    return http_request("PATCH", url, h, json_encode(value))
+}
+pub fn get_json(url: string) -> Json {
+    r = http_get(url)
+    ensure_ok(r)
+    return json_parse(r.body)
+}
+pub fn request_json(method: string, url: string, headers: {string: string}, value: Json) -> Json {
+    h = headers
+    if not h.keys().contains("content-type") {
+        h["content-type"] = "application/json"
+    }
+    r = http_request(method, url, h, json_encode(value))
+    ensure_ok(r)
+    if r.body.is_empty() {
+        return json_null()
+    }
+    return json_parse(r.body)
+}
+pub fn with_header(headers: {string: string}, name: string, value: string) -> {string: string} {
+    out: {string: string} = {}
+    for k in headers.keys() {
+        out[k] = headers[k]
+    }
+    out[name] = value
+    return out
+}
+pub fn bearer(headers: {string: string}, token: string) -> {string: string} {
+    out: {string: string} = {}
+    for k in headers.keys() {
+        out[k] = headers[k]
+    }
+    out["authorization"] = "Bearer " + token
+    return out
+}
+pub fn empty_headers() -> {string: string} {
+    return {}
+}
+pub fn query_url(base: string, params: {string: string}) -> string {
+    if params.keys().len() == 0 {
+        return base
+    }
+    out = base
+    sep = "?"
+    if base.contains("?") {
+        sep = "&"
+    }
+    for k in params.keys() {
+        out = out + sep + url_encode(k) + "=" + url_encode(params[k])
+        sep = "&"
+    }
+    return out
+}
+pub fn url_encode(s: string) -> string {
+    out = ""
+    i = 0
+    while i < s.size() {
+        c = s.byte_at(i)
+        if (c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 45 or c == 95 or c == 46 or c == 126 {
+            out = out + s.char_at(i)
+        } else if c == 32 {
+            out = out + "+"
+        } else {
+            out = out + "%" + hex_byte(c)
+        }
+        i += 1
+    }
+    return out
+}
+pub fn hex_byte(n: int) -> string {
+    hex = "0123456789ABCDEF"
+    hi = n / 16
+    lo = n % 16
+    return hex.char_at(hi) + hex.char_at(lo)
+}
+pub fn status(r: HttpResponse) -> int {
+    return r.status
+}
+pub fn body(r: HttpResponse) -> string {
+    return r.body
+}
+pub fn is_success(r: HttpResponse) -> bool {
+    return r.status >= 200 and r.status < 300
+}
+pub fn is_redirect(r: HttpResponse) -> bool {
+    return r.status >= 300 and r.status < 400
+}
+pub fn is_client_error(r: HttpResponse) -> bool {
+    return r.status >= 400 and r.status < 500
+}
+pub fn is_server_error(r: HttpResponse) -> bool {
+    return r.status >= 500 and r.status < 600
+}
+pub fn ensure_ok(r: HttpResponse) {
+    if r.status < 200 or r.status >= 300 {
+        throw Error(message: "HTTP " + string(r.status) + ": " + r.body, code: r.status)
+    }
+}
+pub fn parse_response(r: HttpResponse) -> Json {
+    ensure_ok(r)
+    if r.body.is_empty() {
+        return json_null()
+    }
+    return json_parse(r.body)
+}
+pub fn retry_get(url: string, attempts: int, delay_ms: int) -> HttpResponse {
+    if attempts <= 0 {
+        throw Error(message: "retry_get: attempts must be positive")
+    }
+    last: HttpResponse? = none
+    last_error = ""
+    i = 0
+    while i < attempts {
+        try {
+            r = http_get(url)
+            if r.status >= 200 and r.status < 300 {
+                return r
+            }
+            last = r
+        } catch e {
+            last_error = e.message
+        }
+        if i < attempts - 1 {
+            sleep(delay_ms)
+            delay_ms = delay_ms * 2
+            if delay_ms > 30000 {
+                delay_ms = 30000
+            }
+        }
+        i += 1
+    }
+    if last != none {
+        return last
+    }
+    if last_error.is_empty() {
+        throw Error(message: "retry_get: all attempts failed")
+    }
+    throw Error(message: "retry_get: all attempts failed: " + last_error)
+}
+pub fn retry_request(method: string, url: string, headers: {string: string}, body: string, attempts: int, delay_ms: int) -> HttpResponse {
+    if attempts <= 0 {
+        throw Error(message: "retry_request: attempts must be positive")
+    }
+    if not valid_method_token(method) {
+        throw Error(message: "retry_request: invalid method token")
+    }
+    last: HttpResponse? = none
+    last_error = ""
+    i = 0
+    while i < attempts {
+        try {
+            r = http_request(method, url, headers, body)
+            if r.status >= 200 and r.status < 300 {
+                return r
+            }
+            last = r
+        } catch e {
+            last_error = e.message
+        }
+        if i < attempts - 1 {
+            sleep(delay_ms)
+            delay_ms = delay_ms * 2
+            if delay_ms > 30000 {
+                delay_ms = 30000
+            }
+        }
+        i += 1
+    }
+    if last != none {
+        return last
+    }
+    if last_error.is_empty() {
+        throw Error(message: "retry_request: all attempts failed")
+    }
+    throw Error(message: "retry_request: all attempts failed: " + last_error)
+}
+// server-side helpers
+pub fn text_response(body: string) -> Response {
+    return Response.text(body)
+}
+pub fn json_response(value: Json) -> Response {
+    return Response.json(value)
+}
+pub fn status_response(code: int, body: string, content_type: string) -> Response {
+    return Response(status: code, body: body, content_type: content_type)
+}
+pub fn not_found(message: string) -> Response {
+    return Response(status: 404, body: message, content_type: "text/plain")
+}
+pub fn bad_request(message: string) -> Response {
+    return Response(status: 400, body: message, content_type: "text/plain")
+}
+pub fn unauthorized(message: string) -> Response {
+    return Response(status: 401, body: message, content_type: "text/plain")
+}
+pub fn forbidden(message: string) -> Response {
+    return Response(status: 403, body: message, content_type: "text/plain")
+}
+pub fn internal_error(message: string) -> Response {
+    return Response(status: 500, body: message, content_type: "text/plain")
+}
+pub fn no_content() -> Response {
+    return Response(status: 204, body: "", content_type: "")
+}
+// method semantics and validation
+pub fn query(url: string, headers: {string: string}, body: string) -> HttpResponse {
+    return http_request("QUERY", url, headers, body)
+}
+
+pub fn query_json(url: string, value: Json) -> HttpResponse {
+    h: {string: string} = {}
+    h["content-type"] = "application/json"
+    return http_request("QUERY", url, h, json_encode(value))
+}
+
+pub fn valid_method_token(method: string) -> bool {
+    if method.is_empty() or method.size() > 20 {
+        return false
+    }
+    i = 0
+    while i < method.size() {
+        c = method.byte_at(i)
+        if not ((c >= 65 and c <= 90) or (c >= 48 and c <= 57) or c == 45) {
+            return false
+        }
+        i += 1
+    }
+    return true
+}
+
+pub fn is_safe_method(method: string) -> bool {
+    m = method.upper()
+    return m == "GET" or m == "HEAD" or m == "OPTIONS" or m == "QUERY" or m == "TRACE"
+}
+
+pub fn is_idempotent_method(method: string) -> bool {
+    m = method.upper()
+    return m == "GET" or m == "HEAD" or m == "PUT" or m == "DELETE" or m == "OPTIONS" or m == "QUERY" or m == "TRACE"
+}
+
+pub fn method_allows_body(method: string) -> bool {
+    m = method.upper()
+    return m == "POST" or m == "PUT" or m == "PATCH" or m == "QUERY" or m == "DELETE"
+}
+
+// request construction helpers
+pub fn form_encode(s: string) -> string {
+    // application/x-www-form-urlencoded (space -> +)
+    return url_encode(s)
+}
+
+pub fn form_body(params: {string: string}) -> string {
+    out = ""
+    sep = ""
+    for k in params.keys() {
+        out = out + sep + url_encode(k) + "=" + url_encode(params[k])
+        sep = "&"
+    }
+    return out
+}
+
+pub fn with_accept(headers: {string: string}, value: string) -> {string: string} {
+    out: {string: string} = {}
+    for k in headers.keys() {
+        out[k] = headers[k]
+    }
+    out["accept"] = value
+    return out
+}
+
+pub fn with_content_type(headers: {string: string}, value: string) -> {string: string} {
+    out: {string: string} = {}
+    for k in headers.keys() {
+        out[k] = headers[k]
+    }
+    out["content-type"] = value
+    return out
+}
+
+pub fn basic_auth(headers: {string: string}, username: string, password: string) -> {string: string} {
+    out: {string: string} = {}
+    for k in headers.keys() {
+        out[k] = headers[k]
+    }
+    out["authorization"] = "Basic " + base64_encode_local(username + ":" + password)
+    return out
+}
+
+fn base64_encode_local(s: string) -> string {
+    table = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    out = ""
+    i = 0
+    n = s.size()
+    while i < n {
+        b0 = s.byte_at(i)
+        b1 = 0
+        b2 = 0
+        has1 = i + 1 < n
+        has2 = i + 2 < n
+        if has1 {
+            b1 = s.byte_at(i + 1)
+        }
+        if has2 {
+            b2 = s.byte_at(i + 2)
+        }
+        idx0 = b0 / 4
+        idx1 = (b0 % 4) * 16 + b1 / 16
+        idx2 = (b1 % 16) * 4 + b2 / 64
+        idx3 = b2 % 64
+        out = out + table.char_at(idx0) + table.char_at(idx1)
+        if has1 {
+            out = out + table.char_at(idx2)
+        } else {
+            out = out + "="
+        }
+        if has2 {
+            out = out + table.char_at(idx3)
+        } else {
+            out = out + "="
+        }
+        i += 3
+    }
+    return out
+}
+
+// response access helpers
+pub fn header(r: HttpResponse, name: string) -> string {
+    low = name.lower()
+    if r.headers.has(low) {
+        return r.headers[low]
+    }
+    return ""
+}
+
+pub fn header_or(r: HttpResponse, name: string, default: string) -> string {
+    v = header(r, name)
+    if v.is_empty() {
+        return default
+    }
+    return v
+}
+
+pub fn content_type(r: HttpResponse) -> string {
+    return header(r, "content-type")
+}
+
+pub fn text(r: HttpResponse) -> string {
+    return r.body
+}
+
+pub fn expect_status(r: HttpResponse, code: int) {
+    if r.status != code {
+        throw Error(message: "HTTP expected " + string(code) + " but got " + string(r.status), code: r.status)
+    }
+}
+
+pub fn status_text(code: int) -> string {
+    if code == 200 { return "OK" }
+    if code == 201 { return "Created" }
+    if code == 204 { return "No Content" }
+    if code == 301 { return "Moved Permanently" }
+    if code == 302 { return "Found" }
+    if code == 304 { return "Not Modified" }
+    if code == 400 { return "Bad Request" }
+    if code == 401 { return "Unauthorized" }
+    if code == 403 { return "Forbidden" }
+    if code == 404 { return "Not Found" }
+    if code == 405 { return "Method Not Allowed" }
+    if code == 409 { return "Conflict" }
+    if code == 422 { return "Unprocessable Entity" }
+    if code == 429 { return "Too Many Requests" }
+    if code == 500 { return "Internal Server Error" }
+    if code == 502 { return "Bad Gateway" }
+    if code == 503 { return "Service Unavailable" }
+    if code == 504 { return "Gateway Timeout" }
+    return "HTTP " + string(code)
+}
+
+// retry helpers with explicit retryable statuses
+pub fn retry_request_if(method: string, url: string, headers: {string: string}, body: string, attempts: int, delay_ms: int, retry_statuses: [int]) -> HttpResponse {
+    if attempts <= 0 {
+        throw Error(message: "retry_request_if: attempts must be positive")
+    }
+    if not valid_method_token(method) {
+        throw Error(message: "retry_request_if: invalid method token")
+    }
+    last: HttpResponse? = none
+    last_error = ""
+    i = 0
+    while i < attempts {
+        try {
+            r = http_request(method, url, headers, body)
+            if r.status >= 200 and r.status < 300 {
+                return r
+            }
+            retry = false
+            for s in retry_statuses {
+                if s == r.status {
+                    retry = true
+                }
+            }
+            last = r
+            if not retry {
+                return r
+            }
+        } catch e {
+            last_error = e.message
+        }
+        if i < attempts - 1 {
+            sleep(delay_ms)
+            delay_ms = delay_ms * 2
+            if delay_ms > 30000 {
+                delay_ms = 30000
+            }
+        }
+        i += 1
+    }
+    if last != none {
+        return last
+    }
+    if last_error.is_empty() {
+        throw Error(message: "retry_request_if: all attempts failed")
+    }
+    throw Error(message: "retry_request_if: all attempts failed: " + last_error)
+}
+
+// server-side composition helpers
+pub fn json_response_with_status(code: int, value: Json) -> Response {
+    return Response(status: code, body: json_encode(value), content_type: "application/json")
+}
+
+pub fn text_response_with_status(code: int, body: string) -> Response {
+    return Response(status: code, body: body, content_type: "text/plain; charset=utf-8")
+}
+

@@ -1,0 +1,163 @@
+/// File-system helpers composed over the `read_file`, `write_file`, `read_dir`,
+/// `is_file` and `is_dir` runtime functions.
+///
+/// This is Kode source (ADR 0056).
+///
+///     import "std/fs"
+///     write_text("out.txt", "hello")
+///     print(read_text("out.txt"))
+pub fn read_text(path: string) -> string {
+    return read_file(path)
+}
+pub fn write_text(path: string, content: string) {
+    write_file(path, content)
+}
+pub fn append(path: string, content: string) {
+    existing = ""
+    if is_file(path) {
+        existing = read_file(path)
+    }
+    write_file(path, existing + content)
+}
+pub fn is_file_path(path: string) -> bool {
+    return is_file(path)
+}
+pub fn is_dir_path(path: string) -> bool {
+    return is_dir(path)
+}
+pub fn exists(path: string) -> bool {
+    return is_file(path) or is_dir(path)
+}
+pub fn list_dir(path: string) -> [string] {
+    return read_dir(path)
+}
+pub fn read_lines(path: string) -> [string] {
+    return read_file(path).lines()
+}
+pub fn write_lines(path: string, lines: [string], sep: string) {
+    write_file(path, lines.join(sep))
+}
+pub fn write_lines_default(path: string, lines: [string]) {
+    write_file(path, lines.join("\n"))
+}
+pub fn copy_file(src: string, dst: string) {
+    write_file(dst, read_file(src))
+}
+pub fn move_file(src: string, dst: string) {
+    write_file(dst, read_file(src))
+    // remove src not supported natively; best-effort overwrite
+}
+pub fn basename(path: string) -> string {
+    parts = path.split("/")
+    if parts.len() == 0 {
+        return path
+    }
+    return parts[parts.len() - 1]
+}
+pub fn dirname(path: string) -> string {
+    i = path.size() - 1
+    while i >= 0 {
+        if path.byte_at(i) == 47 {
+            return path.slice(0, i)
+        }
+        i = i - 1
+    }
+    return ""
+}
+pub fn extension(path: string) -> string {
+    base = basename(path)
+    i = base.size() - 1
+    while i >= 0 {
+        if base.byte_at(i) == 46 {
+            return base.slice(i + 1, base.size())
+        }
+        i = i - 1
+    }
+    return ""
+}
+pub fn stem(path: string) -> string {
+    base = basename(path)
+    i = base.size() - 1
+    while i >= 0 {
+        if base.byte_at(i) == 46 {
+            return base.slice(0, i)
+        }
+        i = i - 1
+    }
+    return base
+}
+pub fn join_path(a: string, b: string) -> string {
+    if a.is_empty() {
+        return b
+    }
+    if b.is_empty() {
+        return a
+    }
+    if a.ends_with("/") {
+        return a + b
+    }
+    return a + "/" + b
+}
+pub fn join_paths(parts: [string]) -> string {
+    out = ""
+    for p in parts {
+        out = join_path(out, p)
+    }
+    return out
+}
+pub fn normalize(path: string) -> string {
+    // collapse double slashes and trailing slash (basic)
+    out = path.replace("//", "/")
+    while out.ends_with("/") and out.size() > 1 {
+        out = out.slice(0, out.size() - 1)
+    }
+    return out
+}
+pub fn is_absolute(path: string) -> bool {
+    return path.starts_with("/")
+}
+pub fn change_extension(path: string, new_ext: string) -> string {
+    base = stem(path)
+    dir = dirname(path)
+    if new_ext.is_empty() {
+        if dir.is_empty() {
+            return base
+        }
+        return dir + "/" + base
+    }
+    ext = new_ext
+    if ext.starts_with(".") {
+        ext = ext.slice(1, ext.size())
+    }
+    if dir.is_empty() {
+        return base + "." + ext
+    }
+    return dir + "/" + base + "." + ext
+}
+pub fn ensure_dir(path: string) {
+    // no mkdir primitive; best-effort no-op documented
+}
+pub fn file_size_text(path: string) -> int {
+    return read_file(path).size()
+}
+pub fn is_empty_file(path: string) -> bool {
+    if not is_file(path) {
+        return false
+    }
+    return read_file(path).is_empty()
+}
+pub fn read_text_or(path: string, default: string) -> string {
+    try {
+        return read_file(path)
+    } catch e {
+        return default
+    }
+    return default
+}
+pub fn write_if_missing(path: string, content: string) -> bool {
+    if exists(path) {
+        return false
+    }
+    write_file(path, content)
+    return true
+}

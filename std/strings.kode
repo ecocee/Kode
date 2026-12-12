@@ -1,79 +1,271 @@
-/// Text helpers composed over the string runtime methods.
+/// String helpers composed over the built-in string methods.
 ///
-/// This is Kode source (ADR 0056). `pad_left`, `pad_right` and `truncate` count
-/// bytes, because `s.slice` is byte-based. Use them with ASCII padding and
-/// ASCII text; `capitalize` is also ASCII-only.
+/// This is Kode source (ADR 0056).
 ///
 ///     import "std/strings"
-///     print(pad_left("7", 3, "0"))   // 007
-
-/// Pad on the left until the string is `width` bytes wide. `fill` must not be
-/// empty and is repeated, then cut to the exact width.
-pub fn pad_left(s: string, width: int, fill: string) -> string {
-    if fill.is_empty() {
-        throw Error(message: "pad_left: fill must not be empty")
+///     print(pad_left("7", 3, "0"))  // 007
+pub fn pad_left(s: string, width: int, pad: string) -> string {
+    if pad.is_empty() {
+        throw Error(message: "pad_left: empty pad string")
     }
-    needed = width - s.size()
-    if needed <= 0 {
+    out = s
+    while out.size() < width {
+        out = pad + out
+    }
+    return out
+}
+pub fn pad_right(s: string, width: int, pad: string) -> string {
+    if pad.is_empty() {
+        throw Error(message: "pad_right: empty pad string")
+    }
+    out = s
+    while out.size() < width {
+        out = out + pad
+    }
+    return out
+}
+pub fn center(s: string, width: int, pad: string) -> string {
+    if pad.is_empty() {
+        throw Error(message: "center: empty pad string")
+    }
+    if s.size() >= width {
         return s
     }
-    pad = ""
-    while pad.size() < needed {
-        pad = pad + fill
+    total = width - s.size()
+    left = total / 2
+    right = total - left
+    out = s
+    i = 0
+    while i < left {
+        out = pad + out
+        i += 1
     }
-    return pad.slice(0, needed) + s
+    i = 0
+    while i < right {
+        out = out + pad
+        i += 1
+    }
+    return out
 }
-
-/// Pad on the right, with the same rules as `pad_left`.
-pub fn pad_right(s: string, width: int, fill: string) -> string {
-    if fill.is_empty() {
-        throw Error(message: "pad_right: fill must not be empty")
-    }
-    needed = width - s.size()
-    if needed <= 0 {
-        return s
-    }
-    pad = ""
-    while pad.size() < needed {
-        pad = pad + fill
-    }
-    return s + pad.slice(0, needed)
-}
-
-/// The first character uppercased, the rest unchanged. ASCII only: the byte
-/// slice after the first character assumes a one-byte first character.
 pub fn capitalize(s: string) -> string {
     if s.is_empty() {
         return s
     }
-    return s.char_at(0).upper() + s.slice(1, s.size())
+    return s.slice(0, 1).upper() + s.slice(1, s.size())
 }
-
-/// True when the string is empty or contains only whitespace.
+pub fn title_case(s: string) -> string {
+    words = s.split(" ")
+    out: [string] = []
+    for w in words {
+        out.add(capitalize(w))
+    }
+    return out.join(" ")
+}
 pub fn is_blank(s: string) -> bool {
     return s.trim().is_empty()
 }
-
-/// Cut to at most `max` bytes. Raises when `max` is negative.
 pub fn truncate(s: string, max: int) -> string {
     if max < 0 {
-        throw Error(message: "truncate: max must not be negative")
+        throw Error(message: "truncate: negative max")
     }
     if s.size() <= max {
         return s
     }
     return s.slice(0, max)
 }
-
-/// Join a list of strings with `sep`; an empty list gives an empty string.
-pub fn join(xs: [string], sep: string) -> string {
-    if xs.len() == 0 {
-        return ""
+pub fn truncate_with(s: string, max: int, suffix: string) -> string {
+    if max < suffix.size() {
+        throw Error(message: "truncate_with: max smaller than suffix")
     }
+    if s.size() <= max {
+        return s
+    }
+    return s.slice(0, max - suffix.size()) + suffix
+}
+pub fn join(xs: [string], sep: string) -> string {
     return xs.join(sep)
 }
-
-/// The lines of `text`, without the trailing `\r` of CRLF input.
-pub fn split_lines(text: string) -> [string] {
-    return text.lines()
+pub fn split_lines(s: string) -> [string] {
+    return s.lines()
+}
+pub fn split(s: string, sep: string) -> [string] {
+    return s.split(sep)
+}
+pub fn reverse(s: string) -> string {
+    out = ""
+    i = s.size() - 1
+    while i >= 0 {
+        out = out + s.char_at(i)
+        i -= 1
+    }
+    return out
+}
+pub fn contains_substring(s: string, sub: string) -> bool {
+    return s.contains(sub)
+}
+pub fn starts_with(s: string, prefix: string) -> bool {
+    return s.starts_with(prefix)
+}
+pub fn ends_with(s: string, suffix: string) -> bool {
+    return s.ends_with(suffix)
+}
+pub fn find_index(s: string, sub: string) -> int {
+    return s.find(sub)
+}
+pub fn count_occurrences(s: string, sub: string) -> int {
+    return s.count(sub)
+}
+pub fn replace_all(s: string, old: string, new_text: string) -> string {
+    return s.replace(old, new_text)
+}
+pub fn remove_prefix(s: string, prefix: string) -> string {
+    if s.starts_with(prefix) {
+        return s.slice(prefix.size(), s.size())
+    }
+    return s
+}
+pub fn remove_suffix(s: string, suffix: string) -> string {
+    if s.ends_with(suffix) and suffix.size() <= s.size() {
+        return s.slice(0, s.size() - suffix.size())
+    }
+    return s
+}
+pub fn ensure_prefix(s: string, prefix: string) -> string {
+    if s.starts_with(prefix) {
+        return s
+    }
+    return prefix + s
+}
+pub fn ensure_suffix(s: string, suffix: string) -> string {
+    if s.ends_with(suffix) {
+        return s
+    }
+    return s + suffix
+}
+pub fn repeat(s: string, n: int) -> string {
+    if n < 0 {
+        throw Error(message: "repeat: negative count")
+    }
+    return s.repeat(n)
+}
+pub fn left(s: string, n: int) -> string {
+    if n < 0 {
+        throw Error(message: "left: negative count")
+    }
+    if n >= s.size() {
+        return s
+    }
+    return s.slice(0, n)
+}
+pub fn right(s: string, n: int) -> string {
+    if n < 0 {
+        throw Error(message: "right: negative count")
+    }
+    if n >= s.size() {
+        return s
+    }
+    return s.slice(s.size() - n, s.size())
+}
+pub fn substring(s: string, start: int, end: int) -> string {
+    if start < 0 or end < start or end > s.size() {
+        throw Error(message: "substring: invalid range")
+    }
+    return s.slice(start, end)
+}
+pub fn to_upper(s: string) -> string {
+    return s.upper()
+}
+pub fn to_lower(s: string) -> string {
+    return s.lower()
+}
+pub fn trim(s: string) -> string {
+    return s.trim()
+}
+pub fn word_count(s: string) -> int {
+    t = s.trim()
+    if t.is_empty() {
+        return 0
+    }
+    parts = t.split(" ")
+    n = 0
+    for p in parts {
+        if not p.is_empty() {
+            n += 1
+        }
+    }
+    return n
+}
+pub fn is_alpha(s: string) -> bool {
+    if s.is_empty() {
+        return false
+    }
+    i = 0
+    while i < s.size() {
+        c = s.byte_at(i)
+        if not ((c >= 65 and c <= 90) or (c >= 97 and c <= 122)) {
+            return false
+        }
+        i += 1
+    }
+    return true
+}
+pub fn is_digit(s: string) -> bool {
+    if s.is_empty() {
+        return false
+    }
+    i = 0
+    while i < s.size() {
+        c = s.byte_at(i)
+        if not (c >= 48 and c <= 57) {
+            return false
+        }
+        i += 1
+    }
+    return true
+}
+pub fn is_alnum(s: string) -> bool {
+    if s.is_empty() {
+        return false
+    }
+    i = 0
+    while i < s.size() {
+        c = s.byte_at(i)
+        if not ((c >= 65 and c <= 90) or (c >= 97 and c <= 122) or (c >= 48 and c <= 57)) {
+            return false
+        }
+        i += 1
+    }
+    return true
+}
+pub fn to_int_or(s: string, default: int) -> int {
+    try {
+        return s.to_int()
+    } catch e {
+        return default
+    }
+    return default
+}
+pub fn to_float_or(s: string, default: float) -> float {
+    try {
+        return s.to_float()
+    } catch e {
+        return default
+    }
+    return default
+}
+pub fn parse_int(s: string) -> int? {
+    try {
+        return s.to_int()
+    } catch e {
+        return none
+    }
+    return none
+}
+pub fn parse_float(s: string) -> float? {
+    try {
+        return s.to_float()
+    } catch e {
+        return none
+    }
+    return none
 }
