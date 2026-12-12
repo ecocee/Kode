@@ -9,3 +9,16 @@ print(base64_decode(base64_encode("café")))
 print(url_decode("a+b"))
 print(url_decode("caf%C3%A9"))
 print(hex_decode(hex_encode("café")))
+
+print(base64_decode(base64_encode("café")))
+try { print(base64_decode("ab=c")) } catch e { print("bad-padding-1: THREW") }
+try { print(base64_decode("a=bc")) } catch e { print("bad-padding-2: THREW") }
+try { print(base64_decode("abc")) } catch e { print("bad-length: THREW") }
+try { print(base64_decode("a!bc")) } catch e { print("bad-char: THREW") }
+try { print(url_decode("%")) } catch e { print("truncated-escape: THREW") }
+try { print(url_decode("%ZZ")) } catch e { print("bad-hex: THREW") }
+try { print(url_decode("%C0%80")) } catch e { print("overlong: THREW") }
+try { print(url_decode("%ED%A0%80")) } catch e { print("surrogate: THREW") }
+try { print(url_decode("%E2%82")) } catch e { print("truncated-utf8: THREW") }
+try { print(url_decode("%F4%90%80%80")) } catch e { print("out-of-range: THREW") }
+print(url_decode("%C3%A9"))

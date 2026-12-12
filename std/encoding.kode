@@ -94,6 +94,12 @@ pub fn base64_decode(s: string) -> string {
         c3 = s.char_at(i + 3)
         has2 = c2 != "="
         has3 = c3 != "="
+        if c2 == "=" and c3 != "=" {
+            throw Error(message: "base64_decode: invalid padding")
+        }
+        if c0 == "=" or c1 == "=" {
+            throw Error(message: "base64_decode: invalid padding")
+        }
         i0 = base64_index(c0)
         i1 = base64_index(c1)
         i2 = 0
