@@ -8,7 +8,7 @@ criterion, and the exact scope of Phase 1. It changes no compiler, runtime, ABI
 or language behaviour.
 
 Baseline: `main` at `93e7d0d`, 2026-12-10, macOS 27.2 arm64, rustc 1.97.1,
-Apple clang 21.0.0, `kode 0.3.11`.
+Apple clang 21.0.0, `kode 0.3.12`.
 
 ---
 
@@ -52,7 +52,7 @@ program.
 
 Benchmarks (`benchmarks/report.md`):
 
-- Provenance: source `ebfa358`, `kode 0.3.11`. **Older than this baseline**, so it
+- Provenance: source `ebfa358`, `kode 0.3.12`. **Older than this baseline**, so it
   must be regenerated before any performance claim.
 - Median wall clock: `fib` 4 ms vs C 59 ms (MIR inlining; not a language
   comparison), `loop_mod` 12 vs 12, `sieve` 31 vs 13 (2.41x), `mandel` 13 vs 11

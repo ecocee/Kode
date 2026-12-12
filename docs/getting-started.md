@@ -1,7 +1,7 @@
 # Getting started
 
 This walks from an empty machine to a running HTTP service and a release binary
-you can copy to a server. Every command below was run against `kode 0.3.11` on
+you can copy to a server. Every command below was run against `kode 0.3.12` on
 macOS arm64 while writing the page; the outputs are the ones it printed.
 
 If you would rather read the language first, the [cheat sheet](cheatsheet.md) is
@@ -23,7 +23,7 @@ irm https://raw.githubusercontent.com/ecocee/Kode/main/setup.ps1 | iex
 
 The setup scripts install the compiler, install `clang`, and finish by running
 `kode doctor`. If you already have `clang` and a C linker, `install.sh` installs
-just the compiler. Pin a version with `--version 0.3.11`, upgrade with
+just the compiler. Pin a version with `--version 0.3.12`, upgrade with
 `--update`. Paths, checksums and offline installs are in
 [install.md](install.md).
 
@@ -47,8 +47,8 @@ newer and a C linker (`cc`, `gcc`, or MinGW-w64 `gcc` on Windows).
 
 ```console
 $ kode doctor
-kode 0.3.11 — toolchain check
-ok  compiler  kode 0.3.11
+kode 0.3.12 — toolchain check
+ok  compiler  kode 0.3.12
 ok    target  macos-aarch64 (arm64-apple-macosx11.0.0)
 ok   backend  clang (system): Apple clang version 21.0.0
 ok    linker  cc (system): Apple clang version 21.0.0
