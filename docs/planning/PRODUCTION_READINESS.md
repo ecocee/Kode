@@ -81,29 +81,20 @@ Finding: PR-02 landed the scalable descriptor (layout v3, ADR 0050). The
 64th-field leak and the 65+ shift panic are fixed; `E0237` is retired for
 classes and enum payloads.
 
-### 2.2 ABI validation gap (reproduced)
+### 2.2 ABI validation gap (closed)
 
 The pre-weak runtime (commit `fa2ca52`, class fields at offset 24) and the
-current runtime (fields at offset 40) publish the **same** layout tag:
+current runtime (fields at offset 40) used to publish the **same** layout tag:
 
 ```text
 kode-layout/abi=0006/list=list-v1/len=16/cap=24/data=32/hdr=16
 ```
 
-A program built with the current compiler against the old archive:
-
-```text
-KODE_RT_LIB=/tmp/kode-old/target/debug/libkode_rt.a \
-  kode build /tmp/classprog.kode -o /tmp/classprog_old
-# build exit 0 — the archive was accepted
-
-/tmp/classprog_old
-# Bus error: 10 (SIGBUS, exit 138)
-```
-
-The same program against the current archive prints `x y` and exits 0. The
-compiler cannot tell the two layouts apart, so a stale archive links and the
-binary dies at run time. This is the highest-priority Phase 1 fix.
+That gap is closed. The published tag now covers the class base, weak fields,
+list offsets and map layout (`kode-target::LAYOUT_TAG`), and `kode build`
+compares it exactly before linking. `crates/kode-cli/tests/runtime_abi.rs`
+drives the real build path with `KODE_RT_LIB` and checks that both an old record
+and an untagged archive are refused.
 
 ---
 
@@ -117,7 +108,7 @@ Owner: `agent` = implementation task; `maintainer` = decision or gate.
 
 | ID | Area | Issue | Sev | Evidence | Owner | Verification | Phase | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PR-01 | ABI | Layout tag covers list/header only; class base and weak fields are not encoded, so a stale archive is accepted | Critical | §2.2: old archive accepted, SIGBUS | agent | Tag encodes class/weak/list/map offsets; an old-archive fixture is refused; new-build test | 1 | **Open (reproduced)** |
+| PR-01 | ABI | Layout tag covers list/header only; class base and weak fields are not encoded, so a stale archive is accepted | Critical | §2.2: old archive accepted, SIGBUS | agent | Tag encodes class/weak/list/map offsets; an old-archive fixture is refused; new-build test | 1 | **Done (layout tag v3; `runtime_abi` test)** |
 | PR-02 | Memory | Reference mask is one `i64`; a class is capped at 63 fields by `E0237` | Medium | §2.1 | agent | Scalable descriptor; 62/63/64/65 plus 1,000-field tests; no cap | 1 | **Done (layout v3)** |
 | PR-03 | MIR | MIR ownership/retain-release verifier (states, balance, ABI contract) | High | audit M7; `verify.rs` extended | agent | Verifier rejects seeded imbalance and invalid state; full suite green | 1 | **Done (PR #37)** |
 | PR-04 | CI | Sanitizer coverage (ASan, UBSan, TSan) via KODE_SANITIZE and scripts/sanitize.sh | High | scripts/sanitize.sh; ci.yml sanitize job | agent | ASan/UBSan/TSan conformance green on macOS; CI job added (Linux) | 1 | **Done (PR follow-up)** |
