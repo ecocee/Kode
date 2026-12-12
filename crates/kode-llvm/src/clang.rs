@@ -88,7 +88,19 @@ pub fn compile_ir_for(
     let tool = Codegen::resolve();
     let program = tool.program.display().to_string();
     let mut cmd = Command::new(&tool.program);
-    cmd.args(tool.args(OptLevel::from_flag(opt_flag), &ll, object, target));
+    let mut args = tool.args(OptLevel::from_flag(opt_flag), &ll, object, target);
+    if let Ok(san) = std::env::var("KODE_SANITIZE") {
+        for s in san.split(',') {
+            let s = s.trim();
+            if !s.is_empty() {
+                args.push(format!("-fsanitize={s}").into());
+            }
+        }
+        // Keep debug info so sanitizer reports are useful.
+        args.push("-g".into());
+        args.push("-fno-omit-frame-pointer".into());
+    }
+    cmd.args(args);
     // A missing or non-executable code generator must be reported as such, never
     // as a child that "ran" and rejected the IR with exit status 127.
     kode_toolchain::force_fork_exec(&mut cmd);

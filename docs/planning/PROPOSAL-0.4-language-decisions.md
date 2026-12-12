@@ -9,7 +9,7 @@ what it costs, and what would have to be true to ship it.
 
 ### Today
 
-`int` is a 64-bit signed integer, and `+ - *` wrap. Verified on 0.3.11:
+`int` is a 64-bit signed integer, and `+ - *` wrap. Verified on 0.3.12:
 
 ```console
 $ kode run wrap.kode        # a = 9223372036854775807

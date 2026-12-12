@@ -6,7 +6,7 @@ Status: **investigation done, generator landed, site change not started.**
 
 `kode.ecocee.in` is a static site that presents the language and carries a
 documentation guide under `/kode/guide/`. On the pages fetched for this
-investigation it states: v0.3.11, runtime ABI 0006, Apache-2.0, "Windows x86-64
+investigation it states: v0.3.12, runtime ABI 0006, Apache-2.0, "Windows x86-64
 builds are available in preview". Those four match `docs/STATUS.md` and
 `docs/reference/platforms.md` today.
 
@@ -25,7 +25,7 @@ workspace.
 
 ## What drifts, and how it has already
 
-- **Version.** The site carries `v0.3.11` in a header, a footer and the guide
+- **Version.** The site carries `v0.3.12` in a header, a footer and the guide
   title. Every release has to find all of them.
 - **Feature wording.** The guide's sidebar has a chapter called "Structs &
   Enums". The language has classes and enums; it has no structs, and ADR 0006

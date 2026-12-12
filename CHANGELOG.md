@@ -7,6 +7,14 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ### Added
 
+### Changed
+
+### Fixed
+
+## 0.3.12 — 2026-12-12
+
+### Added
+
 - **Directory traversal: `read_dir`, `is_file`, `is_dir`.** Before this a program
   could read and write one file but not list a directory, so a scanner had to run
   `find` or PowerShell through `exec` and parse text. `read_dir(path)` returns the

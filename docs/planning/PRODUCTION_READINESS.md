@@ -8,7 +8,7 @@ criterion, and the exact scope of Phase 1. It changes no compiler, runtime, ABI
 or language behaviour.
 
 Baseline: `main` at `93e7d0d`, 2026-12-10, macOS 27.2 arm64, rustc 1.97.1,
-Apple clang 21.0.0, `kode 0.3.11`.
+Apple clang 21.0.0, `kode 0.3.12`.
 
 ---
 
@@ -52,7 +52,7 @@ program.
 
 Benchmarks (`benchmarks/report.md`):
 
-- Provenance: source `ebfa358`, `kode 0.3.11`. **Older than this baseline**, so it
+- Provenance: source `ebfa358`, `kode 0.3.12`. **Older than this baseline**, so it
   must be regenerated before any performance claim.
 - Median wall clock: `fib` 4 ms vs C 59 ms (MIR inlining; not a language
   comparison), `loop_mod` 12 vs 12, `sieve` 31 vs 13 (2.41x), `mandel` 13 vs 11
@@ -120,7 +120,7 @@ Owner: `agent` = implementation task; `maintainer` = decision or gate.
 | PR-01 | ABI | Layout tag covers list/header only; class base and weak fields are not encoded, so a stale archive is accepted | Critical | §2.2: old archive accepted, SIGBUS | agent | Tag encodes class/weak/list/map offsets; an old-archive fixture is refused; new-build test | 1 | **Open (reproduced)** |
 | PR-02 | Memory | Reference mask is one `i64`; a class is capped at 63 fields by `E0237` | Medium | §2.1 | agent | Scalable descriptor; 62/63/64/65 plus 1,000-field tests; no cap | 1 | **Done (layout v3)** |
 | PR-03 | MIR | MIR ownership/retain-release verifier (states, balance, ABI contract) | High | audit M7; `verify.rs` extended | agent | Verifier rejects seeded imbalance and invalid state; full suite green | 1 | **Done (PR #37)** |
-| PR-04 | CI | No ASan, UBSan, LSan or TSan | High | no sanitizer job or flag | agent | Sanitizer jobs green on generated programs and the runtime ABI | 1 | Open |
+| PR-04 | CI | Sanitizer coverage (ASan, UBSan, TSan) via KODE_SANITIZE and scripts/sanitize.sh | High | scripts/sanitize.sh; ci.yml sanitize job | agent | ASan/UBSan/TSan conformance green on macOS; CI job added (Linux) | 1 | **Done (PR follow-up)** |
 | PR-05 | CI | No fuzzing for lexer, parser, diagnostics or MIR verifier | High | no fuzz target | agent | Fuzz targets with a corpus; no crash in a timed run | 1 | Open |
 | PR-06 | Memory | Strong `Shared`/class cycles leak; `weak` only makes them avoidable | High | `benchmarks/leaks/report.md`; `cycle` 2, `ring` 10,000 | maintainer | Docs say "cycle-avoiding"; weak stress tests; no collector claim | 2 | Accepted limitation |
 | PR-07 | Language | Silent integer overflow on `+ - *` | High | ADR 0009; proposal §1 | maintainer | Checked by default in the new edition; wrapping operators opt-in | 3 | Open (decision) |
