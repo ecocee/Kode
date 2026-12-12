@@ -1,0 +1,3 @@
+import "std/http"
+
+print("ok")

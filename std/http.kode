@@ -1,0 +1,24 @@
+/// HTTP helpers composed over the `http_get`, `http_post` and `http_request`
+/// runtime functions.
+///
+/// This is Kode source (ADR 0056). The network primitives are runtime
+/// functions; the functions below are ordinary Kode code.
+///
+///     import "std/http"
+///     r = fetch("http://example.com/")
+///     print(r.status, r.body.len())
+pub fn fetch(url: string) -> HttpResponse {
+    return http_get(url)
+}
+pub fn post(url: string, content_type: string, body: string) -> HttpResponse {
+    return http_post(url, content_type, body)
+}
+pub fn status(r: HttpResponse) -> int {
+    return r.status
+}
+pub fn body(r: HttpResponse) -> string {
+    return r.body
+}
+pub fn ok(r: HttpResponse) -> bool {
+    return r.status >= 200 and r.status < 300
+}

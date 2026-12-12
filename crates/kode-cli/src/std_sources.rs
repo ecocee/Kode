@@ -18,6 +18,7 @@ pub static MODULES: &[(&str, &str)] = &[
         "std/collections",
         include_str!("../../../std/collections.kode"),
     ),
+    ("std/http", include_str!("../../../std/http.kode")),
     ("std/json", include_str!("../../../std/json.kode")),
     ("std/time", include_str!("../../../std/time.kode")),
 ];
