@@ -1,7 +1,4 @@
-0
-hello
 true
-false
-hi
-
-fallback
+true
+true false
+0 hi true

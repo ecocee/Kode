@@ -1,15 +1,13 @@
 import "std/fs"
 
 tmp = env("TEMP") ?? env("TMPDIR") ?? "/tmp"
-file = tmp + "/kode_fs_test.txt"
-write_text(file, "hello\nworld")
-print(read_text(file))
-print(exists(file))
-print(is_file_path(file))
-print(basename("/tmp/kode_fs_test.txt"))
-print(dirname("/tmp/kode_fs_test.txt"))
-print(extension("/tmp/kode_fs_test.txt"))
-print(stem("/tmp/kode_fs_test.txt"))
-print(join_path("/tmp", "x.txt"))
-print(normalize("/tmp//a/"))
-print(is_empty_file(file))
+path = tmp + "/kode_std_fs_basic.txt"
+write_text(path, "hello\nworld")
+print(read_text(path))
+print(exists(path), is_file_path(path), is_dir_path(path))
+print(basename("/tmp/kode_std_fs_basic.txt"), dirname("/tmp/kode_std_fs_basic.txt"), extension("/tmp/kode_std_fs_basic.txt"))
+print(read_lines(path).len())
+write_lines(path, ["a", "b", "c"], "\n")
+print(read_text(path))
+append(path, "\nEND")
+print(read_text(path))

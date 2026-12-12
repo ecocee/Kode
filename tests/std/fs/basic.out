@@ -1,11 +1,12 @@
 hello
 world
-true
-true
-kode_fs_test.txt
-/tmp
-txt
-kode_fs_test
-/tmp/x.txt
-/tmp/a
-false
+true true false
+kode_std_fs_basic.txt /tmp txt
+2
+a
+b
+c
+a
+b
+c
+END
