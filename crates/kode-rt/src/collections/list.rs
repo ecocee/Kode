@@ -265,16 +265,9 @@ pub extern "C" fn kode_bytes_new(n: i64) -> *mut Header {
         if n < 0 {
             fatal(&format!("a byte buffer cannot have {n} bytes"));
         }
-        // Reserve before the object header: a size that cannot be represented
-        // or allocated is a runtime error, not a Rust abort in `vec!`.
-        let mut v = Vec::new();
-        if v.try_reserve_exact(n as usize).is_err() {
-            fatal(&format!("out of memory (allocating {n} bytes)"));
-        }
-        v.resize(n as usize, 0);
         let p = alloc_object(SIZE, LIST | PACKED1);
         let r = Raw(p);
-        let mut v = ManuallyDrop::new(v);
+        let mut v = ManuallyDrop::new(vec![0u8; n as usize]);
         *r.ptr() = v.as_mut_ptr() as *mut u64;
         *r.len() = v.len() as i64;
         *r.cap() = v.capacity() as i64;

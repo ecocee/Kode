@@ -30,7 +30,6 @@ fn temp_file(name: &str, src: &str) -> PathBuf {
 struct Run {
     stdout: String,
     stderr: String,
-    code: Option<i32>,
     ok: bool,
 }
 
@@ -63,7 +62,6 @@ fn run(name: &str, src: &str) -> Run {
     Run {
         stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
         stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
-        code: out.status.code(),
         ok: out.status.success(),
     }
 }
@@ -227,50 +225,4 @@ print(boom())
         "the runtime's error message should reach stderr: {}",
         r.stderr
     );
-}
-
-#[test]
-fn huge_repeat_and_byte_buffer_report_runtime_errors() {
-    if !have_clang() {
-        eprintln!("skipping huge allocations: no clang on PATH");
-        return;
-    }
-    let cases = [
-        (
-            "repeat_overflow",
-            "print(\"ab\".repeat(4611686018427387904).size())\n",
-        ),
-        (
-            "repeat_huge",
-            // 4 EiB is above every 64-bit user address space, so the allocator
-            // must refuse it even where overcommit is allowed.
-            "print(\"a\".repeat(4611686018427387904).size())\n",
-        ),
-        (
-            "bytes_huge",
-            "b = bytes(4611686018427387904)\nprint(b.size())\n",
-        ),
-    ];
-    for (name, src) in cases {
-        let r = run(name, src);
-        assert_eq!(
-            r.code,
-            Some(1),
-            "`{name}` must exit 1, not {:?}:\n{}",
-            r.code,
-            r.stderr
-        );
-        assert!(
-            r.stderr.contains("kode: runtime error:"),
-            "`{name}` did not report a Kode runtime error:\n{}",
-            r.stderr
-        );
-        for rust_message in ["panicked", "capacity overflow", "memory allocation of"] {
-            assert!(
-                !r.stderr.contains(rust_message),
-                "`{name}` reported `{rust_message}` instead of a Kode error:\n{}",
-                r.stderr
-            );
-        }
-    }
 }

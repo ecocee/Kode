@@ -55,12 +55,7 @@ pub fn live_objects() -> i64 {
 }
 
 pub fn layout(size: usize) -> Layout {
-    // A layout above `isize::MAX` is a request the allocator cannot satisfy.
-    // Report it like any other allocation failure instead of panicking in Rust.
-    match Layout::from_size_align(size, 8) {
-        Ok(l) => l,
-        Err(_) => crate::core::error::fatal(&format!("out of memory (allocating {size} bytes)")),
-    }
+    Layout::from_size_align(size, 8).expect("object too large")
 }
 
 /// Allocate zeroed memory with a header (refcount 1).

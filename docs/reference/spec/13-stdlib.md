@@ -44,9 +44,6 @@ loop appends many pieces, push them into a builder and call `build()` once.
 | `s.to_int()` `s.to_float()` | raise an error if the text is not a number |
 | `chr(n)` | the character with that code; raises an error unless `0 <= n <= 1114111` and `n` is not a surrogate |
 
-A `bytes(n)` buffer or a `s.repeat(n)` result that is too large or cannot be
-allocated stops with a runtime error.
-
 | Lists and maps | |
 |---|---|
 | `xs.sort()` | for `[int]`, `[float]`, `[string]` |
