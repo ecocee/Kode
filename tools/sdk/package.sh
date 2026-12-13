@@ -123,6 +123,34 @@ else
 fi
 chmod +x "$output/bin/kode" "$output/bin/kode-codegen" "$output/bin/ld64.lld"
 
+# A macOS binary records the library search path it was linked with about. For a
+# tool built from a scratch build tree that path is an absolute directory (for
+# example /private/tmp/llvm-hdr-build/lib), so the packaged copy would stop
+# loading libLLVM as soon as the build tree is deleted. Replace every absolute
+# rpath with one that is relative to the binary, so the SDK works wherever it is
+# unpacked.
+relocatable() {
+  tool=$1
+  [ "$(uname -s)" = Darwin ] || return 0
+  command -v install_name_tool >/dev/null 2>&1 || return 0
+  otool -l "$tool" | grep -q LC_RPATH || return 0
+  otool -l "$tool" | awk '/LC_RPATH/{f=1} f&&/path /{print $2; f=0}' |
+  while read -r rpath; do
+    case "$rpath" in
+      '@loader_path/'*|'@executable_path/'*) continue ;;
+    esac
+    install_name_tool -delete_rpath "$rpath" "$tool" 2>/dev/null || true
+  done
+  otool -l "$tool" | grep -q '@loader_path/../lib' ||
+    install_name_tool -add_rpath '@loader_path/../lib' "$tool"
+  # Editing a Mach-O file voids its code signature; an ad-hoc signature keeps
+  # macOS from killing the tool on a machine with a strict policy.
+  codesign --force --sign - "$tool" >/dev/null 2>&1 || true
+}
+relocatable "$output/bin/kode"
+relocatable "$output/bin/kode-codegen"
+relocatable "$output/bin/ld64.lld"
+
 # One LLD binary serves three flavours, chosen by the name it is invoked under.
 # Mach-O needs `ld64.lld`; ELF and PE packs link with `ld.lld` and `lld-link`.
 # They are hard links to the same bytes, so the SDK carries one copy of LLD.
