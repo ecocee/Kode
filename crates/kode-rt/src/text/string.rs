@@ -1,5 +1,6 @@
 //! Strings: `[rc][kind = STR][length][bytes...]`.
 
+use crate::core::error::fatal;
 use crate::core::object::{alloc_object, free_object, Header, STR};
 
 const HEADER: usize = 24;
@@ -27,6 +28,43 @@ pub fn from_bytes(b: &[u8]) -> *mut Header {
         let p = alloc_object(HEADER + b.len(), STR);
         *((p as *mut i64).add(2)) = b.len() as i64;
         std::ptr::copy_nonoverlapping(b.as_ptr(), data(p), b.len());
+        p
+    }
+}
+
+fn repeat_too_large(n: usize, len: usize) -> ! {
+    fatal(&format!(
+        "the repeated string is too large ({n} copies of {len} bytes)"
+    ))
+}
+
+/// Build a string that contains `b` repeated `n` times.
+///
+/// The result size is checked before allocating, so an oversized result is a
+/// runtime error and not a Rust panic. The bytes are written into the string
+/// directly, so no intermediate `String` doubles the peak memory.
+pub fn from_repeated(b: &[u8], n: usize) -> *mut Header {
+    let Some(len) = b.len().checked_mul(n) else {
+        repeat_too_large(n, b.len());
+    };
+    let Some(size) = len.checked_add(HEADER) else {
+        repeat_too_large(n, b.len());
+    };
+    unsafe {
+        let p = alloc_object(size, STR);
+        *((p as *mut i64).add(2)) = len as i64;
+        let out = data(p);
+        if len > 0 {
+            std::ptr::copy_nonoverlapping(b.as_ptr(), out, b.len());
+            let mut written = b.len();
+            // Copy the part already written. The destination starts at or after
+            // the source, so the ranges never overlap.
+            while written < len {
+                let chunk = written.min(len - written);
+                std::ptr::copy_nonoverlapping(out, out.add(written), chunk);
+                written += chunk;
+            }
+        }
         p
     }
 }
