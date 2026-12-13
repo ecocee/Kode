@@ -58,9 +58,20 @@ pub fn layout(size: usize) -> Layout {
     Layout::from_size_align(size, 8).expect("object too large")
 }
 
+/// The layout for an allocation whose size may come from the program.
+///
+/// `bytes(n)` and `s.repeat(n)` pass a user-controlled size, so a request above
+/// `isize::MAX` must become a runtime error instead of a Rust panic.
+fn alloc_layout(size: usize) -> Layout {
+    match Layout::from_size_align(size, 8) {
+        Ok(l) => l,
+        Err(_) => crate::core::error::fatal(&format!("out of memory (allocating {size} bytes)")),
+    }
+}
+
 /// Allocate zeroed memory with a header (refcount 1).
 pub unsafe fn alloc_object(size: usize, kind: i64) -> *mut Header {
-    let l = layout(size);
+    let l = alloc_layout(size);
     let p = alloc_zeroed(l) as *mut Header;
 
     if p.is_null() {
