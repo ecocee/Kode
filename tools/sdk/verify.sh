@@ -41,6 +41,20 @@ for alias in ld.lld lld-link; do
   [ -e "$sdk/bin/$alias" ] || fail "bin/$alias is missing (ELF/PE linking needs it)"
 done
 
+# --- a packaged tool finds its library after the tree moves -----------------
+# A macOS tool linked against a build tree records that tree as an absolute
+# rpath; the copy then fails to load libLLVM once the tree is gone. The SDK
+# ships the library beside the tools, so only relative paths are allowed here.
+if [ "$(uname -s)" = Darwin ] && command -v otool >/dev/null 2>&1; then
+  for tool in bin/kode bin/kode-codegen bin/ld64.lld; do
+    absolute=$(otool -l "$sdk/$tool" 2>/dev/null |
+      awk '/LC_RPATH/{f=1} f&&/path /{print $2; f=0}' |
+      grep -v -e '^@loader_path/' -e '^@executable_path/' || true)
+    [ -z "$absolute" ] ||
+      fail "$tool looks for its libraries in $absolute, which is outside the SDK"
+  done
+fi
+
 # --- the record the compiler and every pack must agree on ------------------
 [ -f "$sdk/VERSION" ] || fail "VERSION is missing"
 abi=$(sed -n 's/^runtime abi *//p' "$sdk/VERSION" | head -1)
