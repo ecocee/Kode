@@ -21,6 +21,10 @@ language: a patch release fixes bugs, a minor release may add syntax.
   argument aborted (exit 134); the invalid bytes now become U+FFFD, as they do in
   `read_dir` (`crates/kode-cli/tests/robustness.rs`,
   `crates/kode-llvm/tests/runtime_semantics.rs`).
+- **`s.repeat(n)` and `bytes(n)` report a runtime error instead of aborting.**
+  A result that overflows, exceeds the platform allocation limit, or cannot be
+  allocated now prints `kode: runtime error: ...` and exits 1. Before, Rust
+  panicked with `capacity overflow` or aborted in `handle_alloc_error`.
 - **The string helpers count characters, not bytes.** `reverse`, `capitalize`,
   `left`, `right`, `substring`, `truncate` and `truncate_with` now handle
   multibyte UTF-8 text. Before, `reverse("café")` indexed past the byte length.

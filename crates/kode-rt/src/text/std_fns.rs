@@ -7,7 +7,7 @@ use crate::collections::list::{kode_list_new, kode_list_push};
 use crate::core::error::{fatal, throw_msg};
 use crate::core::object::Header;
 use crate::system::clock_time;
-use crate::text::string::{bytes, from_bytes};
+use crate::text::string::{bytes, from_bytes, from_repeated};
 
 unsafe fn text<'a>(p: *const Header) -> &'a str {
     std::str::from_utf8_unchecked(bytes(p))
@@ -274,7 +274,7 @@ pub unsafe extern "C" fn kode_str_replace(
 /// `s` must be a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_str_repeat(s: *const Header, n: i64) -> *mut Header {
-    from_bytes(text(s).repeat(n.max(0) as usize).as_bytes())
+    from_repeated(bytes(s), n.max(0) as usize)
 }
 
 /// # Safety

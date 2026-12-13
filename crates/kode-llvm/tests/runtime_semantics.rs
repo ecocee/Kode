@@ -31,6 +31,7 @@ fn temp_file(name: &str, src: &str) -> PathBuf {
 struct Run {
     stdout: String,
     stderr: String,
+    code: Option<i32>,
     ok: bool,
 }
 
@@ -68,6 +69,7 @@ fn run_with_args(name: &str, src: &str, args: &[&OsStr]) -> Run {
     Run {
         stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
         stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        code: out.status.code(),
         ok: out.status.success(),
     }
 }
@@ -255,4 +257,51 @@ fn a_non_utf8_argument_reaches_args_with_a_replacement_character() {
         "the program reported runtime problems:\n{}",
         r.stderr
     );
+}
+
+#[test]
+fn huge_repeat_and_byte_buffer_report_runtime_errors() {
+    if !have_clang() {
+        eprintln!("skipping huge allocations: no clang on PATH");
+        return;
+    }
+    // 2^62 bytes is above every 64-bit user address space. Two copies also
+    // exceed isize::MAX, so the three cases cover both the layout limit and a
+    // representable size the allocator cannot satisfy.
+    let cases = [
+        (
+            "repeat_overflow",
+            "print(\"ab\".repeat(4611686018427387904).size())\n",
+        ),
+        (
+            "repeat_huge",
+            "print(\"a\".repeat(4611686018427387904).size())\n",
+        ),
+        (
+            "bytes_huge",
+            "b = bytes(4611686018427387904)\nprint(b.size())\n",
+        ),
+    ];
+    for (name, src) in cases {
+        let r = run(name, src);
+        assert_eq!(
+            r.code,
+            Some(1),
+            "`{name}` must exit 1, not {:?}:\n{}",
+            r.code,
+            r.stderr
+        );
+        assert!(
+            r.stderr.contains("kode: runtime error:"),
+            "`{name}` did not report a Kode runtime error:\n{}",
+            r.stderr
+        );
+        for rust_message in ["panicked", "capacity overflow", "memory allocation of"] {
+            assert!(
+                !r.stderr.contains(rust_message),
+                "`{name}` reported `{rust_message}` instead of a Kode error:\n{}",
+                r.stderr
+            );
+        }
+    }
 }
