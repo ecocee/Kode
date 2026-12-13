@@ -19,11 +19,11 @@ one command compiles it, and you get an executable with no VM, no garbage
 collector and no runtime to install beside it.
 
 <p align="center">
-  <a href="https://github.com/ecocee/Kode/releases/download/v0.3.12/kode-v0.3.12-macos-arm64.tar.gz"><img alt="Download Kode for macOS arm64" src="https://img.shields.io/badge/macOS-arm64-111827?style=for-the-badge&logo=apple&logoColor=white"></a>
-  <a href="https://github.com/ecocee/Kode/releases/download/v0.3.12/kode-v0.3.12-linux-x86_64.tar.gz"><img alt="Download Kode for Linux x86-64" src="https://img.shields.io/badge/Linux-x86__64-111827?style=for-the-badge&logo=linux&logoColor=white"></a>
+  <a href="https://github.com/ecocee/Kode/releases/download/v0.3.13/kode-v0.3.13-macos-arm64.tar.gz"><img alt="Download Kode for macOS arm64" src="https://img.shields.io/badge/macOS-arm64-111827?style=for-the-badge&logo=apple&logoColor=white"></a>
+  <a href="https://github.com/ecocee/Kode/releases/download/v0.3.13/kode-v0.3.13-linux-x86_64.tar.gz"><img alt="Download Kode for Linux x86-64" src="https://img.shields.io/badge/Linux-x86__64-111827?style=for-the-badge&logo=linux&logoColor=white"></a>
   <a href="https://github.com/ecocee/Kode/releases/latest/download/Kode-Setup.exe"><img alt="Download Kode-Setup.exe for Windows" src="https://img.shields.io/badge/Windows-Kode--Setup.exe-2563eb?style=for-the-badge&logo=windows&logoColor=white"></a>
 </p>
-<p align="center"><sub>Click to download a build, or use the one-line setup below. Linux also ships a <a href="https://github.com/ecocee/Kode/releases/download/v0.3.12/kode-v0.3.12-linux-x86_64.deb">.deb</a>. The Windows button always points at the latest release; the others carry this version in the file name. Windows is a preview target and the installer is unsigned, so SmartScreen will warn the first time.</sub></p>
+<p align="center"><sub>Click to download a build, or use the one-line setup below. Linux also ships a <a href="https://github.com/ecocee/Kode/releases/download/v0.3.13/kode-v0.3.13-linux-x86_64.deb">.deb</a>. The Windows button always points at the latest release; the others carry this version in the file name. Windows is a preview target and the installer is unsigned, so SmartScreen will warn the first time.</sub></p>
 
 ## Install
 
@@ -47,17 +47,30 @@ Check that it worked:
 
 ```console
 $ kode --version
-kode 0.3.12
+kode 0.3.13
 ```
 
 Already have clang and a C linker? Then `install.sh` (or `install.ps1` on
-Windows) installs just the compiler. Add `--version 0.3.12` to install a
+Windows) installs just the compiler. Add `--version 0.3.13` to install a
 specific release, `--update` to upgrade and `--uninstall` to remove it.
 Paths, checksums, offline installs and supported platforms are in
 [docs/guides/install.md](docs/guides/install.md).
 
 Every version, with its checksums and the Windows installer, is on the
 [releases page](https://github.com/ecocee/Kode/releases).
+
+## What's new in 0.3.13
+
+- **A non-UTF-8 argument is reported, not a crash.** `kode check` now refuses an
+  argument that is not UTF-8 with a usage error (exit 2) instead of panicking
+  (exit 101). A compiled program that receives one through `args()` gets U+FFFD
+  in place of each invalid sequence, the same rule `read_dir` uses, instead of
+  aborting.
+- **An oversized string or buffer request is a catchable error.** An
+  `s.repeat(n)` or `bytes(n)` that overflows or cannot be allocated now prints
+  `kode: runtime error: ...` and exits 1, instead of aborting the process.
+- **Documentation examples compile again.** Two examples the compiler rejects
+  were corrected, and the platform notes now match what CI actually ran.
 
 ## Hello, Kode
 
@@ -75,7 +88,7 @@ Run it:
 
 ```console
 $ kode run hello.kode
-hello, world
+hello, world!
 ```
 
 Or build a native executable:
@@ -84,7 +97,7 @@ Or build a native executable:
 $ kode build hello.kode -o hello --release
 built hello
 $ ./hello
-hello, world
+hello, world!
 ```
 
 ## Commands
@@ -189,4 +202,4 @@ third-party code, so ship
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) with them. "Kode" and "Ecocee"
 are trademarks; see [TRADEMARKS.md](TRADEMARKS.md).
 
-<p align="center"><sub>Kode 0.3.12 · runtime ABI 0006 · made by <a href="https://github.com/ecocee">Ecocee</a></sub></p>
+<p align="center"><sub>Kode 0.3.13 · runtime ABI 0006 · made by <a href="https://github.com/ecocee">Ecocee</a></sub></p>

@@ -93,9 +93,10 @@ installs. `gcc` (or another `cc`) is needed for linking only.
 
 ### Windows
 
-Windows is a preview target: the compiler builds and links through MinGW-w64, but
-no released artifact exists. It has built, linked and run programs on GitHub's
-`windows-latest` runner; it has never been run by hand on a user's machine, and the
+Windows is a preview target: the compiler builds and links through MinGW-w64, and
+every release publishes a Windows archive. It has built, linked and run programs
+on GitHub's `windows-latest` runner; it has never been run by hand on a user's
+machine, and the
 standalone Windows SDK does not link with TLS yet (see `docs/guides/toolchain.md`).
 Follow `docs/reference/windows.md`:
 
@@ -163,9 +164,12 @@ arm64 Linux gate has to run on a self-hosted arm64 runner instead.
   LSP end-to-end test interpolated a `C:\...` path into hand-built JSON, so the
   `didOpen` request was unparseable and the server (correctly) published no
   diagnostics. Clang now targets `x86_64-w64-mingw32`, every command runs on a
-  64 MB thread, and the harness sends a `/`-separated URI. The job has to turn
-  green before Windows leaves preview.
-- **Linux x86-64** was validated under Rosetta emulation only; see above.
+  64 MB thread, and the harness sends a `/`-separated URI. The job is green on
+  the 0.3.13 release commit; Windows stays in preview because no one has run a
+  released binary by hand on a Windows machine.
+- **Linux x86-64** is validated natively by the CI job `test (linux-x86_64)`.
+  The by-hand checks on the development machine ran under Rosetta emulation, so
+  local timings from them mean nothing; see above.
 - `exec` and the compiler's own clang/linker calls force the fork/exec path so a
   failed `exec` is reported as an error. On Windows there is no fork; `std`'s
   normal error reporting applies.

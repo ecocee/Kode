@@ -1,6 +1,6 @@
 # Status
 
-Kode 0.3.12 is an ahead-of-time compiler for a statically typed language. The
+Kode 0.3.13 is an ahead-of-time compiler for a statically typed language. The
 front end (lexer, parser, checker, MIR) is Rust; code generation is textual LLVM
 IR assembled by clang or by the bundled `kode-codegen`; compiled programs link a
 C-ABI runtime archive with reference-counted heap values. The development target
@@ -16,7 +16,7 @@ describes.
 <!-- generated:facts:begin -->
 | Measure | Value |
 | --- | --- |
-| Version | 0.3.12 |
+| Version | 0.3.13 |
 | Rust | 147 files, 42477 lines |
 | Kode in the port | 64 files, 13473 lines |
 | Kode in the port, examples and tests | 17622 lines |
@@ -42,7 +42,7 @@ describes.
 | Database | PostgreSQL client: SCRAM-SHA-256, opportunistic TLS, pooling | ADR 0033 |
 | Tooling | `run`, `build`, `check`, `test`, `fmt`, `explain`, `doctor`, `target`, `doc`, LSP | `crates/kode-cli/tests/` |
 | Packages | `kode.toml`, `kode.lock`, path dependencies, `add` / `remove` / `install` | ADR 0022, `tests/packages.rs` |
-| Targets | macOS arm64 and Linux x86-64 release artifacts; runtime packs for linux-aarch64 (gnu and musl), linux-x86_64, macos-arm64, windows-x86_64 | `tools/packs/`, `docs/reference/platforms.md` |
+| Targets | macOS arm64, Linux x86-64 and Windows x86-64 (preview) release artifacts; runtime packs for linux-aarch64 (gnu and musl), linux-x86_64, macos-arm64, windows-x86_64 | `tools/packs/`, `docs/reference/platforms.md` |
 
 ## Limits
 
