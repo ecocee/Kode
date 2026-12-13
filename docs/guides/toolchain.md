@@ -102,6 +102,15 @@ vars) reports both the code generator and the linker as bundled at version 21.1.
 The code generator is the only LLVM-facing binary; the linker shares `libLLVM.dylib`
 with it.
 
+## The packaged SDK is relocatable
+
+The tools find `libLLVM` through a path relative to themselves: the rpath is
+`@loader_path/../lib`, not the build directory they were compiled in. Move the SDK,
+or delete the LLVM build tree, and `bin/kode-codegen` and `bin/ld64.lld` still load
+`lib/libLLVM.dylib` from the SDK. `tools/sdk/package.sh` sets that path and signs
+the tool again. `tools/sdk/verify.sh` fails when a bundled macOS tool points
+anywhere outside the SDK.
+
 ## Reproducing the toolchain
 
 A clean checkout plus `tools/sdk/build.sh` builds the whole thing in one command.
