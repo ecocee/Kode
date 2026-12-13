@@ -110,7 +110,13 @@ pub unsafe extern "C" fn kode_is_dir(path: *const Header) -> i64 {
 
 #[no_mangle]
 pub extern "C" fn kode_args() -> *mut Header {
-    string_list(std::env::args().skip(1))
+    // `std::env::args` panics on an argument that is not UTF-8, which aborts the
+    // program. As in `read_dir`, an invalid byte becomes U+FFFD instead.
+    string_list(
+        std::env::args_os()
+            .skip(1)
+            .map(|arg| arg.to_string_lossy().into_owned()),
+    )
 }
 
 /// # Safety

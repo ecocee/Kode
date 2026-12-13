@@ -6,6 +6,7 @@
 //! values the reference backend produced for the same source (checked against
 //! `kode run` while writing these tests; the run-pass sweep covers the rest).
 
+use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -38,6 +39,10 @@ struct Run {
 /// retain/release fails the test. Building is a separate process so the
 /// linker's own warnings cannot be mistaken for the program's stderr.
 fn run(name: &str, src: &str) -> Run {
+    run_with_args(name, src, &[])
+}
+
+fn run_with_args(name: &str, src: &str, args: &[&OsStr]) -> Run {
     let path = temp_file(name, src);
     let dir = path.parent().unwrap().to_path_buf();
     let exe = dir.join("program");
@@ -56,6 +61,7 @@ fn run(name: &str, src: &str) -> Run {
         );
     }
     let out = Command::new(&exe)
+        .args(args)
         .env("KODE_LEAK_CHECK", "1")
         .output()
         .expect("run the built program");
@@ -225,6 +231,30 @@ print(boom())
     assert!(
         r.stderr.contains("kaboom"),
         "the runtime's error message should reach stderr: {}",
+        r.stderr
+    );
+}
+
+/// `args()` used `std::env::args`, which panics on an argument that is not UTF-8
+/// and aborts the program. The invalid byte now becomes U+FFFD, as in `read_dir`.
+#[cfg(unix)]
+#[test]
+fn a_non_utf8_argument_reaches_args_with_a_replacement_character() {
+    use std::os::unix::ffi::OsStrExt;
+    if !have_clang() {
+        eprintln!("skipping `args`: no clang on PATH");
+        return;
+    }
+    let r = run_with_args(
+        "args",
+        "for a in args() {\n    print(a)\n}\n",
+        &[OsStr::new("ok"), OsStr::from_bytes(b"caf\xe9")],
+    );
+    assert!(r.ok, "the program failed:\n{}", r.stderr);
+    assert_eq!(r.stdout, "ok\ncaf\u{FFFD}\n");
+    assert!(
+        r.stderr.trim().is_empty(),
+        "the program reported runtime problems:\n{}",
         r.stderr
     );
 }

@@ -15,6 +15,12 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ### Fixed
 
+- **An argument that is not UTF-8 no longer crashes.** `kode check $'caf\xe9.kode'`
+  panicked in `std::env::args` (exit 101); the compiler now refuses the argument
+  with a usage error (exit 2). A compiled program whose `args()` received such an
+  argument aborted (exit 134); the invalid bytes now become U+FFFD, as they do in
+  `read_dir` (`crates/kode-cli/tests/robustness.rs`,
+  `crates/kode-llvm/tests/runtime_semantics.rs`).
 - **`s.repeat(n)` and `bytes(n)` report a runtime error instead of aborting.**
   A result that overflows, exceeds the platform allocation limit, or cannot be
   allocated now prints `kode: runtime error: ...` and exits 1. Before, Rust

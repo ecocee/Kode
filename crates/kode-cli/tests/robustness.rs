@@ -92,6 +92,32 @@ fn a_non_utf8_file_is_a_diagnostic() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// An argument that is not UTF-8 (a file name in Latin-1, say) is refused like
+/// any other bad argument. `std::env::args` used to panic on it (exit 101).
+#[cfg(unix)]
+#[test]
+fn a_non_utf8_argument_is_a_usage_error() {
+    use std::os::unix::ffi::OsStrExt;
+    let out = Command::new(BIN)
+        .arg("check")
+        .arg(std::ffi::OsStr::from_bytes(b"caf\xe9.kode"))
+        .current_dir(root())
+        .output()
+        .expect("run kode");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(!err.contains("panicked"), "the compiler panicked:\n{err}");
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "expected the usage exit code, got {:?}:\n{err}",
+        out.status.code()
+    );
+    assert!(
+        err.contains("is not valid UTF-8"),
+        "the message has to say why:\n{err}"
+    );
+}
+
 /// Whatever bytes arrive, the answer is a diagnostic or a program, never a panic.
 #[test]
 fn arbitrary_bytes_never_abort() {

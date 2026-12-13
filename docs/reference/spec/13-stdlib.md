@@ -63,7 +63,7 @@ allocated stops with a runtime error.
 | `read_file(path)` `write_file(path, text)` | raise an error on failure |
 | `read_dir(path)` | `[string]`: every entry of the directory as a full path, sorted; raises an error when the directory cannot be read |
 | `is_file(path)` `is_dir(path)` | `bool`; a path that does not exist, and a symbolic link, are neither |
-| `args()` | program arguments: `kode run app.kode -- a b` gives `["a", "b"]` |
+| `args()` | program arguments: `kode run app.kode -- a b` gives `["a", "b"]`; in an argument that is not UTF-8, each invalid byte sequence becomes U+FFFD |
 | `env(name)` | `string?` |
 | `exit(code)` | |
 | `sleep(ms)` `now_ms()` | |
