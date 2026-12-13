@@ -108,10 +108,9 @@ driver, not the `-static` flag.
 ## What is not tested
 
 - A `windows-latest` CI job exists (GNU toolchain + MinGW-w64) and runs the full
-  suite, so the compiler and linker are exercised there. **That job has never
-  been confirmed green**, and the linked binaries are still mostly not run on
-  Windows by hand. Treat Windows as unverified until a green run is linked in
-  `docs/operations/releasing.md`.
+  suite, so the compiler and linker are exercised there. The job passed on the
+  0.3.13 release commit, but the linked binaries are still mostly not run on
+  Windows by hand. Treat Windows as a preview until that check is recorded here.
 - Cross-compiling *to* Windows from macOS/Linux needs a MinGW-w64 cross
   toolchain (`x86_64-w64-mingw32-gcc`) and `KODE_CC` set to it. The runtime
   archive is built for the host, so a cross build is not wired up yet.

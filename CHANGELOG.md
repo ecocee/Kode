@@ -7,11 +7,23 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ### Added
 
+### Changed
+
+### Fixed
+
+## 0.3.13 — 2026-12-13
+
+### Added
+
 - **Encoding decoders.** `std/encoding` gains `base64_decode`, `base64_index` and
   `url_decode`. Decoded bytes are checked as UTF-8, so invalid sequences are a
   catchable error instead of mojibake or a panic.
 
 ### Changed
+
+- **Documentation examples compile again.** Two examples the compiler rejects
+  were corrected, and the x86-64 validation note now says the native CI job ran
+  the compiler, not only an emulated container (#48).
 
 ### Fixed
 

@@ -5,7 +5,7 @@
     "docs/reference/platforms.md"
   ],
   "facts": {
-    "Version": "0.3.12",
+    "Version": "0.3.13",
     "Rust": "147 files, 42477 lines",
     "Kode in the port": "64 files, 13473 lines",
     "Kode in the port, examples and tests": "17622 lines",
@@ -73,7 +73,7 @@
     },
     {
       "area": "Targets",
-      "detail": "macOS arm64 and Linux x86-64 release artifacts; runtime packs for linux-aarch64 (gnu and musl), linux-x86_64, macos-arm64, windows-x86_64",
+      "detail": "macOS arm64, Linux x86-64 and Windows x86-64 (preview) release artifacts; runtime packs for linux-aarch64 (gnu and musl), linux-x86_64, macos-arm64, windows-x86_64",
       "evidence": "`tools/packs/`, `docs/reference/platforms.md`"
     }
   ],
