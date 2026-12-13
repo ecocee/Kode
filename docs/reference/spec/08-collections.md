@@ -42,7 +42,7 @@ evens = xs.filter(|x: int| x % 2 == 0)  # [2, 4]
 ```
 print([1, 2, 3])                 # [1, 2, 3]
 print(["a", "b"])               # ["a", "b"]
-print({"name": "Asha", "age": 3})   # {"name": "Asha", "age": 3}
+print({"name": "Asha", "city": "Pune"})   # {"name": "Asha", "city": "Pune"}
 print("xs: ${xs}")              # xs: [1, 2, 3]
 print([[1], [2, 3]])            # [[1], [2, 3]]
 ```
