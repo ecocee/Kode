@@ -1,0 +1,9 @@
+class Node {
+    parent: weak Node? = none
+}
+
+n = Node()
+n.parent = n
+print(n.parent != none)
+n = Node()
+print("done")

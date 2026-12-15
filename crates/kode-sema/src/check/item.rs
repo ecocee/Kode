@@ -110,7 +110,17 @@ impl Checker {
                 Some(Type::Fn(ps, Box::new(self.resolve_type(ret)?)))
             }
             TypeAnnKind::Task(inner) => Some(Type::Task(Box::new(self.resolve_type(inner)?))),
-            TypeAnnKind::Channel(inner) => Some(Type::Chan(Box::new(self.resolve_type(inner)?))),
+            TypeAnnKind::Channel(inner) => {
+                let t = self.resolve_type(inner)?;
+                if !Type::is_sendable(&t) {
+                    self.errors.push(
+                        Diagnostic::error("E0243", crate::types::CHANNEL_PAYLOAD_MESSAGE, ann.span)
+                            .with_help(crate::types::CHANNEL_PAYLOAD_HELP),
+                    );
+                    return None;
+                }
+                Some(Type::Chan(Box::new(t)))
+            }
             TypeAnnKind::Opt(inner) => {
                 let t = self.resolve_type(inner)?;
                 if !t.is_ref() && !matches!(t, Type::Int | Type::Float | Type::Bool) {

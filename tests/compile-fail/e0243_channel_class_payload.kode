@@ -1,0 +1,3 @@
+class Job { id: int }
+
+_jobs: Channel<Job> = channel()

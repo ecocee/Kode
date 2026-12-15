@@ -65,6 +65,9 @@ classes.kode	a method call `summary` on a value this slice cannot type
 classes.kode	a member read of `owner` on a value this slice cannot type
 classes.kode	a list whose elements this slice cannot type
 classes.kode	a `for` over a value this slice cannot type
+closure_many_captures.kode	a hole that is a `Int`
+closure_many_captures.kode	an expression of kind `Closure`
+closure_many_captures.kode	a call to `f`, which this slice cannot lower
 closures.kode	an expression of kind `Closure`
 closures.kode	a call to `greet`, which this slice cannot lower
 closures.kode	a call to `c`, which this slice cannot lower
@@ -265,6 +268,9 @@ request_response.kode	a call to `json_obj`, which this slice cannot lower
 request_response.kode	an assignment to something other than a name
 request_response.kode	a call to `json_map`, which this slice cannot lower
 request_response.kode	a call to `response`, which this slice cannot lower
+spawn_many_args.kode	a method call `len` on a value this slice cannot type
+spawn_many_args.kode	an expression of kind `Spawn`
+spawn_many_args.kode	an expression of kind `Await`
 stderr_stream.kode	a call to `stderr`, which this slice cannot lower
 stdlib_collections.kode	a method call `contains` on a value this slice cannot type
 stdlib_collections.kode	a method call `index_of` on a value this slice cannot type
@@ -330,4 +336,8 @@ variables_scope.kode	a read of `z`, which this slice cannot bind
 variables_scope.kode	statement `For`
 weak_after_free.kode	`parent` holding a `str`
 weak_after_free.kode	an expression of kind `None`
+weak_nested_drop.kode	a statement that is not a call
+weak_nested_drop.kode	an expression of kind `None`
 weak_parent.kode	an expression of kind `Unwrap`
+weak_self.kode	`parent` holding a `str`
+weak_self.kode	an expression of kind `None`

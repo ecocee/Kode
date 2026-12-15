@@ -1328,7 +1328,7 @@ impl Checker {
                         callee_span,
                     )
                     .with_help(
-                        "pass plain values and a channel, and return the result; a list, map or class can go through `Channel<T>` or `json.stringify`",
+                        "pass plain values and a channel, and return the result; encode a class, list or map as a string with JSON",
                     ),
                 );
                 return None;
@@ -2209,6 +2209,13 @@ impl Checker {
             self.errors.push(
                 Diagnostic::error("E0240", "this channel has no type yet", args[0].value.span)
                     .with_help("declare it first, for example `jobs: Channel<int> = channel()`"),
+            );
+            return Some(Type::Unit);
+        }
+        if !Type::is_sendable(&payload) {
+            self.errors.push(
+                Diagnostic::error("E0243", crate::types::CHANNEL_PAYLOAD_MESSAGE, args[0].value.span)
+                    .with_help(crate::types::CHANNEL_PAYLOAD_HELP),
             );
             return Some(Type::Unit);
         }

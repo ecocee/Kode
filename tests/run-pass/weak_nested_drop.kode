@@ -1,0 +1,17 @@
+class Parent {
+    kids: [Child] = []
+}
+
+class Child {
+    parent: weak Parent? = none
+}
+
+fn run() {
+    p = Parent()
+    c = Child(parent: p)
+    p.kids.add(c)
+    print(c.parent != none)
+}
+
+run()
+print("done")

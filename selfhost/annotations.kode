@@ -42,6 +42,26 @@ pub fn resolve_ann(ast: Ast, names: Names, diags: [Diag], id: int) -> Type {
     if kind == "TypeGeneric" {
         return resolve_generic(ast, names, diags, id)
     }
+    if kind == "TypeChannel" {
+        inner = ann_child(ast, names, diags, id)
+        if inner.kind == "invalid" {
+            return refused()
+        }
+        sendable = false
+        for kid in ast.nodes[id].kids {
+            if is_type_node(ast.nodes[kid].kind) {
+                sendable = ann_sendable(ast, kid)
+                break
+            }
+        }
+        if not sendable {
+            message = "a Channel<T> payload must be int, float, bool, string, or a channel of those; a class, list, map or function value cannot cross tasks"
+            diag_help(ast, diags, "E0243", message, id,
+                "send plain values, or encode the data as text with JSON")
+            return refused()
+        }
+        return type_any()
+    }
     if kind == "TypeOpt" {
         inner = ann_child(ast, names, diags, id)
         if not opt_item_ok(inner) {
@@ -102,6 +122,24 @@ fn opt_item_ok(t: Type) -> bool {
     }
     if t.kind == "string" or t.kind == "list" or t.kind == "map" or t.kind == "named" {
         return true
+    }
+    return false
+}
+
+/// Can the annotation inside `Channel<T>` cross a task boundary? Only the
+/// immutable scalars and strings, and a channel of those, are sendable (ADR 0057).
+fn ann_sendable(ast: Ast, id: int) -> bool {
+    kind = ast.nodes[id].kind
+    if kind == "TypeName" {
+        name = ast.attr_text(id, "name")
+        return name == "int" or name == "float" or name == "bool" or name == "string"
+    }
+    if kind == "TypeChannel" {
+        for kid in ast.nodes[id].kids {
+            if is_type_node(ast.nodes[kid].kind) {
+                return ann_sendable(ast, kid)
+            }
+        }
     }
     return false
 }

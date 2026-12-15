@@ -12,7 +12,7 @@ function can free anything, including the items inside a list or the fields of a
 | string | `[length][bytes...]` |
 | list | `[length][capacity][pointer to 8-byte items]`; a flag says whether the items are heap values |
 | map | `[pointer to the runtime map]` (string keys, insertion order); same flag for values |
-| class instance | `[refmask][fields...]`, 8 bytes per field; `refmask` says which fields are heap values |
+| class instance (also closures and `spawn` blocks) | `[refmask][weakmask][weak count][extra mask words past 64 slots][fields...]`, 8 bytes per field; the masks say which fields are heap and weak values |
 
 ## Rules (`crates/kode-mir/src/lower/mod.rs`)
 
@@ -42,9 +42,13 @@ object is left at the end. `cargo test` sets it for every run-pass program.
   cannot know which objects a program will hand to a task or a channel, so the mode cannot be
   chosen per object; a global "threads exist" switch let one thread read the count
   non-atomically while another updated it atomically, which is undefined behaviour.
-- Two objects that point at each other leak, because reference counting cannot see a cycle.
-  Measured with `KODE_LEAK_CHECK=1`: a two-object cycle leaks 2 objects, a ring of 10,000 leaks
-  10,000 (`benchmarks/leaks/report.md`). `weak` references are designed in
-  [ADR 0038](../adr/0038-weak-references.md) but not implemented; until then keep back-links out
-  of the object graph or break them by hand (`a.next = none`). `weak` makes a cycle avoidable —
-  it does not collect one that is already built from strong fields.
+- Two objects that point at each other with strong fields leak, because reference counting
+  cannot see a cycle. Measured with `KODE_LEAK_CHECK=1`: a two-object cycle leaks 2 objects, a
+  ring of 10,000 leaks 10,000 (`benchmarks/leaks/report.md`). `weak` fields (ADR 0038) let a
+  back-link avoid the cycle; they do not collect a cycle already built from strong fields.
+  During destruction the last strong release holds `DROPPING` and a weak-credit guard, so a
+  weak field that points to itself or a nested drop of a weak back-reference frees the shell
+  exactly once.
+- `Channel<T>` payloads are restricted at compile time to sendable values (`int`, `float`,
+  `bool`, `string`, nested channels), so two tasks never share a mutable list, map or class
+  (E0243, ADR 0057).

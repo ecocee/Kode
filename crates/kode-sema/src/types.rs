@@ -91,6 +91,17 @@ impl Type {
         matches!(self, Type::List(t) | Type::Map(t) if **t == Type::NoneT)
     }
 
+    /// Values that can cross a task boundary without sharing mutable state.
+    /// Strings are immutable; channels are internally synchronized. Everything
+    /// else is a mutable or shared reference and is rejected (ADR 0057).
+    pub fn is_sendable(t: &Type) -> bool {
+        match t {
+            Type::Int | Type::Float | Type::Bool | Type::Str => true,
+            Type::Chan(inner) => Type::is_sendable(inner),
+            _ => false,
+        }
+    }
+
     pub fn from_name(name: &str) -> Option<Type> {
         match name {
             "int" => Some(Type::Int),
@@ -164,6 +175,13 @@ pub fn ann_type(ann: &kode_syntax::ast::TypeAnn, checked: &crate::Checked) -> Op
         }
     }
 }
+
+/// The shared diagnostic text for `E0243`, used by the type annotation and
+/// channel-call checks so they always agree.
+pub const CHANNEL_PAYLOAD_MESSAGE: &str =
+    "a Channel<T> payload must be int, float, bool, string, or a channel of those; a class, list, map or function value cannot cross tasks";
+pub const CHANNEL_PAYLOAD_HELP: &str =
+    "send plain values, or encode the data as text with JSON";
 
 pub fn assignable(from: &Type, to: &Type) -> bool {
     if from == to {

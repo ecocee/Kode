@@ -1,0 +1,1 @@
+_jobs: Channel<fn(int) -> int> = channel()

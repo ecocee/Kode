@@ -423,10 +423,34 @@ impl<'a> Emitter<'a> {
                 let (clo, _) = self.operand(callee);
                 let code = self.tmp();
                 let ptr = self.tmp();
+                let hdr = self.tmp();
+                let kind = self.tmp();
+                let nf0 = self.tmp();
+                let nf = self.tmp();
+                let w0 = self.tmp();
+                let w1 = self.tmp();
+                let zero = self.tmp();
+                let words = self.tmp();
+                let off0 = self.tmp();
+                let off = self.tmp();
+                let base = self.tmp();
                 let field = self.tmp();
                 let fnptr = self.tmp();
                 let _ = writeln!(self.out, "  {ptr} = inttoptr i64 {clo} to ptr");
-                let _ = writeln!(self.out, "  {field} = getelementptr i8, ptr {ptr}, i64 40");
+                // Field 0 (the code pointer) starts after the scalable masks; its
+                // offset depends on the field count stored in the header.
+                let _ = writeln!(self.out, "  {hdr} = getelementptr i8, ptr {ptr}, i64 8");
+                let _ = writeln!(self.out, "  {kind} = load i64, ptr {hdr}, align 8");
+                let _ = writeln!(self.out, "  {nf0} = lshr i64 {kind}, 16");
+                let _ = writeln!(self.out, "  {nf} = and i64 {nf0}, 65535");
+                let _ = writeln!(self.out, "  {w0} = add i64 {nf}, 63");
+                let _ = writeln!(self.out, "  {w1} = lshr i64 {w0}, 6");
+                let _ = writeln!(self.out, "  {zero} = icmp eq i64 {w1}, 0");
+                let _ = writeln!(self.out, "  {words} = select i1 {zero}, i64 1, i64 {w1}");
+                let _ = writeln!(self.out, "  {off0} = sub i64 {words}, 1");
+                let _ = writeln!(self.out, "  {off} = shl i64 {off0}, 4");
+                let _ = writeln!(self.out, "  {base} = add i64 {off}, 40");
+                let _ = writeln!(self.out, "  {field} = getelementptr i8, ptr {ptr}, i64 {base}");
                 let _ = writeln!(self.out, "  {code} = load i64, ptr {field}, align 8");
                 let _ = writeln!(self.out, "  {fnptr} = inttoptr i64 {code} to ptr");
                 let mut vals = vec![clo.clone()];

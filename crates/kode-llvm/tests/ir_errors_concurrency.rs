@@ -62,19 +62,16 @@ print(await t)
 #[test]
 fn channels_use_the_runtime_channel_calls() {
     let text = ir("\
-class Msg {
-    text: string
-}
-ch: Channel<Msg> = channel()
-send(ch, Msg(text: \"a\"))
+ch: Channel<string> = channel()
+send(ch, \"a\" + \"b\")
 m = recv(ch)
 close(ch)
-print(m.text)
+print(m)
 ");
     assert!(text.contains("call i64 @\"kode_chan_new\"()"), "{text}");
     assert!(
         text.contains("call void @\"kode_chan_send\"(i64 %t") && text.contains(", i64 1)"),
-        "a class message is sent as a reference:\n{text}"
+        "a string message is sent as a reference:\n{text}"
     );
     assert!(text.contains("call i64 @\"kode_chan_recv\"(i64"), "{text}");
     assert!(

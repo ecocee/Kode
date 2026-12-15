@@ -19,6 +19,12 @@ const DETAILS: &[(&str, &str, &str, &str)] = &[
         "print([1, 2])\n// for a list of classes, loop and print a field",
     ),
     ("E0206", "A function that does not exist was called.", "prnt(\"hi\")", "print(\"hi\")"),
+    (
+        "E0243",
+        "A channel payload must be a sendable value: int, float, bool, string, or a channel of those. A class, list, map or function value is shared mutable state and cannot cross tasks; encode it as JSON text instead.",
+        "class Job {\n    id: int\n}\njobs: Channel<Job> = channel()",
+        "jobs: Channel<string> = channel()\n// send encoded JSON text and parse it in the worker",
+    ),
     ("E0207", "A function was called with the wrong number of arguments.", "fn f(a: int) -> int => a\nprint(f(1, 2))", "print(f(1))"),
     ("E0208", "An argument has the wrong type.", "fn f(a: int) -> int => a\nprint(f(\"x\"))", "print(f(1))"),
     ("E0209", "A condition must be a bool. Kode has no truthy or falsy values.", "x = 1\nif x {\n}", "if x != 0 {\n}"),

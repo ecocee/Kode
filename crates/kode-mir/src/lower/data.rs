@@ -967,6 +967,44 @@ impl<'a> Lowerer<'a> {
         40 + 16 * (words as i32 - 1)
     }
 
+    /// Allocate an object with the scalable mask layout (ADR 0050). Word 0 is
+    /// passed to `kode_obj_new_class`; later mask words are stored after the
+    /// header, reference words first, exactly as `construct` does for classes.
+    pub(crate) fn alloc_masked_object(
+        &mut self,
+        slots: i32,
+        ref_words: &[i64],
+        weak_words: &[i64],
+        class_id: i64,
+    ) -> LocalId {
+        let words = (slots as usize).max(1).div_ceil(64);
+        debug_assert!(ref_words.len() >= words && weak_words.len() >= words);
+        let p = self.new_temp(Ty::Ref);
+        self.emit(Inst::Call {
+            dst: Some(p),
+            callee: Callee::Rt(RtFn::ObjNewClass),
+            args: vec![
+                Operand::Int(slots as i64),
+                Operand::Int(ref_words[0]),
+                Operand::Int(class_id),
+                Operand::Int(weak_words[0]),
+            ],
+        });
+        for w in 1..words {
+            self.emit(Inst::Store {
+                base: Operand::Local(p),
+                offset: 40 + 8 * (w as i32 - 1),
+                value: Operand::Int(ref_words[w]),
+            });
+            self.emit(Inst::Store {
+                base: Operand::Local(p),
+                offset: 40 + 8 * ((words - 1) as i32) + 8 * (w as i32 - 1),
+                value: Operand::Int(weak_words[w]),
+            });
+        }
+        p
+    }
+
     pub(crate) fn construct(&mut self, e: &Expr, ci: usize, args: &[Arg]) -> V {
         let checked = self.checked;
         let fields = &checked.classes[ci].fields;

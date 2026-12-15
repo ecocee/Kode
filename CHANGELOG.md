@@ -7,9 +7,28 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ### Added
 
+- **`kode explain E0243`** describes why a channel payload must be sendable.
+
 ### Changed
 
+- **Channel payloads must be sendable.** A `Channel<T>` payload can be `int`,
+  `float`, `bool`, `string`, or a channel of those; classes, lists, maps and
+  function values are rejected with the new diagnostic E0243 (ADR 0057). Before,
+  two tasks could receive the same mutable list, map or class and corrupt it.
+  `examples/concurrency/worker.kode` now sends encoded JSON text and keeps its
+  output.
+
 ### Fixed
+
+- **Weak self-links and nested weak drops no longer crash.** The last strong
+  release now marks the object as dropping and holds a weak credit until its
+  fields are gone, so a weak field that points to itself or a child dropping a
+  weak back-reference frees the object exactly once
+  (`tests/run-pass/weak_self.kode`, `weak_nested_drop.kode`).
+- **Large `spawn` argument blocks and closures no longer panic.** Objects with
+  more than 64 fields use the scalable mask layout from ADR 0050, and the LLVM
+  indirect-call path reads the closure code pointer from the computed field
+  base (`tests/run-pass/spawn_many_args.kode`, `closure_many_captures.kode`).
 
 ## 0.3.13 — 2026-12-13
 
