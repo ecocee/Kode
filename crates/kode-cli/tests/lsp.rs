@@ -485,3 +485,98 @@ fn code_actions_respect_range_filtering_and_malformed_params() {
         "a missing-import diagnostic produced a guessed edit: {stdout}"
     );
 }
+
+#[test]
+fn code_actions_offer_missing_import_quick_fix() {
+    // Same stem in a subdirectory: the import is rewritten to the existing module.
+    let dir = std::env::temp_dir().join(format!("kode-lsp-missing-subdir-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("lib")).expect("temp dir");
+    std::fs::write(dir.join("lib").join("util.kode"), "fn helper() {}\n").expect("write");
+    let main = dir.join("main.kode");
+    std::fs::write(&main, "import \"./util\"\nfn main() { print(\"ok\") }\n").expect("write");
+    let uri = format!("file://{}", main.display().to_string().replace('\\', "/"));
+
+    let open = |text: &str| {
+        format!(
+            r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"{uri}","languageId":"kode","version":1,"text":"{text}"}}}}}}"#,
+            uri = uri,
+            text = text
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"")
+                .replace('\n', "\\n")
+        )
+    };
+    let messages = vec![
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}"#.to_string(),
+        open("import \"./util\"\nfn main() { print(\"ok\") }\n"),
+        format!(
+            r#"{{"jsonrpc":"2.0","id":2,"method":"textDocument/codeAction","params":{{"textDocument":{{"uri":"{uri}"}},"range":{{"start":{{"line":0,"character":0}},"end":{{"line":1,"character":0}}}},"context":{{"diagnostics":[]}}}}}}"#,
+            uri = uri
+        ),
+    ];
+    let stdout = run(&messages, std::time::Duration::from_millis(0));
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert!(
+        stdout.contains("Replace `\\\"./util\\\"` with `\\\"./lib/util\\\"`"),
+        "no subdirectory quick fix: {stdout}"
+    );
+    assert!(
+        stdout.contains("./lib/util"),
+        "wrong subdirectory edit: {stdout}"
+    );
+
+    // Typo case: a close module name is suggested.
+    let dir = std::env::temp_dir().join(format!("kode-lsp-missing-typo-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    std::fs::write(dir.join("util.kode"), "fn helper() {}\n").expect("write");
+    let main = dir.join("main.kode");
+    std::fs::write(&main, "import \"./utl\"\nfn main() { print(\"ok\") }\n").expect("write");
+    let uri = format!("file://{}", main.display().to_string().replace('\\', "/"));
+
+    let messages = vec![
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}"#.to_string(),
+        format!(
+            r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"{uri}","languageId":"kode","version":1,"text":"import \"./utl\"\nfn main() {{ print(\"ok\") }}\n"}}}}}}"#,
+            uri = uri
+        ),
+        format!(
+            r#"{{"jsonrpc":"2.0","id":2,"method":"textDocument/codeAction","params":{{"textDocument":{{"uri":"{uri}"}},"range":{{"start":{{"line":0,"character":0}},"end":{{"line":1,"character":0}}}},"context":{{"diagnostics":[]}}}}}}"#,
+            uri = uri
+        ),
+    ];
+    let stdout = run(&messages, std::time::Duration::from_millis(0));
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert!(
+        stdout.contains("Replace `\\\"./utl\\\"` with `\\\"./util\\\"`"),
+        "no typo quick fix: {stdout}"
+    );
+    assert!(stdout.contains("./util"), "wrong typo edit: {stdout}");
+
+    // No candidate: nothing is suggested.
+    let dir = std::env::temp_dir().join(format!("kode-lsp-missing-none-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let main = dir.join("main.kode");
+    std::fs::write(&main, "import \"./nope\"\nfn main() { print(\"ok\") }\n").expect("write");
+    let uri = format!("file://{}", main.display().to_string().replace('\\', "/"));
+
+    let messages = vec![
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}"#.to_string(),
+        format!(
+            r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"{uri}","languageId":"kode","version":1,"text":"import \"./nope\"\nfn main() {{ print(\"ok\") }}\n"}}}}}}"#,
+            uri = uri
+        ),
+        format!(
+            r#"{{"jsonrpc":"2.0","id":2,"method":"textDocument/codeAction","params":{{"textDocument":{{"uri":"{uri}"}},"range":{{"start":{{"line":0,"character":0}},"end":{{"line":1,"character":0}}}},"context":{{"diagnostics":[]}}}}}}"#,
+            uri = uri
+        ),
+    ];
+    let stdout = run(&messages, std::time::Duration::from_millis(0));
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert!(
+        stdout.contains(r#""id":2,"result":[]"#),
+        "a missing import without a candidate returned an action: {stdout}"
+    );
+}
