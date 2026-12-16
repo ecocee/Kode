@@ -68,6 +68,7 @@ pub fn link_for(
         }
         args.push("-g".into());
         args.push("-fno-omit-frame-pointer".into());
+        args.push("-fno-sanitize-recover=all".into());
     }
     // Opt-in linker map, for tests that need to know which archive members were
     // pulled in. Never on by default: the map is large and only a diagnostic.

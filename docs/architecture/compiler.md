@@ -189,8 +189,10 @@ Two contracts are worth knowing:
   suite sets it for every run-pass program, so a retain/release regression fails
   a test rather than a release.
 
-Reference counting cannot reclaim cycles; `weak` is designed in ADR 0038 and not
-implemented. That, and the rest of the runtime's limits, are listed in
+Reference counting cannot reclaim strong cycles. `weak` references are
+implemented under ABI 0006 (ADR 0038) so back-edges can be non-owning; a strong
+cycle built from owning fields still leaks and no cycle collector is present.
+That, and the rest of the runtime's limits, are listed in
 [STATUS.md](../STATUS.md).
 
 ## 8. The self-hosted port
@@ -212,7 +214,7 @@ the corpus ledger. It is compared byte for byte with the Rust compiler by
 | `report`, `corpus` | the per-program unsupported-construct list, and the same checks over `tests/run-pass` with the ledger regenerated |
 
 The port has no code generator, so Stage 1 cannot build Stage 2 yet, and it
-lowers 7 of the 61 run-pass programs end to end; the other 54 are recorded in
+lowers 9 of the 70 run-pass programs end to end; the other 61 are recorded in
 `selfhost/spec/corpus-out-of-scope.txt` with the construct that stopped each one.
 The plan and the remaining stages are in
 [PLAN-self-hosting.md](../planning/PLAN-self-hosting.md) and

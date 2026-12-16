@@ -835,13 +835,18 @@ jobs:
           }
 
 
-  # Sanitizer smoke test: build generated programs with ASan and run the
-  # conformance suite. Linux only; the runtime is built normally so its
-  # allocations are still tracked by the sanitizer.
+  # Sanitizer smoke tests: build generated programs with a sanitizer and run
+  # the conformance suite. Linux only; the runtime is built normally so its
+  # allocations are still tracked by the sanitizer. ASan, UBSan and TSan run in
+  # parallel so the job adds no serial wall time.
   sanitize:
-    name: sanitizer (linux-x86_64, address)
+    name: sanitizer (linux-x86_64, ${{ matrix.sanitizer }})
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [address, undefined, thread]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
       - name: Install Rust
@@ -852,7 +857,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang gcc libc6-dev
+      - name: Lower ASLR entropy for ThreadSanitizer
+        if: matrix.sanitizer == 'thread'
+        run: |
+          bits="$(cat /proc/sys/vm/mmap_rnd_bits 2>/dev/null || echo 28)"
+          if [ "$bits" -gt 28 ]; then
+            sudo sysctl -w vm.mmap_rnd_bits=28
+          fi
       - name: Run sanitizer suite
         env:
-          KODE_SANITIZE: address
-        run: ./scripts/sanitize.sh address
+          KODE_SANITIZE: ${{ matrix.sanitizer }}
+        run: ./scripts/sanitize.sh ${{ matrix.sanitizer }}

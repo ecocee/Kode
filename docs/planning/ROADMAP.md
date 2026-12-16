@@ -1,7 +1,8 @@
 # Roadmap
 
 For the working plan behind these milestones — branches, budgets and acceptance checks —
-see [PLAN-v1.md](PLAN-v1.md).
+see [PLAN-v1.md](PLAN-v1.md). The audited, issue-tracked engineering roadmap is
+[ENGINEERING-ROADMAP.md](ENGINEERING-ROADMAP.md).
 
 Releases are cut from a tag and ship a binary plus notes (see `docs/operations/releasing.md`).
 The release workflow builds **Linux x86-64** (tarball and `.deb`), **macOS arm64**

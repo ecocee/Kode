@@ -341,3 +341,147 @@ fn rejects_unknown_methods_without_dying() {
     );
     assert!(stdout.contains("\"id\":7"), "{stdout}");
 }
+
+#[test]
+fn code_actions_offer_quick_fixes_for_unused_and_unknown_names() {
+    let dir = std::env::temp_dir().join(format!("kode-lsp-actions-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let unused = dir.join("unused.kode");
+    let typo = dir.join("typo.kode");
+    std::fs::write(&unused, "name = \"x\"\nprint(\"ok\")\n").expect("write");
+    std::fs::write(&typo, "name = \"x\"\nprint(nmae)\n").expect("write");
+    let unused_uri = format!("file://{}", unused.display().to_string().replace('\\', "/"));
+    let typo_uri = format!("file://{}", typo.display().to_string().replace('\\', "/"));
+
+    let messages = vec![
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}"#.to_string(),
+        format!(
+            r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"{unused_uri}","languageId":"kode","version":1,"text":"name = \"x\"\nprint(\"ok\")\n"}}}}}}"#
+        ),
+        format!(
+            r#"{{"jsonrpc":"2.0","id":3,"method":"textDocument/codeAction","params":{{"textDocument":{{"uri":"{unused_uri}"}},"range":{{"start":{{"line":0,"character":0}},"end":{{"line":2,"character":0}}}},"context":{{"diagnostics":[]}}}}}}"#
+        ),
+        format!(
+            r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"{typo_uri}","languageId":"kode","version":1,"text":"name = \"x\"\nprint(nmae)\n"}}}}}}"#
+        ),
+        format!(
+            r#"{{"jsonrpc":"2.0","id":4,"method":"textDocument/codeAction","params":{{"textDocument":{{"uri":"{typo_uri}"}},"range":{{"start":{{"line":0,"character":0}},"end":{{"line":2,"character":0}}}},"context":{{"diagnostics":[]}}}}}}"#
+        ),
+        r#"{"jsonrpc":"2.0","id":2,"method":"shutdown","params":null}"#.to_string(),
+        r#"{"jsonrpc":"2.0","method":"exit","params":null}"#.to_string(),
+    ];
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kode"))
+        .arg("lsp")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("start kode lsp");
+    {
+        let stdin = child.stdin.as_mut().expect("stdin");
+        for message in &messages {
+            stdin.write_all(frame(message).as_bytes()).expect("write");
+        }
+        stdin.flush().expect("flush");
+    }
+    let mut stdout = String::new();
+    child
+        .stdout
+        .as_mut()
+        .expect("stdout")
+        .read_to_string(&mut stdout)
+        .expect("read");
+    let status = child.wait().expect("wait");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert!(status.success(), "the server should exit 0 after shutdown");
+    assert!(stdout.contains("\"codeActionProvider\""), "{stdout}");
+    assert!(stdout.contains("\"kind\":\"quickfix\""), "{stdout}");
+    assert!(
+        stdout.contains("Prefix `name` with `_`"),
+        "no unused-variable quick fix: {stdout}"
+    );
+    assert!(
+        stdout.contains("Replace `nmae` with `name`"),
+        "no did-you-mean quick fix: {stdout}"
+    );
+    assert!(
+        stdout.contains(&format!(
+            "\"changes\":{{\"{unused_uri}\":[{{\"range\":{{\"start\":{{\"line\":0,\"character\":0}},\"end\":{{\"line\":0,\"character\":4}}}},\"newText\":\"_name\"}}]}}"
+        )),
+        "unused-variable edit has the wrong URI, range or text: {stdout}"
+    );
+    assert!(
+        stdout.contains(&format!(
+            "\"changes\":{{\"{typo_uri}\":[{{\"range\":{{\"start\":{{\"line\":1,\"character\":6}},\"end\":{{\"line\":1,\"character\":10}}}},\"newText\":\"name\"}}]}}"
+        )),
+        "did-you-mean edit has the wrong URI, range or text: {stdout}"
+    );
+}
+
+#[test]
+fn code_actions_respect_range_filtering_and_malformed_params() {
+    let dir = std::env::temp_dir().join(format!("kode-lsp-action-ranges-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let file = dir.join("main.kode");
+    let missing = dir.join("missing.kode");
+    std::fs::write(&file, "name = \"x\"\nprint(\"ok\")\n").expect("write");
+    std::fs::write(&missing, "import \"./nope\"\n").expect("write");
+    let uri = format!("file://{}", file.display().to_string().replace('\\', "/"));
+    let missing_uri = format!(
+        "file://{}",
+        missing.display().to_string().replace('\\', "/")
+    );
+    let open = |uri: &str, text: &str| {
+        let quoted = text
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace('\n', "\\n");
+        format!(
+            r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"{uri}","languageId":"kode","version":1,"text":"{quoted}"}}}}}}"#
+        )
+    };
+    let action = |id: usize, params: &str| {
+        format!(
+            r#"{{"jsonrpc":"2.0","id":{id},"method":"textDocument/codeAction","params":{params}}}"#
+        )
+    };
+    let messages = vec![
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}"#.to_string(),
+        open(&uri, "name = \"x\"\nprint(\"ok\")\n"),
+        // Outside the diagnostic's range: no action.
+        action(3, &format!(r#"{{"textDocument":{{"uri":"{uri}"}},"range":{{"start":{{"line":1,"character":0}},"end":{{"line":1,"character":1}}}},"context":{{"diagnostics":[]}}}}"#)),
+        // Overlapping the diagnostic: the quick fix is returned.
+        action(4, &format!(r#"{{"textDocument":{{"uri":"{uri}"}},"range":{{"start":{{"line":0,"character":1}},"end":{{"line":0,"character":2}}}},"context":{{"diagnostics":[]}}}}"#)),
+        // Missing textDocument and malformed range values must not crash the server.
+        action(5, "{}"),
+        action(6, &format!(r#"{{"textDocument":{{"uri":"{uri}"}},"range":{{"start":{{"line":"bad","character":0}},"end":{{"line":0,"character":0}}}},"context":{{"diagnostics":[]}}}}"#)),
+        // An unsupported diagnostic (missing import) returns no guessed edit.
+        open(&missing_uri, "import \"./nope\"\n"),
+        action(7, &format!(r#"{{"textDocument":{{"uri":"{missing_uri}"}},"range":{{"start":{{"line":0,"character":0}},"end":{{"line":1,"character":0}}}},"context":{{"diagnostics":[]}}}}"#)),
+    ];
+    let stdout = run(&messages, std::time::Duration::from_millis(0));
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert!(
+        stdout.contains("\"id\":3,\"result\":[]"),
+        "a range outside the diagnostic returned an action: {stdout}"
+    );
+    assert!(
+        stdout.contains("\"id\":4,\"result\":[{\"title\":\"Prefix `name` with `_`\""),
+        "an overlapping range did not return the quick fix: {stdout}"
+    );
+    assert!(
+        stdout.contains("\"id\":5,\"result\":[]"),
+        "a codeAction without textDocument did not return an empty list: {stdout}"
+    );
+    assert!(
+        stdout.contains("\"id\":6,"),
+        "a malformed range stopped the server from answering: {stdout}"
+    );
+    assert!(
+        stdout.contains("\"id\":7,\"result\":[]"),
+        "a missing-import diagnostic produced a guessed edit: {stdout}"
+    );
+}

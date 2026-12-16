@@ -1,12 +1,15 @@
 # Kode self-hosting roadmap
 
 Companion to `KODE_AUDIT.md`. This is a milestone plan with dependencies, acceptance
-tests and verification criteria, grounded in what the repository actually does at commit
-`a42e04f` — not in what its documents say it does.
+tests and verification criteria, grounded in what the repository actually does, not in
+what its documents say it does.
 
-Every "current" number below was measured in this audit with `./scripts/selfhost.sh`.
-Estimates are judgement for one maintainer at under 10 hours a week and are marked
-*estimate*.
+Current baseline (verified 2026-12-16 at commit `759ca58` with `./scripts/selfhost.sh
+corpus`, `mir`, `run` and `own`): 9 of 70 run-pass programs lower end to end; 61 are
+recorded out of scope with 333 constructs; the synthetic MIR and interpreter specs pass
+67/67, and the ownership spec passes 5/5 with 4/4 injected mutations caught. Every
+"current" number below was measured with `./scripts/selfhost.sh`; estimates are
+judgement for one maintainer at under 10 hours a week and are marked *estimate*.
 
 ---
 
@@ -15,10 +18,10 @@ Estimates are judgement for one maintainer at under 10 hours a week and are mark
 | Layer | Files | Measured result | Gate command |
 |---|---|---|---|
 | Lexer | `tokens.kode`, `keywords.kode`, `chars.kode`, `bytes.kode`, `numbers.kode`, `strings.kode`, `lexer.kode`, `dump.kode` | token dumps byte-identical over the whole corpus | `selfhost.sh stage1` |
-| Parser + spans | `ast.kode`, `cursor.kode`, `infix.kode`, `expr.kode`, `interp.kode`, `literals.kode`, `collections.kode`, `closures.kode`, `blocks.kode` (`contracts.kode`), `stmt.kode`, `assign.kode`, `matches.kode`, `decls.kode`, `enums.kode`, `types.kode`, `depth.kode`, `parser.kode`, `report.kode` | trees **and** diagnostics identical: 170/170 cases, 64/64 of the port's own files | `selfhost.sh parse` |
+| Parser + spans | `ast.kode`, `cursor.kode`, `infix.kode`, `expr.kode`, `interp.kode`, `literals.kode`, `collections.kode`, `closures.kode`, `blocks.kode` (`contracts.kode`), `stmt.kode`, `assign.kode`, `matches.kode`, `decls.kode`, `enums.kode`, `types.kode`, `depth.kode`, `parser.kode`, `report.kode` | trees **and** diagnostics identical: 186/186 cases, 64/64 of the port's own files | `selfhost.sh parse` |
 | Module graph + names | `modules.kode`, `namespace.kode`, `names.kode`, `suggest.kode` | `E0401`–`E0411` with the oracle's wording and file attribution | `selfhost.sh check` |
-| Checker | `sema.kode`, `typing.kode`, `annotations.kode`, `items.kode`, `binding.kode`, `operands.kode`, `scope.kode`, `signatures.kode`, `functions.kode`, `stdlib.kode`, `builtins.kode`, `containers.kode`, `optional.kode`, `members.kode`, `matching.kode`, `throws.kode`, `server.kode`, `unused.kode`, `generics.kode`, `diag.kode` | **170/170 code sets, 170/170 reports byte-identical, self-check 64/64** | `selfhost.sh check` |
-| MIR lowering | `lower.kode`, `lower_core.kode`, `lower_stmt.kode`, `lower_expr.kode`, `ops.kode`, `pieces.kode`, `lists.kode`, `classes.kode`, `consts.kode`, `mir.kode` | **67/67** synthetic MIR dumps identical; **6/58** real programs in scope, 305 constructs out of scope | `selfhost.sh mir`, `selfhost.sh corpus` |
+| Checker | `sema.kode`, `typing.kode`, `annotations.kode`, `items.kode`, `binding.kode`, `operands.kode`, `scope.kode`, `signatures.kode`, `functions.kode`, `stdlib.kode`, `builtins.kode`, `containers.kode`, `optional.kode`, `members.kode`, `matching.kode`, `throws.kode`, `server.kode`, `unused.kode`, `generics.kode`, `diag.kode` | **195/195 code sets, 195/195 reports byte-identical, self-check 64/64** | `selfhost.sh check` |
+| MIR lowering | `lower.kode`, `lower_core.kode`, `lower_stmt.kode`, `lower_expr.kode`, `ops.kode`, `pieces.kode`, `lists.kode`, `classes.kode`, `consts.kode`, `mir.kode` | **67/67** synthetic MIR dumps identical; **9/70** real programs in scope (61 recorded out of scope), 333 constructs out of scope | `selfhost.sh mir`, `selfhost.sh corpus` |
 | Interpreter | `eval.kode`, `own.kode` | **67/67** outputs and exit codes identical; **5/5** ownership stress cases silent, 4/4 injected mutations caught | `selfhost.sh run`, `selfhost.sh own` |
 | Code generator | — | **absent**; `kode-stage1 build` → "not implemented yet" | `selfhost.sh stage2` (fails) |
 
@@ -45,7 +48,7 @@ and all of the following hold:
 2. **Stage 1** is produced by Stage 0 from `selfhost/main.kode`, and its `tokens` and `ast`
    output is byte-identical to Stage 0 on the entire corpus.
 3. **Stage 1 `check`** reproduces Stage 0's `--format=json` diagnostics — code, message,
-   file, line, column, end column, help, **and order** — on all 58 run-pass and 112
+   file, line, column, end column, help, **and order** — on all 70 run-pass and 125
    compile-fail programs.
 4. **Stage 1 `build`** compiles `selfhost/main.kode` with `exec` + `clang` and links it
    against the runtime, producing **Stage 2**.
@@ -76,13 +79,13 @@ commands that matter most for the remaining work (`build`, `corpus` coverage tre
 | Deliverable | File |
 |---|---|
 | One readiness source of truth, generated by the harness | `scripts/selfhost.sh readiness`, `docs/STATUS.md` |
-| `corpus` prints coverage as `N/58 in scope` and fails on regression | `scripts/selfhost.sh` |
+| `corpus` prints coverage as `N/70 in scope` and fails on regression | `scripts/selfhost.sh` |
 | A negative test: each gate is proven to fail when its input is corrupted | `scripts/selfhost.sh` (`--self-test`) |
 
 **Acceptance**
 ```
 ./scripts/selfhost.sh readiness         # one level line, no contradictions with STATUS.md
-./scripts/selfhost.sh corpus            # prints "6/58 in scope"
+./scripts/selfhost.sh corpus            # prints "9/70 in scope" and 61 out of scope
 bash scripts/selfhost.sh --self-test    # every gate reports failure on a corrupted dump
 ```
 
@@ -172,7 +175,7 @@ values.
 **Acceptance**
 ```
 ./scripts/selfhost.sh mir && ./scripts/selfhost.sh run && ./scripts/selfhost.sh own
-./scripts/selfhost.sh corpus     # target: >= 45/58
+./scripts/selfhost.sh corpus     # target: >= 45/70
 ```
 The `own` gate must stay green: every new owned value needs the same retain/release
 placement as the oracle, and `own` catches a dropped retain by construction (4/4 mutations
@@ -196,7 +199,7 @@ caught today).
 
 **Acceptance**
 ```
-./scripts/selfhost.sh corpus     # 58/58 in scope, 0 constructs in the ledger
+./scripts/selfhost.sh corpus     # 70/70 in scope, 0 constructs in the ledger
 ```
 If a program cannot be supported because the **language** lacks something, that is a
 `KODE_AUDIT.md` entry, not a workaround in the port. AGENTS.md already says this: stop and
@@ -218,7 +221,7 @@ kode-stage1 build selfhost/main.kode -o target/selfhost/stage2/kode-stage2
 
 requires that Stage 1 lower **itself**: 64 files, ~13k lines, every construct the port
 uses. This is the strongest possible integration test and it will surface ordering bugs
-(declaration collection, module load order, const inlining) that a 58-program corpus hides.
+(declaration collection, module load order, const inlining) that a 70-program corpus hides.
 
 **Acceptance**
 ```
@@ -289,7 +292,7 @@ sha256sum target/selfhost/stage1/*.ll > b; diff a b      # reproducible IR
 ```
 SH-0 (harness truth)
   │
-SH-1 (codegen) ──► SH-2 (statements) ──► SH-3 (values/classes/generics) ──► SH-4 (corpus 58/58)
+SH-1 (codegen) ──► SH-2 (statements) ──► SH-3 (values/classes/generics) ──► SH-4 (corpus 70/70)
                                                                                 │
                                                                                 ▼
                                                                           SH-5 (Stage 2)
@@ -427,7 +430,7 @@ toolchain's linker; Rust still bootstraps through `stage0`). It is not a failure
 | SH-1 codegen | 2–3 weeks | 3.5 weeks |
 | SH-2 statements/control flow | 2–3 weeks | 6.5 weeks |
 | SH-3 values/classes/generics | 3–4 weeks | 10.5 weeks |
-| SH-4 corpus 58/58 | 2–3 weeks | 13.5 weeks |
+| SH-4 corpus 70/70 | 2–3 weeks | 13.5 weeks |
 | SH-5 Stage 2 | 2 weeks | 15.5 weeks |
 | SH-6 equivalence + reproducibility | 2 weeks | 17.5 weeks |
 | SH-7 CI + numbers | 1–2 weeks | 19 weeks |
@@ -443,11 +446,11 @@ make the *port's own* build loop pleasant rather than possible.
 
 ## 10. Milestone checklist (copy into the issue tracker)
 
-- [ ] **SH-0** readiness has one source of truth; `corpus` prints `6/58`; every gate fails on a corrupted dump
+- [ ] **SH-0** readiness has one source of truth; `corpus` prints `9/70`; every gate fails on a corrupted dump
 - [ ] **SH-1** `kode-stage1 build` produces a runnable binary for the spec set; `.ll` diff gate green
 - [ ] **SH-2** `for`/`match`/`try`/assignment targets lower; `mir`, `run`, `own` green; ledger smaller
-- [ ] **SH-3** classes, generics, enum payloads, closures lower; corpus ≥ 45/58
-- [ ] **SH-4** corpus 58/58; ledger empty or every entry justified as a language gap
+- [ ] **SH-3** classes, generics, enum payloads, closures lower; corpus ≥ 45/70
+- [ ] **SH-4** corpus 70/70; ledger empty or every entry justified as a language gap
 - [ ] **SH-5** Stage 1 compiles itself; Stage 2 runs; `compare` green
 - [ ] **SH-6** six oracles green against Stage 0; two clean builds produce identical `.ll`/objects
 - [ ] **SH-7** CI runs `all` + `stage2` + `compare`; per-stage numbers recorded

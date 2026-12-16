@@ -1,0 +1,49 @@
+name: fuzz
+
+on:
+  pull_request:
+  # Weekly smoke run. Pull requests get a short budget; scheduled and manual
+  # runs use the larger one. Normal PR CI stays fast because this is a separate
+  # workflow and only runs the seeded smoke.
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: "1"
+
+jobs:
+  fuzz-smoke:
+    name: compiler fuzz smoke (linux-x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
+      - name: Install Rust (stable for cargo-fuzz)
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: stable
+      - name: Install nightly Rust for the fuzz targets
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: nightly
+      - name: Install clang and a C linker
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang gcc libc6-dev
+      - name: Install cargo-fuzz
+        run: cargo +stable install cargo-fuzz --locked --version 0.13.2
+      - name: Run fuzz smoke
+        run: ./scripts/fuzz-smoke.sh ${{ github.event_name == 'pull_request' && '128' || '2048' }}
+      - name: Upload crash artifacts
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts/
+          if-no-files-found: ignore
+          retention-days: 14

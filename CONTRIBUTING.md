@@ -83,6 +83,7 @@ issue. The names "Kode" and "Ecocee" are not licensed with the code; see
    ./target/debug/kode fmt tests/run-pass examples --check
    ./scripts/status.sh --check
    ./scripts/selfhost.sh all      # only if the change touches what is lowered
+   ./scripts/fuzz-smoke.sh 128    # if cargo-fuzz and nightly are installed
    ```
 
 8. **Sign off** every commit with `git commit -s`. The DCO section below explains

@@ -96,9 +96,11 @@ pub fn compile_ir_for(
                 args.push(format!("-fsanitize={s}").into());
             }
         }
-        // Keep debug info so sanitizer reports are useful.
+        // Keep debug info so sanitizer reports are useful. Stop on the first
+        // report so a sanitizer failure is visible in the process exit status.
         args.push("-g".into());
         args.push("-fno-omit-frame-pointer".into());
+        args.push("-fno-sanitize-recover=all".into());
     }
     cmd.args(args);
     // A missing or non-executable code generator must be reported as such, never
