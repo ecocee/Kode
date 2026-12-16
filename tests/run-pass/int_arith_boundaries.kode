@@ -1,0 +1,28 @@
+MAX = 9223372036854775807
+MIN = -9223372036854775808
+
+print(wrapping_add(MAX, 1))
+print(wrapping_add(MIN, -1))
+print(wrapping_sub(MIN, 1))
+print(wrapping_sub(MAX, -1))
+print(wrapping_mul(MAX, 2))
+print(wrapping_mul(MIN, -1))
+print(wrapping_neg(MIN))
+
+print(saturating_add(MAX, 1))
+print(saturating_add(MIN, -1))
+print(saturating_sub(MIN, 1))
+print(saturating_sub(MAX, -1))
+print(saturating_mul(MAX, 2))
+print(saturating_mul(MIN, -1))
+print(saturating_neg(MIN))
+
+print(checked_add(MAX, 1))
+print(checked_add(MIN, -1))
+print(checked_sub(MIN, 1))
+print(checked_sub(MAX, -1))
+print(checked_mul(MAX, 2))
+print(checked_mul(MIN, -1))
+print(checked_neg(MIN))
+print(checked_add(1, 2))
+print(checked_neg(5))
