@@ -19,7 +19,7 @@ What it does today:
 | Go to definition | declaration of a call or name under the cursor |
 | References | every use of a name in the document |
 | Rename | renames a name through the whole document, refusing keywords |
-| Code actions | quick fixes for unused variables (prefix with `_`) and "did you mean" suggestions |
+| Code actions | quick fixes for unused variables (prefix with `_`), "did you mean" suggestions, and missing imports that resolve to an existing module |
 | Signature help | parameter types and the active parameter inside a call |
 
 A change is not checked per keystroke: the buffer is checked once it has been

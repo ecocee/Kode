@@ -4,12 +4,16 @@
 //! safe to prefix with `_`, and a "did you mean" suggestion names an existing
 //! identifier. Everything else returns no action.
 
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::source::{SourceFile, SourceMap};
+
 use kode_diagnostics::Diagnostic;
 
 use super::features::range;
 use super::json::Json;
 use super::position;
-use crate::source::SourceMap;
 
 /// Quick fixes for one document.
 ///
@@ -48,6 +52,13 @@ pub fn code_actions(
             let new_text = format!("_{current}");
             out.push(action(uri, &file.text, start, end, title, new_text));
         }
+        if d.code == "E0401" {
+            for candidate in missing_import_candidates(file, current) {
+                let quoted = format!("\"{}\"", candidate);
+                let title = format!("Replace `{current}` with `{quoted}`");
+                out.push(action(uri, &file.text, start, end, title, quoted));
+            }
+        }
         if let Some(suggestion) = suggestion_from_help(d.help.as_deref()) {
             if suggestion != current && is_identifier(suggestion) {
                 let title = format!("Replace `{current}` with `{suggestion}`");
@@ -84,6 +95,167 @@ fn is_identifier(s: &str) -> bool {
         _ => return false,
     }
     chars.all(|c| c.is_alphanumeric() || c == '_')
+}
+
+/// Candidate import paths for a missing module: existing `.kode` files in the
+/// workspace whose name is close to the missing path.
+fn missing_import_candidates(file: &SourceFile, current: &str) -> Vec<String> {
+    let raw = current.trim_matches('"').trim();
+    if raw.is_empty() {
+        return Vec::new();
+    }
+    let missing = Path::new(raw);
+    let stem = missing
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(raw)
+        .to_string();
+
+    let source_path = Path::new(&file.name);
+    let source_dir = source_path.parent().unwrap_or_else(|| Path::new("."));
+    let root = workspace_root(source_dir);
+
+    let mut files = Vec::new();
+    collect_kode_files(&root, &mut files);
+
+    // Prefer exact stem matches (a module that exists under another path).
+    let mut exact: Vec<String> = Vec::new();
+    for candidate_path in &files {
+        if candidate_path == source_path {
+            continue;
+        }
+        let candidate_stem = candidate_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("");
+        if candidate_stem != stem {
+            continue;
+        }
+        if let Some(rel) = relative_import_path(source_dir, candidate_path) {
+            if rel != raw && !exact.contains(&rel) {
+                exact.push(rel);
+            }
+        }
+    }
+    if !exact.is_empty() {
+        exact.sort();
+        exact.dedup();
+        return exact;
+    }
+
+    // Otherwise, suggest close names (typos) within a small edit distance.
+    let mut fuzzy: Vec<(usize, String)> = Vec::new();
+    for candidate_path in &files {
+        if candidate_path == source_path {
+            continue;
+        }
+        let candidate_stem = candidate_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("");
+        if candidate_stem.is_empty() {
+            continue;
+        }
+        let distance = edit_distance(&stem, candidate_stem);
+        if distance == 0 || distance > 2 {
+            continue;
+        }
+        if let Some(rel) = relative_import_path(source_dir, candidate_path) {
+            if rel != raw && !fuzzy.iter().any(|(_, r)| r == &rel) {
+                fuzzy.push((distance, rel));
+            }
+        }
+    }
+    fuzzy.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    fuzzy.into_iter().map(|(_, r)| r).collect()
+}
+
+fn workspace_root(start: &Path) -> PathBuf {
+    let mut cur = start.to_path_buf();
+    loop {
+        if cur.join("kode.toml").is_file() || cur.join(".git").exists() {
+            return cur;
+        }
+        match cur.parent() {
+            Some(parent) => cur = parent.to_path_buf(),
+            None => return start.to_path_buf(),
+        }
+    }
+}
+
+fn collect_kode_files(root: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_kode_files(&path, out);
+        } else if path.extension().and_then(|e| e.to_str()) == Some("kode") {
+            out.push(path);
+        }
+    }
+}
+
+fn relative_import_path(from: &Path, to: &Path) -> Option<String> {
+    let from = from.canonicalize().unwrap_or_else(|_| from.to_path_buf());
+    let to = to.canonicalize().unwrap_or_else(|_| to.to_path_buf());
+    let from_parts: Vec<_> = from.components().collect();
+    let to_parts: Vec<_> = to.components().collect();
+    let mut common = 0;
+    while common < from_parts.len()
+        && common < to_parts.len()
+        && from_parts[common] == to_parts[common]
+    {
+        common += 1;
+    }
+    let mut result = String::new();
+    for _ in common..from_parts.len() {
+        if !result.is_empty() {
+            result.push('/');
+        }
+        result.push_str("..");
+    }
+    for comp in &to_parts[common..] {
+        if let std::path::Component::Normal(name) = comp {
+            if !result.is_empty() {
+                result.push('/');
+            }
+            result.push_str(name.to_str()?);
+        } else {
+            return None;
+        }
+    }
+    if result.is_empty() {
+        return None;
+    }
+    if result.ends_with(".kode") {
+        result.truncate(result.len() - ".kode".len());
+    }
+    if !result.starts_with("..") && !result.starts_with("./") {
+        result = format!("./{}", result);
+    }
+    Some(result)
+}
+
+fn edit_distance(a: &str, b: &str) -> usize {
+    if a.is_empty() {
+        return b.len();
+    }
+    if b.is_empty() {
+        return a.len();
+    }
+    let mut prev: Vec<usize> = (0..=b.len()).collect();
+    let mut cur = vec![0; b.len() + 1];
+    for (i, ca) in a.chars().enumerate() {
+        cur[0] = i + 1;
+        for (j, cb) in b.chars().enumerate() {
+            let cost = if ca == cb { 0 } else { 1 };
+            cur[j + 1] = (prev[j + 1] + 1).min(cur[j] + 1).min(prev[j] + cost);
+        }
+        std::mem::swap(&mut prev, &mut cur);
+    }
+    prev[b.len()]
 }
 
 fn action(

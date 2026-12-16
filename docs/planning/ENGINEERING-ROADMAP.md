@@ -105,12 +105,11 @@ for this roadmap.
 ### 2. LSP code actions — #60
 
 - Milestone: Phase 1.
-- Status: partial in the working tree; local checks pass on 2026-12-16. Actions
-  are advertised, tested and documented for unused variables and "did you mean"
-  suggestions. Integration tests cover exact document URIs, ranges and edit
-  text, range filtering, malformed parameters and unsupported diagnostics. The
-  missing-import quick fix from issue #60 is not implemented because `E0401`
-  currently emits no reliable import candidate; it must not guess edits.
+- Status: implemented in the working tree; local checks pass on 2026-12-16. Actions
+  are advertised, tested and documented for unused variables, "did you mean"
+  suggestions, and missing imports that resolve to an existing module. Integration
+  tests cover exact document URIs, ranges and edit text, range filtering,
+  malformed parameters and unsupported diagnostics.
 - Why now: small, low-risk developer-experience improvement.
 - Approach: implement `textDocument/codeAction` for unused variables, unknown
   variable suggestions and missing imports, reusing checker diagnostics.
