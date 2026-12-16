@@ -802,13 +802,12 @@ pub(crate) fn tls_event_loop_with_cap<F>(
 
     loop {
         match listener.accept() {
-            Ok((mut socket, _)) => {
+            Ok((socket, _)) => {
                 if active.fetch_add(1, Ordering::AcqRel) >= cap {
                     active.fetch_sub(1, Ordering::AcqRel);
-                    // The TLS handshake has not run, so a plaintext 503 is the
-                    // only honest answer available here; TLS clients see a
-                    // closed connection.
-                    let _ = socket.write_all(OVERLOAD_RESPONSE);
+                    // The TLS handshake has not run yet, so a plaintext 503
+                    // would not be a valid TLS response. Close the socket and
+                    // let the client see a connection error.
                     let _ = socket.shutdown(std::net::Shutdown::Both);
                     continue;
                 }
