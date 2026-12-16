@@ -19,14 +19,15 @@ What it does today:
 | Go to definition | declaration of a call or name under the cursor |
 | References | every use of a name in the document |
 | Rename | renames a name through the whole document, refusing keywords |
+| Code actions | quick fixes for unused variables (prefix with `_`) and "did you mean" suggestions |
 | Signature help | parameter types and the active parameter inside a call |
 
 A change is not checked per keystroke: the buffer is checked once it has been
 quiet for about 120 ms, and a request (hover, completion, formatting) flushes any
 pending change first, so an answer never comes from text that has been replaced.
 
-Not yet: code actions, inlay hints, workspace-wide rename across files, and a
-completion that knows every standard-library method's parameters.
+Not yet: inlay hints, workspace-wide rename across files, and a completion that
+knows every standard-library method's parameters.
 
 ## Visual Studio Code
 
@@ -89,6 +90,7 @@ Useful mappings while the server is attached:
 vim.keymap.set("n", "K", vim.lsp.buf.hover, { buffer = 0 })
 vim.keymap.set("n", "gd", vim.lsp.buf.definition, { buffer = 0 })
 vim.keymap.set("n", "<leader>rn", vim.lsp.buf.rename, { buffer = 0 })
+vim.keymap.set("n", "<leader>ca", vim.lsp.buf.code_action, { buffer = 0 })
 ```
 
 ## Helix

@@ -58,12 +58,12 @@ A level is reached when its gate is green, not when its code "mostly works".
 | **R5** | the front end interprets programs | every run-pass `.out` through the Kode evaluator |
 | **R6** | bootstrapped | Stage 1 and Stage 2 agree on everything, leak-clean |
 
-Measured today: **R4** — the lexer, parser and checker run in Kode: 170/170
+Measured today: **R4** — the lexer, parser and checker run in Kode: 186/186
 contract cases report byte-identically, MIR and run output match on 67/67 spec
 programs, and all 64 files of the port check against themselves. R2 is open only
 on the two deferred packets (`gates` reports 11 met, 2 blocked: WP-07 `weak` and
-WP-08b `u8`/`i32`, both off the path). R5 is partial (6 of 58 real programs lower
-end to end) and R6 is blocked on native code generation: `kode-stage1 build`
+WP-08b `u8`/`i32`, both off the path). R5 is partial (9 of 70 real programs lower
+end to end, verified by `./scripts/selfhost.sh corpus` on 2026-12-16) and R6 is blocked on native code generation: `kode-stage1 build`
 reports `build is not implemented yet`. Counts and the run record are in
 [STATUS.md](../STATUS.md), which is generated.
 
@@ -884,7 +884,7 @@ slice adds the retain/release lines the oracle emits. Probing `kode mir` pinned 
   temporary (`_1 = neg _0`, `_0 = not true`); `mir.kode` gained the one-operand dump line
   (`_N = <kind> <operand>`) it never needed before, and `eval.kode` the two instructions.
   This was the cheapest real win on the ledger: **6 constructs** and **two whole corpus
-  programs** (`int_arith`, `bools_logic`) for a dispatch entry, so the corpus is **6/58**
+  programs** (`int_arith`, `bools_logic`) for a dispatch entry, so at that point the corpus was **6/58**
   and mir/run **54/54**. `not` outside a `print` still needs bool locals, which are not
   variables yet.
 - **The owning interpreter.** Ignoring `retain`/`release` would make the interpreter
@@ -1022,7 +1022,7 @@ back to the caller. Recursion is just another frame (`fact(5)` is a fixture). Th
 kinds are collected before any body is walked, because a recursive or forward call needs
 its size while its callee's body has not been visited yet. `functions` and
 `early_return_strings` now match the oracle dump for dump, output for output — the corpus
-is **4/58**, and mir/run are **47/47** (today **6/58** and **54/54**).
+is **4/58**, and mir/run are **47/47** (at that point **6/58** and **54/54**).
 
 **Slice 8 is in — declarations and returns.** A `fn` is lowered as
 its own function: parameters become `_0`, `_1`, … (declared by the header, so no `let` and
@@ -1059,12 +1059,15 @@ that keeps being walked after a refusal, and a refused declaration that is then 
 
 **The corpus is the gate, and now it says how much is left.** `./scripts/selfhost.sh corpus`
 runs the `mir` and `run` comparisons over `tests/run-pass` rather than the hand-written
-fixtures. Today **6 of 58** programs lower — `hello`, `nesting_ok`, `functions`,
-`early_return_strings`, `int_arith` and `bools_logic`, byte-identical and running — and the
-other 52 need **305 constructs** between them. The number keeps moving as the walk sees
+fixtures. Today **9 of 70** programs lower — `hello`, `nesting_ok`, `functions`,
+`early_return_strings`, `int_arith`, `hex_literals`, `int_min`,
+`memory_object_field_limit` and `return_analysis`, byte-identical and running — and the
+other 61 need **333 constructs** between them (verified 2026-12-16 with
+`./scripts/selfhost.sh corpus`). The historical ledger in the next sentences records how
+the count moved as the walk saw
 more: 296 at first, 304 when function bodies became visible, 318 when call arguments did,
 311 once a unary and an interpolated value lower, 293 when bools, `and`/`or`, the bitwise
-operators and `const` landed, and **305** after lists — the only rise, and an honest one:
+operators and `const` landed, and **305** after lists — the only rise, and an honest one (the current baseline is the 9/70 above):
 56 list/`Index`/`for`-in/`len` constructs retired, 68 deeper ones became reachable because
 a list expression no longer stopped the walk before them. That is the point of a
 generated ledger — coverage is measured, never assumed. These
@@ -1190,7 +1193,7 @@ gate.
 ### S6 — Stage 1 compiles the corpus (branch `selfhost/s6-stage1`)
 
 Acceptance: Stage 1, running as a compiled Kode program, passes `stage1` and
-`corpus`: 58 run-pass outputs, 112 compile-fail codes, leak-clean, `kode fmt`
+`corpus`: 70 run-pass outputs, 125 compile-fail codes, leak-clean, `kode fmt`
 unchanged. Rust `cargo test --workspace` stays green throughout. (The corpus was
 46 programs and 98 codes when this plan was written; it moves, so read the counts
 from the gate, not from here.)

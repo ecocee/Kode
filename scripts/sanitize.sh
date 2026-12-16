@@ -10,6 +10,9 @@ SAN="${1:-address}"
 export KODE_SANITIZE="$SAN"
 
 echo "Sanitizer: $SAN"
+echo "Negative check: the sanitizer must catch an injected fault"
+./scripts/sanitize-negative.sh "$SAN"
+
 echo "Building compiler (normal toolchain)"
 cargo build -p kode-cli 2>&1 | tail -3
 

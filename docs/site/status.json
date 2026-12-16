@@ -6,7 +6,7 @@
   ],
   "facts": {
     "Version": "0.3.13",
-    "Rust": "147 files, 42728 lines",
+    "Rust": "148 files, 43036 lines",
     "Kode in the port": "64 files, 13511 lines",
     "Kode in the port, examples and tests": "17781 lines",
     "Run-pass / compile-fail programs": "70 / 125",
@@ -80,7 +80,7 @@
   "limits": [
     "*One integer type",
     "*Arithmetic wraps",
-    "*Cycles leak",
+    "*Strong cycles leak",
     "*TLS servers are thread-per-connection",
     "*No cycle collector, no cancellation, no `shared` classes",
     "*Package dependencies are paths",

@@ -4,6 +4,11 @@
 
 **Scope:** read-only source review and reproduction of existing and boundary tests. No source files or repository test fixtures were changed.
 
+> **Update (2026-12-16):** this audit is a dated snapshot. Since 9 December,
+> `weak` references are implemented under ABI 0006 (ADR 0038), the compiler has
+> cargo-fuzz targets, and CI has an ASan/UBSan/TSan matrix. See [STATUS.md](../../STATUS.md)
+> and [sanitizers.md](sanitizers.md) for the current state.
+
 ## Executive summary
 
 Kode has a substantial, explicit reference-counting implementation across semantic lowering, MIR, LLVM IR and the Rust runtime. For acyclic object graphs and the tested language features, the implementation is internally consistent and has strong leak-check coverage.
@@ -669,15 +674,17 @@ The shortest safe path is a **hybrid, staged approach**: improve and verify the 
 Generated programs can be built with sanitizers by setting `KODE_SANITIZE` to a
 comma-separated list of `address`, `undefined`, or `thread`. The compiler passes
 `-fsanitize=...` to clang for both compile and link steps (`crates/kode-llvm/src/clang.rs`,
-`crates/kode-link/src/link.rs`). The runtime is built normally so its allocations
-are tracked without requiring a matching sanitizer runtime in the Rust static library.
+`crates/kode-link/src/link.rs`). The runtime is built normally: ASan still tracks its
+allocations by interposing the allocator, but code inside the runtime archive is
+not instrumented by UBSan or TSan.
 
 Run: `./scripts/sanitize.sh [address|undefined|thread]`
 
-Verified on macOS arm64 (Apple clang 21, Rust 1.97): ASan, UBSan, and TSan
-conformance suites pass (5/5 each). CI job added for Linux x86_64 (ASan).
+Verified on macOS arm64 (2026-12-16): ASan, UBSan and TSan conformance suites
+pass. CI runs a Linux x86-64 matrix with all three sanitizers. Fuzz targets for
+the lexer, parser, checker and MIR lowering/verifier live in `fuzz/`.
 
 Limitations: LSan is folded into ASan on Linux; TSan and ASan cannot be combined.
 The Rust runtime itself is not instrumented, so defects inside runtime code are
-not caught by the sanitizer; runtime logic is covered by Rust unit tests and
-leak checks (`KODE_LEAK_CHECK=1`).
+not fully caught by generated-program sanitizers; runtime logic is covered by
+Rust unit tests, leak checks (`KODE_LEAK_CHECK=1`) and fuzz targets.

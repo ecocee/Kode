@@ -12,6 +12,7 @@ use kode_diagnostics::Diagnostic;
 use kode_sema::Checked;
 use kode_syntax::ast::Program;
 
+use super::actions;
 use super::features;
 use super::json::{self, Json};
 use super::nav;
@@ -162,6 +163,7 @@ impl State {
             "textDocument/definition" => self.definition(&params, out, id),
             "textDocument/references" => self.references(&params, out, id),
             "textDocument/rename" => self.rename(&params, out, id),
+            "textDocument/codeAction" => self.code_action(&params, out, id),
             "textDocument/signatureHelp" => self.signature_help(&params, out, id),
             "" => {} // a response from the client: nothing to do
             other => {
@@ -369,6 +371,21 @@ impl State {
         self.respond(out, id, result);
     }
 
+    fn code_action(&mut self, params: &Json, out: &mut impl Write, id: Option<Json>) {
+        let Some(d) = self.doc(params) else {
+            return self.respond(out, id, Json::Arr(Vec::new()));
+        };
+        // Use the URI the client opened, not a re-serialized canonical path:
+        // clients match workspace edits against the document URI they sent.
+        let Some(uri) = params.get("textDocument").and_then(|t| t.str_of("uri")) else {
+            return self.respond(out, id, Json::Arr(Vec::new()));
+        };
+        let name = d.path.display().to_string();
+        let filter = requested_range(&d.text, params);
+        let result = actions::code_actions(&d.map, uri, &name, &d.errors, filter);
+        self.respond(out, id, Json::Arr(result));
+    }
+
     fn signature_help(&mut self, params: &Json, out: &mut impl Write, id: Option<Json>) {
         let Some(d) = self.doc(params) else {
             return self.respond(out, id, Json::Null);
@@ -438,6 +455,23 @@ fn cursor(d: &Doc, params: &Json) -> usize {
     position::offset(&d.text, line, character)
 }
 
+fn requested_range(text: &str, params: &Json) -> Option<(usize, usize)> {
+    let r = params.get("range")?;
+    let start = r.get("start")?;
+    let end = r.get("end")?;
+    let s = position::offset(
+        text,
+        start.int_of("line")? as u32,
+        start.int_of("character")? as u32,
+    );
+    let e = position::offset(
+        text,
+        end.int_of("line")? as u32,
+        end.int_of("character")? as u32,
+    );
+    Some((s.min(e), s.max(e)))
+}
+
 fn capabilities() -> Json {
     Json::obj(vec![
         (
@@ -454,6 +488,13 @@ fn capabilities() -> Json {
                 ("definitionProvider", Json::Bool(true)),
                 ("referencesProvider", Json::Bool(true)),
                 ("renameProvider", Json::Bool(true)),
+                (
+                    "codeActionProvider",
+                    Json::obj(vec![(
+                        "codeActionKinds",
+                        Json::Arr(vec![Json::str("quickfix")]),
+                    )]),
+                ),
                 (
                     "signatureHelpProvider",
                     Json::obj(vec![(

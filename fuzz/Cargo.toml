@@ -1,0 +1,51 @@
+[package]
+name = "kode-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+kode-syntax = { path = "../crates/kode-syntax" }
+kode-sema = { path = "../crates/kode-sema" }
+kode-mir = { path = "../crates/kode-mir" }
+
+[[bin]]
+name = "lexer"
+path = "fuzz_targets/lexer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parser"
+path = "fuzz_targets/parser.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sema"
+path = "fuzz_targets/sema.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mir"
+path = "fuzz_targets/mir.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mir_verify"
+path = "fuzz_targets/mir_verify.rs"
+test = false
+doc = false
+bench = false

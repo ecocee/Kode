@@ -7,16 +7,14 @@ current production track (M9).
 
 **Shipped and documented elsewhere:** channels (chapter 12), `finally`, generic
 functions (chapter 5), generic classes and generic methods (ADR 0040), enum
-payloads with `match` and `is` (ADR 0039), `bytes(n)` buffers (ADR 0043), printing
+payloads with `match` and `is` (ADR 0039), `weak` class fields (ADR 0038, see
+`docs/architecture/memory-model.md`), `bytes(n)` buffers (ADR 0043), printing
 lists and maps (chapter 8, ADR 0031), the language server with go-to-definition,
-references and rename, `kode doc`, `kode doctor`, and path dependencies with
-`kode.lock` (chapter 11).
+references, rename and quick-fix code actions, `kode doc`, `kode doctor`, and
+path dependencies with `kode.lock` (chapter 11).
 
 Still missing, in the order the plan takes them:
 
-- **`weak` references.** Reference counting cannot break a cycle, so two objects
-  that point at each other leak (see `docs/architecture/memory-model.md`). Designed in
-  ADR 0038; there is no `weak` token yet.
 - **Fixed-width integers and binary data.** Only 64-bit `int`; `u8`/`i32` are
   `E0303`, and there is no binary encode/decode. (`bytes(n)` and `StringBuilder`
   exist — ADR 0043 and ADR 0044.)
