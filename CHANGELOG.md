@@ -8,6 +8,9 @@ language: a patch release fixes bugs, a minor release may add syntax.
 ### Added
 
 - **`kode explain E0243`** describes why a channel payload must be sendable.
+- **Checked integer arithmetic.** `+ - *` and unary `-` on `int` now trap on
+  overflow (E0315); `wrapping_*`, `saturating_*` and `checked_*` (returning
+  `int?`) are available for defined behavior (ADR 0009).
 
 ### Changed
 

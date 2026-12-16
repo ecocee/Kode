@@ -25,8 +25,8 @@ Still missing, in the order the plan takes them:
 - **Generic constraints, explicit type arguments, generic interfaces.** Generic
   functions, classes and methods work (ADR 0040); `first::<int>(...)`,
   `Box<int>(...)` and constraints are still rejected.
-- **Checked arithmetic.** `+ - *` wrap on overflow; checked operators are planned
-  (ADR 0009, `E0315`).
+- **Checked arithmetic.** Done: `+ - *` and unary `-` trap on overflow;
+  `wrapping_*`, `saturating_*` and `checked_*` are available (ADR 0009, `E0315`).
 - **A package registry.** Dependencies are `path` only; `kode.lock` pins them.
 - **A verified Windows release.** The build path and CI job exist; a real Windows
   run must pass before a download is offered.

@@ -2,7 +2,7 @@
 
 | Type | Meaning |
 |---|---|
-| `int` | 64-bit signed integer. `+ - *` wrap on overflow for now. |
+| `int` | 64-bit signed integer. `+ - *` and unary `-` trap on overflow; use `wrapping_*` or `saturating_*` for defined wrap or clamp behavior. |
 | `float` | 64-bit IEEE decimal. Prints like `3.0`, `0.5`. |
 | `bool` | `true` or `false` |
 | `string` | immutable UTF-8 text, reference counted |

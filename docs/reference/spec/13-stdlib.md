@@ -115,6 +115,15 @@ res = http.get("http://localhost:8080/hello")
 `math.min` and `math.max` take two floats. `floor`, `ceil` and `round` return floats, like
 Python. A variable with the same name shadows a module.
 
+## Integer arithmetic
+
+`+ - *` and unary `-` on `int` trap on overflow. For defined wraparound or
+saturation, use the free functions `wrapping_add`, `wrapping_sub`,
+`wrapping_mul`, `wrapping_neg`, `saturating_add`, `saturating_sub`,
+`saturating_mul` and `saturating_neg`. `checked_add`, `checked_sub`,
+`checked_mul` and `checked_neg` return `int?`: `none` on overflow and the exact
+value otherwise.
+
 ## Kode-source modules
 
 Some of the library is ordinary Kode source under `std/` (ADR 0056). Import it

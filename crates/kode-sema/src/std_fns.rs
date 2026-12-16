@@ -30,6 +30,7 @@ pub enum StdTy {
     Unit,
     ListStr,
     OptStr,
+    OptInt,
     ListJson,
     MapJson,
     MapStrStr,
@@ -405,6 +406,103 @@ pub static STD: &[StdFn] = &[
         false,
         "kode_math_max"
     ),
+    // checked/wrapping/saturating integer arithmetic (ADR 0009 amendment)
+    f!(
+        "wrapping_add",
+        Free,
+        [T::Int, T::Int],
+        T::Int,
+        false,
+        "kode_int_add_wrap"
+    ),
+    f!(
+        "wrapping_sub",
+        Free,
+        [T::Int, T::Int],
+        T::Int,
+        false,
+        "kode_int_sub_wrap"
+    ),
+    f!(
+        "wrapping_mul",
+        Free,
+        [T::Int, T::Int],
+        T::Int,
+        false,
+        "kode_int_mul_wrap"
+    ),
+    f!(
+        "wrapping_neg",
+        Free,
+        [T::Int],
+        T::Int,
+        false,
+        "kode_int_neg_wrap"
+    ),
+    f!(
+        "saturating_add",
+        Free,
+        [T::Int, T::Int],
+        T::Int,
+        false,
+        "kode_int_add_sat"
+    ),
+    f!(
+        "saturating_sub",
+        Free,
+        [T::Int, T::Int],
+        T::Int,
+        false,
+        "kode_int_sub_sat"
+    ),
+    f!(
+        "saturating_mul",
+        Free,
+        [T::Int, T::Int],
+        T::Int,
+        false,
+        "kode_int_mul_sat"
+    ),
+    f!(
+        "saturating_neg",
+        Free,
+        [T::Int],
+        T::Int,
+        false,
+        "kode_int_neg_sat"
+    ),
+    f!(
+        "checked_add",
+        Free,
+        [T::Int, T::Int],
+        T::OptInt,
+        false,
+        "kode_int_add_checked_opt"
+    ),
+    f!(
+        "checked_sub",
+        Free,
+        [T::Int, T::Int],
+        T::OptInt,
+        false,
+        "kode_int_sub_checked_opt"
+    ),
+    f!(
+        "checked_mul",
+        Free,
+        [T::Int, T::Int],
+        T::OptInt,
+        false,
+        "kode_int_mul_checked_opt"
+    ),
+    f!(
+        "checked_neg",
+        Free,
+        [T::Int],
+        T::OptInt,
+        false,
+        "kode_int_neg_checked_opt"
+    ),
     f!("is_null", Json, [], T::Bool, false, "kode_json_is_null"),
     f!("as_bool", Json, [], T::Bool, true, "kode_json_as_bool"),
     f!("as_int", Json, [], T::Int, true, "kode_json_as_int"),
@@ -575,6 +673,7 @@ pub fn to_type(t: StdTy, elem: Option<&Type>) -> Type {
         StdTy::Unit => Type::Unit,
         StdTy::ListStr => Type::List(Box::new(Type::Str)),
         StdTy::OptStr => Type::Opt(Box::new(Type::Str)),
+        StdTy::OptInt => Type::Opt(Box::new(Type::Int)),
         StdTy::ListJson => Type::List(Box::new(Type::Class("Json".into()))),
         StdTy::MapJson => Type::Map(Box::new(Type::Class("Json".into()))),
         StdTy::MapStrStr => Type::Map(Box::new(Type::Str)),

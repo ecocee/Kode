@@ -1,8 +1,8 @@
 # ADR 0009: No implicit conversions between numbers
-Status: accepted. The amendment in the second half of this file is **proposed and not accepted**; current behavior remains as described in the first section.
+Status: accepted. The amendment in the second half of this file is **accepted**; checked arithmetic is now the default.
 
 `int` and `float` never mix silently (E0210). Use `int(x)` and `float(x)`.
-`int / int` is integer division. `+ - *` wrap on overflow for now; checked arithmetic is planned.
+`int / int` is integer division. `+ - *` and unary `-` are checked on overflow; wrapping and saturating forms are explicit.
 
 ## Proposed amendment: checked arithmetic (not accepted)
 
