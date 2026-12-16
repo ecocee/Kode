@@ -47,11 +47,11 @@ pub fn parse_int(text: string) -> int {
     value = 0
     k = start_at
     while k < body.size() {
-        value = value * radix + parse_digit(body.byte_at(k))
+        value = wrapping_add(wrapping_mul(value, radix), parse_digit(body.byte_at(k)))
         k += 1
     }
     if negative {
-        return 0 - value
+        return wrapping_sub(0, value)
     }
     return value
 }

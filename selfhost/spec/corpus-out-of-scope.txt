@@ -185,6 +185,21 @@ generics_nested.kode	a `for` over a value this slice cannot type
 generics_nested.kode	a return type of `T`
 generics_nested.kode	an index on a value this slice cannot type
 generics_nested.kode	an expression of kind `Closure`
+int_arith.kode	a call to `wrapping_add`, which this slice cannot lower
+int_arith_boundaries.kode	a call to `wrapping_add`, which this slice cannot lower
+int_arith_boundaries.kode	a call to `wrapping_sub`, which this slice cannot lower
+int_arith_boundaries.kode	a call to `wrapping_mul`, which this slice cannot lower
+int_arith_boundaries.kode	a call to `wrapping_neg`, which this slice cannot lower
+int_arith_boundaries.kode	a call to `saturating_add`, which this slice cannot lower
+int_arith_boundaries.kode	a call to `saturating_sub`, which this slice cannot lower
+int_arith_boundaries.kode	a call to `saturating_mul`, which this slice cannot lower
+int_arith_boundaries.kode	a call to `saturating_neg`, which this slice cannot lower
+int_arith_boundaries.kode	a call to `checked_add`, which this slice cannot lower
+int_arith_boundaries.kode	a call to `checked_sub`, which this slice cannot lower
+int_arith_boundaries.kode	a call to `checked_mul`, which this slice cannot lower
+int_arith_boundaries.kode	a call to `checked_neg`, which this slice cannot lower
+int_min.kode	a call to `wrapping_add`, which this slice cannot lower
+int_min.kode	a call to `wrapping_mul`, which this slice cannot lower
 interfaces.kode	a read of `radius`, which this slice cannot bind
 interfaces.kode	a read of `side`, which this slice cannot bind
 interfaces.kode	a parameter of type `Shape`

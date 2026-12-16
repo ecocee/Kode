@@ -37,6 +37,10 @@ fn rem_min_by_neg_one_is_zero() {
     let src = dir.join("rem.kode");
     std::fs::write(&src, "print(-9223372036854775808 % -1)\n").unwrap();
     let out = Command::new(kode()).arg("run").arg(&src).output().unwrap();
-    assert!(out.status.success(), "INT_MIN % -1 must succeed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "INT_MIN % -1 must succeed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "0");
 }

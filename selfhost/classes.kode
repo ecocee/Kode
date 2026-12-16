@@ -170,9 +170,9 @@ pub fn ref_mask(c: ClassInfo) -> int {
     bit = 1
     for field in c.fields {
         if slot_of(field.written) == "ref" {
-            mask += bit
+            mask = wrapping_add(mask, bit)
         }
-        bit = bit * 2
+        bit = wrapping_mul(bit, 2)
     }
     return mask
 }
@@ -183,9 +183,9 @@ pub fn weak_mask(c: ClassInfo) -> int {
     bit = 1
     for field in c.fields {
         if field.is_weak {
-            mask += bit
+            mask = wrapping_add(mask, bit)
         }
-        bit = bit * 2
+        bit = wrapping_mul(bit, 2)
     }
     return mask
 }
