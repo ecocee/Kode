@@ -29,6 +29,11 @@ pub(crate) const MAX_HEADER_BYTES: usize = 32 * 1024;
 pub(crate) const MAX_HEADERS: usize = 100;
 pub(crate) const MAX_BODY: usize = 8 * 1024 * 1024;
 const MAX_ACTIVE_CONNECTIONS: usize = 1024;
+
+/// Overload response sent when the active-connection cap is reached.
+const OVERLOAD_RESPONSE: &[u8] =
+    b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+
 const MAX_REQUESTS_PER_CONNECTION: usize = 10_000;
 const METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
 
@@ -146,7 +151,7 @@ impl Drop for ActiveGuard {
 }
 
 /// Portable fallback: one thread per connection, capped at `MAX_ACTIVE_CONNECTIONS`.
-fn threaded_loop<F>(listener: TcpListener, dispatch: Arc<F>)
+fn threaded_loop<F>(listener: TcpListener, dispatch: Arc<F>, cap: usize)
 where
     F: Fn(&Request) -> (i64, Vec<u8>, Vec<u8>) + Send + Sync + 'static,
 {
@@ -154,9 +159,10 @@ where
 
     loop {
         match listener.accept() {
-            Ok((stream, _)) => {
-                if active.fetch_add(1, Ordering::AcqRel) >= MAX_ACTIVE_CONNECTIONS {
+            Ok((mut stream, _)) => {
+                if active.fetch_add(1, Ordering::AcqRel) >= cap {
                     active.fetch_sub(1, Ordering::AcqRel);
+                    let _ = stream.write_all(OVERLOAD_RESPONSE);
                     let _ = stream.shutdown(std::net::Shutdown::Both);
                     continue;
                 }
@@ -185,17 +191,24 @@ pub(crate) fn event_loop<F>(listener: TcpListener, dispatch: F)
 where
     F: Fn(&Request) -> (i64, Vec<u8>, Vec<u8>) + Send + Sync + 'static,
 {
+    event_loop_with_cap(listener, dispatch, MAX_ACTIVE_CONNECTIONS)
+}
+
+pub(crate) fn event_loop_with_cap<F>(listener: TcpListener, dispatch: F, cap: usize)
+where
+    F: Fn(&Request) -> (i64, Vec<u8>, Vec<u8>) + Send + Sync + 'static,
+{
     raise_backlog(&listener);
     let dispatch = Arc::new(dispatch);
 
     #[cfg(target_os = "linux")]
     {
         if let Some(ep) = epoll::Epoll::new() {
-            return epoll::run(listener, dispatch, ep);
+            return epoll::run(listener, dispatch, ep, cap);
         }
     }
 
-    threaded_loop(listener, dispatch)
+    threaded_loop(listener, dispatch, cap)
 }
 
 #[cfg(target_os = "linux")]
@@ -313,7 +326,7 @@ mod epoll {
             .min(256)
     }
 
-    pub(super) fn run<F>(listener: TcpListener, dispatch: Arc<F>, first: Epoll)
+    pub(super) fn run<F>(listener: TcpListener, dispatch: Arc<F>, first: Epoll, cap: usize)
     where
         F: Fn(&Request) -> (i64, Vec<u8>, Vec<u8>) + Send + Sync + 'static,
     {
@@ -328,12 +341,12 @@ mod epoll {
             let l = Arc::clone(&listener);
             let d = Arc::clone(&dispatch);
             let a = Arc::clone(&active);
-            let spawned = thread::Builder::new().spawn(move || Worker::new(l, d, a, ep).run());
+            let spawned = thread::Builder::new().spawn(move || Worker::new(l, d, a, ep, cap).run());
             if spawned.is_err() {
                 break;
             }
         }
-        Worker::new(listener, dispatch, active, first).run();
+        Worker::new(listener, dispatch, active, first, cap).run();
     }
 
     struct Worker<F> {
@@ -341,6 +354,7 @@ mod epoll {
         listener: Arc<TcpListener>,
         dispatch: Arc<F>,
         active: Arc<AtomicUsize>,
+        cap: usize,
         slab: Vec<Option<Conn>>,
         free: Vec<usize>,
         rbuf: Vec<u8>,
@@ -357,6 +371,7 @@ mod epoll {
             dispatch: Arc<F>,
             active: Arc<AtomicUsize>,
             ep: Epoll,
+            cap: usize,
         ) -> Self {
             let fd = listener.as_raw_fd();
             // EPOLLEXCLUSIVE wakes one worker per connection instead of all of them.
@@ -370,6 +385,7 @@ mod epoll {
                 listener,
                 dispatch,
                 active,
+                cap,
                 slab: Vec::new(),
                 free: Vec::new(),
                 rbuf: vec![0u8; READ_BUF],
@@ -408,9 +424,11 @@ mod epoll {
         fn accept_ready(&mut self) {
             for _ in 0..ACCEPTS_PER_WAKE {
                 match self.listener.accept() {
-                    Ok((stream, _)) => {
-                        if self.active.fetch_add(1, Ordering::AcqRel) >= MAX_ACTIVE_CONNECTIONS {
+                    Ok((mut stream, _)) => {
+                        if self.active.fetch_add(1, Ordering::AcqRel) >= self.cap {
                             self.active.fetch_sub(1, Ordering::AcqRel);
+                            let _ = stream.write_all(OVERLOAD_RESPONSE);
+                            let _ = stream.shutdown(std::net::Shutdown::Both);
                             continue; // dropping the stream closes it
                         }
                         let _ = stream.set_nodelay(true);
@@ -766,6 +784,17 @@ pub(crate) fn tls_event_loop<F>(listener: TcpListener, config: Arc<ServerConfig>
 where
     F: Fn(&Request) -> (i64, Vec<u8>, Vec<u8>) + Send + Sync + 'static,
 {
+    tls_event_loop_with_cap(listener, config, dispatch, MAX_ACTIVE_CONNECTIONS)
+}
+
+pub(crate) fn tls_event_loop_with_cap<F>(
+    listener: TcpListener,
+    config: Arc<ServerConfig>,
+    dispatch: F,
+    cap: usize,
+) where
+    F: Fn(&Request) -> (i64, Vec<u8>, Vec<u8>) + Send + Sync + 'static,
+{
     const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
     raise_backlog(&listener);
     let active = Arc::new(AtomicUsize::new(0));
@@ -774,8 +803,11 @@ where
     loop {
         match listener.accept() {
             Ok((socket, _)) => {
-                if active.fetch_add(1, Ordering::AcqRel) >= MAX_ACTIVE_CONNECTIONS {
+                if active.fetch_add(1, Ordering::AcqRel) >= cap {
                     active.fetch_sub(1, Ordering::AcqRel);
+                    // The TLS handshake has not run yet, so a plaintext 503
+                    // would not be a valid TLS response. Close the socket and
+                    // let the client see a connection error.
                     let _ = socket.shutdown(std::net::Shutdown::Both);
                     continue;
                 }
@@ -1793,5 +1825,34 @@ mod tls_server_tests {
             assert_eq!(status, 200, "request {target}");
             assert_eq!(body, format!("tls {target}"), "request {target}");
         }
+    }
+
+    #[test]
+    fn over_cap_returns_503() {
+        std::env::set_var("KODE_HTTP_MAX_CONNECTIONS", "1");
+        std::env::set_var("KODE_HTTP_WORKERS", "1");
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            event_loop_with_cap(
+                listener,
+                |_req| (200, b"text/plain".to_vec(), b"ok".to_vec()),
+                1,
+            );
+        });
+        // Hold one connection open so the cap is exhausted.
+        let _held = std::net::TcpStream::connect(addr).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let mut shed = std::net::TcpStream::connect(addr).unwrap();
+        shed.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
+        use std::io::Read;
+        let mut buf = Vec::new();
+        let _ = shed.read_to_end(&mut buf);
+        assert!(
+            buf.starts_with(b"HTTP/1.1 503"),
+            "expected 503, got: {}",
+            String::from_utf8_lossy(&buf)
+        );
     }
 }

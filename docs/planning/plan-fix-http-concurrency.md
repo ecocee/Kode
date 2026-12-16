@@ -21,7 +21,7 @@ Stop the outage (starvation, unbounded blocking, no limits), make concurrency mo
 ## Stage 1 (small, safe, ship alone)
 - [ ] **Read timeouts**: header-read timeout, body-read timeout, idle keep-alive timeout (env/configurable, sensible defaults). Close connections on timeout.
 - [ ] **Size limits**: max request-line, header count/total bytes, body bytes. Return proper 400/431/413 with close or per-spec behavior.
-- [ ] **Connection cap**: global cap (configurable). When exceeded, return 503 with appropriate headers/close (no silent queueing forever).
+- [x] **Connection cap**: global cap (configurable). When exceeded, plaintext paths return 503 with `Connection: close`; TLS paths close the socket without a plaintext 503 because the handshake has not run.
 - [ ] **Regression tests** (deterministic worker count via `KODE_HTTP_WORKERS`): N workers, open N idle keep-alive conns → fresh request succeeds within bounded time (idle timeout or cap must release). Slowloris-style (headers one byte at a time). Timeouts/limits exercised.
 - [ ] **Docs**: update behavior notes.
 
