@@ -35,3 +35,7 @@ overflow in the old `min(63)` loops.
 - Classes and enum payloads may have up to 65535 slots.
 - Old archives (layout tag < 3) are refused by the ABI check.
 - Layout tag becomes `layout=3` with `mask=bitset64/ext=16`.
+- Closure objects and `spawn` argument blocks with more than 64 slots use the
+  same scalable layout (stabilization milestone 1.3). The LLVM indirect-call
+  path derives the code-pointer offset from the object header instead of using
+  the fixed 40-byte base, so existing 64-slot objects keep their layout.

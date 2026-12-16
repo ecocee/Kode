@@ -98,7 +98,7 @@ fn rejected(tag: &str, source: &str, want: &str) -> String {
 }
 
 #[test]
-fn a_list_argument_is_rejected_with_a_channel_hint() {
+fn a_list_argument_is_rejected_with_a_json_hint() {
     rejected(
         "list",
         "fn work(xs: [int]) { print(len(xs)) }\nt = spawn work([1, 2])\nawait t\n",
@@ -110,7 +110,10 @@ fn a_list_argument_is_rejected_with_a_channel_hint() {
         "fn work(xs: [int]) { print(len(xs)) }\nt = spawn work([1, 2])\nawait t\n",
         "`xs` is `[int]`",
     );
-    assert!(json.contains("Channel<T>"), "{json}");
+    assert!(
+        json.contains("encode a class, list or map as a string with JSON"),
+        "{json}"
+    );
 }
 
 #[test]

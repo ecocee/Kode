@@ -178,6 +178,8 @@ close(jobs)
 
 - `send` queues without blocking, `recv` waits, `close` is idempotent.
 - A task may take plain values and channels as parameters.
+- A channel payload must be sendable: `int`, `float`, `bool`, `string`, or a
+  channel of those (E0243). Encode classes, lists and maps as JSON text.
 
 ## Errors
 

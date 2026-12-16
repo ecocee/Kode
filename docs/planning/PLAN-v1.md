@@ -112,7 +112,7 @@ tests and an ADR where behavior changes; the list is the order, not a schedule.
 | 9.2 | Docs that match the compiler | channels, `finally`, generics, LSP nav were documented as missing | **done** |
 | 9.3 | TLS for the HTTP client and server | every real service talks `https://`; today it raises an error | **done** (ADR 0034): `https://` client with webpki roots, `serve_tls` with DER certificates, one shared transport; the TLS server runs one thread per connection |
 | 9.4 | Database client (PostgreSQL wire protocol) | no data store means no backends | **done** (ADR 0033): SCRAM-SHA-256, simple + extended protocol, JSON results, opportunistic TLS, `pg.pool`; md5, `COPY`, binary format and cancellation remain. Future: move to official `kode-pg` package (ADR 0052, `docs/database.md`) |
-| 9.5 | `weak` references | two objects pointing at each other leak forever | **design done** (ADR 0038, leak evidence in `benchmarks/leaks/`); implementation pending |
+| 9.5 | `weak` references | two objects pointing at each other leak forever | **done** (ADR 0038, leak evidence in `benchmarks/leaks/`); stabilization 1.2 fixed self/nested weak drops |
 | 9.6 | Byte buffers and fixed-width ints (`u8`, `i32`, `[]byte`) | binary protocols, files and crypto need bytes, not 64-bit ints | **partial** (ADR 0043): `bytes(n)` with checked `get`/`set`, and `0x`/`0b`/`0o` literals; `u8`/`i32` are still `E0303` (WP-08b) |
 | 9.7 | Enum payloads, `is`, safe downcast | tag-only enums force unsafe casts for real data shapes | **done** (ADR 0039) |
 | 9.8 | Optional scalars as fields and parameters | `int?` works only as a local (E0219) | **done** (ADR 0041): locals, class fields, parameters and returns; a list or map of an optional number is still `E0219` |
@@ -122,9 +122,9 @@ tests and an ADR where behavior changes; the list is the order, not a schedule.
 | 9.12 | Verified Windows release | the CI job exists; a real Windows run must pass before anyone downloads it | |
 | 9.13 | LLVM backend, replacing Cranelift | the measured 1.6-2.4x gap against C `-O2` is code quality; Cranelift has no loop optimizer to build on | **done** (ADR 0035, B7): textual LLVM IR from MIR, `clang` builds the object, no `llvm-sys`; LLVM is the only backend since B8; the Cranelift implementation and its crates are gone |
 
-**9.1-9.4 and 9.7 are done; 9.6 and 9.9 are part done.** 9.5 (`weak`
-references) has its ADR (0038) and its leak evidence (`benchmarks/leaks/`) and is
-unimplemented. 9.10 (checked arithmetic) is the next compiler change: silent
+**9.1-9.5 and 9.7 are done; 9.6 and 9.9 are part done.** 9.5 (`weak`
+references) has its ADR (0038), leak evidence (`benchmarks/leaks/`) and runtime
+support; strong cycles still leak by design. 9.10 (checked arithmetic) is the next compiler change: silent
 wraparound is a correctness bug in a language people trust, and ADR 0009 already
 says what it should do. The self-hosting plan's S2 prerequisites — payload enums
 and generic classes — are no longer blocking it; they were done on the way.
@@ -202,7 +202,7 @@ deliberate runtime dependency, measured in `benchmarks/http/tls.md`, and the
 
 ### P7 — Concurrency (branch `feat/channels`)
 - `Channel<T>` with `channel()`, `send`, `recv`, `close`; blocking receive, thread-safe,
-  reference-counted payloads.
+  reference-counted sendable payloads (E0243, ADR 0057).
 - `Task` helpers for timeout/cancellation.
 - Two-thread and producer/consumer tests, including error propagation.
 - **Done when:** a producer/consumer program passes under `KODE_LEAK_CHECK=1` and

@@ -142,14 +142,17 @@ fn lower_closure(
     }
     lw.param_count = 1 + spec.params.len();
     lw.ret_opt = spec.ret_opt;
-    // Captures are borrowed from the closure object, which owns them.
+    // Captures are borrowed from the closure object, which owns them. Field 0
+    // is the code pointer, so capture `i` is at slot `1 + i`; the field base
+    // moves when the object needs more than one mask word (ADR 0050).
+    let base = Lowerer::payload_base((spec.captures.len() + 1) as i32);
     for (i, (name, ty)) in spec.captures.iter().enumerate() {
         let id = lw.new_local(*ty, Some(name.clone()));
         lw.declare(name, id);
         lw.emit(Inst::Load {
             dst: id,
             base: Operand::Local(clo),
-            offset: 48 + 8 * i as i32,
+            offset: base + 8 * (i as i32 + 1),
             ty: *ty,
         });
     }
@@ -213,6 +216,7 @@ fn make_thunk(checked: &Checked, idx: usize) -> MirFunc {
     }];
     let mut insts = Vec::new();
     let mut args = Vec::new();
+    let base = Lowerer::payload_base(sig.params.len() as i32);
     for (i, (name, ty)) in sig.params.iter().enumerate() {
         let t = mir_ty(checked, ty);
         locals.push(LocalDecl {
@@ -223,7 +227,7 @@ fn make_thunk(checked: &Checked, idx: usize) -> MirFunc {
         insts.push(Inst::Load {
             dst: id,
             base: Operand::Local(0),
-            offset: 40 + 8 * i as i32,
+            offset: base + 8 * i as i32,
             ty: t,
         });
         args.push(Operand::Local(id));

@@ -1,9 +1,6 @@
 # ADR 0038: `weak` references
 
-Status: **proposed** — design and leak evidence only. No compiler or runtime
-change has been made; each step below is a separate, test-first change and needs
-the maintainer's approval, because it touches the memory model and the object
-layout (AGENTS.md "Ask the maintainer first").
+Status: **accepted and implemented**. The design text below records the original proposal. Stabilization milestone 1.2 fixed the destruction race: the last strong release holds `DROPPING` (`-2`) and a weak-credit guard in `drop_obj`, so a weak self-link or a nested weak back-reference frees the shell exactly once. Stabilization milestone 1.2a then made `kode_weak_set` acquire temporary strong references on both the holder and the target before touching either one, so it cannot store a weak link after the target's last strong release has begun. No ABI change: the weak-capable class layout (weakmask and weak_rc) remains ABI 0006.
 Date: 2026-11-11.
 Plan item: `docs/planning/PLAN-v1.md` 9.5 (`weak` references), `docs/STATUS.md` 1.3.
 Evidence: `benchmarks/leaks/` (`run.sh`, `report.md`).
@@ -141,10 +138,9 @@ Proposed:
 | `kode_weak_get(field)` | upgrade: retain and return the pointer if `rc > 0`, else return null |
 | `kode_weak_drop(field)` | clear a link (used by `drop_obj` and by assignment of `none`) |
 
-`kode_obj_new` and `kode_obj_new_class` gain a `weakmask` argument, which is an
-ABI change: bump `kode_rt_abi_0004` to `kode_rt_abi_0005` and `RT_ABI` in
-`kode-cli/src/doctor.rs`, so an old embedded runtime can never be linked by
-mistake.
+`kode_obj_new` and `kode_obj_new_class` take a `weakmask` argument. The layout
+already carried `weakmask` and `weak_rc` at ABI 0006, so this did not require an
+ABI bump; `kode doctor` still reports ABI 0006.
 
 ## 6. Destruction and upgrade, precisely
 
@@ -199,12 +195,18 @@ retained, which is one fewer rule to get wrong than the manual
 
 Unit tests in `crates/kode-rt/src/object.rs`:
 
-- `weak_shell_survives_until_the_last_link_drops` — with the crate's `counting()`
-  guard, the live count is unchanged after a full strong-then-weak teardown.
-- `weak_get_after_drop_is_null`.
-- `weak_upgrade_never_resurrects` — two threads, one upgrading in a loop while
-  the other drops the last strong reference; the upgraded pointer is either a
-  valid object or null, and a leak check at the end must show zero.
+- `weak_self_link_drops_once` — a self-referential weak field frees the shell once.
+- `nested_weak_back_reference_drops_once` — a child with a weak back-link to its
+  parent frees both objects once.
+- `two_weak_self_fields_drop_once` — two weak self-fields free the shell once.
+- `weak_set_does_not_touch_holder_after_concurrent_release` — a concurrent
+  release of a separate holder reference does not make `kode_weak_set` touch a
+  freed holder.
+- `weak_set_does_not_take_weak_credit_after_target_release` — a concurrent
+  release of a separate target reference does not let `kode_weak_set` take a
+  weak credit on a freed target.
+- The run-pass programs `weak_self.kode`, `weak_nested_drop.kode`,
+  `weak_parent.kode` and `weak_after_free.kode` cover the language-level behavior.
 
 `benchmarks/leaks/report.md` stays the record that the **strong** cycle still
 leaks after 9.5: `cycle.kode` and `ring.kode` are expected to keep exiting 3.
@@ -257,9 +259,8 @@ program is added to the benchmark set when the feature lands.
 
 ## 11. Open questions for the maintainer
 
-1. Approve the layout change (+16 bytes per class instance, ABI 0005) rather
-   than a separate control block, or prefer a control block that keeps the
-   instance at 24 bytes but adds an allocation per weakly-referenced object?
+1. The weak-capable layout (+16 bytes per class instance) is already part of
+   ABI 0006; no separate control block was needed.
 2. Should `weak` also work for interface-typed fields (`weak Shape?`), or is
    class-only enough for v1.0?
 3. Is a cycle collector worth planning for after v1.0, or is `weak` plus arenas

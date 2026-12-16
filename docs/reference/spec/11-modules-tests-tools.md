@@ -4,7 +4,7 @@
 
 An import names a file in quotes:
 
-```kode
+```kode skip
 import "./util"
 import "../lib/text" as text
 from "./models" import User, Account

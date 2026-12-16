@@ -58,7 +58,7 @@ class Ast {
     nodes: [Node]
 
     fn add(kind: Kind, parent: int?) -> int {
-        nodes.add(Node(kind: kind, parent: parent))
+        nodes.add(Node(kind: kind, span_start: 0, span_end: 0, parent: parent, first_child: none, next_sibling: none))
         return nodes.len() - 1
     }
 }

@@ -34,8 +34,10 @@ names: Channel<string> = channel()
 - `channel()` on its own has payload type `none`. That state is legal only until
   a declared type meets it, exactly like `[]`. Using it before then is E0240:
   `this channel has no type yet; declare it, for example `ch: Channel<int> = channel()``.
-- The payload may be any type a list item may be: `int`, `float`, `bool`,
-  `string`, a class, a list, a map. It is carried in one 64-bit slot. Ownership
+- The payload must be a **sendable** type: `int`, `float`, `bool`, `string`, or
+  a channel of those (E0243; amended by ADR 0057). A class, list, map or function
+  value is shared mutable state and cannot cross tasks. It is carried in one
+  64-bit slot. Ownership
   is **transferred** on `send`: the lowering retains a borrowed argument before
   the call, the channel stores that one reference, and `recv` hands it to the
   receiver, which releases it like any temporary. Queued values are released
@@ -62,6 +64,7 @@ names: Channel<string> = channel()
 - Three new builtins (`channel`, `send`, `recv`, `close`) and four runtime
   functions. The object layout gains one kind (`CHAN`), and no existing layout
   changes, so the ABI marker stays `kode_rt_abi_0002`.
-- E0240 is added to `docs/reference/errors/index.md`.
+- E0240 is added to `docs/reference/errors/index.md`; E0243 is added by ADR 0057
+  for payloads that cannot cross tasks.
 - Covered by `tests/run-pass/channels.kode`: a producer/consumer pair over two
   channels, a close, and a receive after close that is caught.

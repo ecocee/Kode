@@ -162,18 +162,28 @@ impl<'a> Lowerer<'a> {
         let info = self.checked.closures[&e.id].clone();
         let n = info.captures.len();
         // Field 0 is the code address; capture `i` is field `1 + i`.
-        let mask: i64 = info
-            .captures
-            .iter()
-            .enumerate()
-            .filter(|(_, (_, t))| self.mty(t) == Ty::Ref)
-            .fold(0, |m, (i, _)| m | (1 << (i + 1)));
-        let obj = self.new_temp(Ty::Ref);
-        self.emit(Inst::Call {
-            dst: Some(obj),
-            callee: Callee::Rt(RtFn::ObjNew),
-            args: vec![Operand::Int((n + 1) as i64), Operand::Int(mask)],
-        });
+        let slots = n + 1;
+        let words = slots.max(1).div_ceil(64);
+        let mut ref_words = vec![0i64; words];
+        for (i, (_, ty)) in info.captures.iter().enumerate() {
+            if self.mty(ty) == Ty::Ref {
+                let slot = i + 1;
+                ref_words[slot / 64] |= 1i64 << (slot % 64);
+            }
+        }
+        let (obj, base) = if slots <= 64 {
+            let obj = self.new_temp(Ty::Ref);
+            self.emit(Inst::Call {
+                dst: Some(obj),
+                callee: Callee::Rt(RtFn::ObjNew),
+                args: vec![Operand::Int(slots as i64), Operand::Int(ref_words[0])],
+            });
+            (obj, 40)
+        } else {
+            let weak = vec![0i64; words];
+            let obj = self.alloc_masked_object(slots as i32, &ref_words, &weak, 0);
+            (obj, Self::payload_base(slots as i32))
+        };
         let spec = crate::lower::ClosureSpec {
             params: info
                 .params
@@ -192,7 +202,7 @@ impl<'a> Lowerer<'a> {
         let idx = self.strings.closure(spec);
         self.emit(Inst::Store {
             base: Operand::Local(obj),
-            offset: 40,
+            offset: base,
             value: Operand::ClosureFn(idx),
         });
         for (i, (name, ty)) in info.captures.iter().enumerate() {
@@ -204,7 +214,7 @@ impl<'a> Lowerer<'a> {
             };
             self.emit(Inst::Store {
                 base: Operand::Local(obj),
-                offset: 48 + 8 * i as i32,
+                offset: base + 8 * (i as i32 + 1),
                 value: op,
             });
         }
@@ -1229,18 +1239,26 @@ impl<'a> Lowerer<'a> {
         let sig_fn = &checked.fns[idx];
         let slots = checked.call_args[&e.id].clone();
         let n = sig_fn.params.len();
-        let mask: i64 = sig_fn
-            .params
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| self.mty(&p.1) == Ty::Ref)
-            .fold(0, |m, (i, _)| m | (1 << i));
-        let p = self.new_temp(Ty::Ref);
-        self.emit(Inst::Call {
-            dst: Some(p),
-            callee: Callee::Rt(RtFn::ObjNew),
-            args: vec![Operand::Int(n as i64), Operand::Int(mask)],
-        });
+        let words = n.max(1).div_ceil(64);
+        let mut ref_words = vec![0i64; words];
+        for (i, (_, ty)) in sig_fn.params.iter().enumerate() {
+            if self.mty(ty) == Ty::Ref {
+                ref_words[i / 64] |= 1i64 << (i % 64);
+            }
+        }
+        let (p, base) = if n <= 64 {
+            let p = self.new_temp(Ty::Ref);
+            self.emit(Inst::Call {
+                dst: Some(p),
+                callee: Callee::Rt(RtFn::ObjNew),
+                args: vec![Operand::Int(n as i64), Operand::Int(ref_words[0])],
+            });
+            (p, 40)
+        } else {
+            let weak = vec![0i64; words];
+            let p = self.alloc_masked_object(n as i32, &ref_words, &weak, 0);
+            (p, Self::payload_base(n as i32))
+        };
         let block = self.owned(Operand::Local(p));
         for (i, (_, ty)) in sig_fn.params.iter().enumerate() {
             let v = self.expr(&args[slots[i].expect("checked")].value);
@@ -1251,7 +1269,7 @@ impl<'a> Lowerer<'a> {
             };
             self.emit(Inst::Store {
                 base: Operand::Local(p),
-                offset: 40 + 8 * i as i32,
+                offset: base + 8 * i as i32,
                 value: op,
             });
         }

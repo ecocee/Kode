@@ -62,7 +62,7 @@ A program depends on it by path (today) or, once a registry exists, by name:
 pg = { path = "../kode-pg" }
 ```
 
-```kode
+```kode skip
 import "pg/pg" as pg
 
 db = pg.connect("postgres://user:pass@127.0.0.1:5432/app")
@@ -150,7 +150,7 @@ Proposed: named configuration objects, retry policy, health checks, metrics.
 
 Proposed:
 
-```kode
+```kode skip
 // hypothetical (proposed) API
 tx = pg.begin(conn)
 pg.exec_tx(tx, "insert into t values ($1)", [json.int(1)])

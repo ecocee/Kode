@@ -23,10 +23,10 @@ working, tested compiler.
 |---|---|---|
 | **M1 Core** | int, float, bool, string; variables, const; operators; if, while, for ranges; functions and recursion; reference-counted strings; MIR; LLVM; diagnostics with codes and JSON; conformance suite | **Done** |
 | **M2 Collections** | `[T]` lists and `{string: T}` maps, indexing, `for x in list`, `.add`, `.len()`, `in`, `.keys()`, `sort`, `map` and `filter` | **Done** |
-| **M3 Classes** | `class` with fields and methods, named constructors, reference counting for objects, enums, `match` (`weak` fields still to come) | **Done** |
+| **M3 Classes** | `class` with fields and methods, named constructors, reference counting for objects, enums, `match`, `weak` fields (ADR 0038) | **Done** |
 | **M4 Errors and optionals** | `throw` / `catch` / `try`, `T?` for heap types, `none`, `?.`, `??`, `!` (`finally`, `int?` and narrowing still to come) | **Done** |
 | **M5 Tooling** | `import` and modules, `test` blocks and `kode test`, `kode fmt`, `kode explain`, agent cheat sheet | **Done** |
-| **M6 Concurrency** | `spawn` / `await`, `Task<T>`, atomic reference counts, per-thread errors (channels and `shared` classes still to come) | **Done** |
+| **M6 Concurrency** | `spawn` / `await`, `Task<T>`, atomic reference counts, per-thread errors, channels with sendable payloads (ADR 0026, ADR 0057) (`shared` classes still to come) | **Done** |
 | **M7 Services** | `serve(port, handler)`, strings, files, args, environment, sorting, JSON, HTTP client, Router/`Request`/`Response`, and a PostgreSQL client (SCRAM, opportunistic TLS, pooling; database benchmark still to come) | **Done** (core) |
 | **M7.5 Ergonomics** | integer bit operators and compound assignment; Python-style stdlib namespaces (`json.parse`, `math.sqrt`, `http.get`, `fs.read`, `time.now_ms`) | **Done** |
 | **M7.6 Interfaces** | `interface` signatures, `implements`, dynamic dispatch, signature checks | **Done** |

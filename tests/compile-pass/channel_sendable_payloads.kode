@@ -1,0 +1,24 @@
+ints: Channel<int> = channel()
+send(ints, 1)
+print(recv(ints))
+close(ints)
+
+floats: Channel<float> = channel()
+send(floats, 1.0)
+close(floats)
+
+bools: Channel<bool> = channel()
+send(bools, true)
+close(bools)
+
+text: Channel<string> = channel()
+send(text, "ok")
+print(recv(text))
+close(text)
+
+inner: Channel<int> = channel()
+outer: Channel<Channel<int> > = channel()
+send(outer, inner)
+got = recv(outer)
+close(got)
+close(outer)

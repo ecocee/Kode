@@ -23,7 +23,7 @@ an external process:
   query protocol with text parameters and text results.
 - `pg.rs` exposes it to Kode as four free functions, plus `pg.*` aliases:
 
-  ```kode
+  ```kode skip
   db = pg.connect("postgres://user:pass@host:5432/app?sslmode=disable")
   pg.exec(db, "create table t (id int)")            // simple query
   rows = pg.query(db, "select * from t where id = $1", [json.int(1)])

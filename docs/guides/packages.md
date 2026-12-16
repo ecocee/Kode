@@ -58,7 +58,7 @@ An import names the dependency, then the module path inside it, relative to that
 package's root. With `utils`'s root at `src` and the function in
 `utils/src/util.kode`:
 
-```kode
+```kode skip
 import "utils/util" as util
 
 print(util.double(21))

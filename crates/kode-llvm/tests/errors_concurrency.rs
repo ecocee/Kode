@@ -314,25 +314,18 @@ fn task_errors_surface_at_await_and_are_catchable() {
 }
 
 const CHAN_REFS: &str = "\
-class Msg {
-    text: string
-    nums: [int] = []
-}
-msgs: Channel<Msg> = channel()
-m1 = Msg(text: \"first\")
-m1.nums.add(1)
-m1.nums.add(2)
-send(msgs, m1)
-send(msgs, Msg(text: \"second\"))
+msgs: Channel<string> = channel()
+send(msgs, \"first \" + \"2\")
+send(msgs, \"second 0\")
 close(msgs)
 a = recv(msgs)
 b = recv(msgs)
-print(a.text, a.nums.len(), b.text, b.nums.len())
+print(a, b)
 c = recv(msgs) catch e {
     print(\"closed:\", e.message)
-    Msg(text: \"fallback\")
+    \"fallback\"
 }
-print(c.text)
+print(c)
 names: Channel<string> = channel()
 send(names, \"alpha\")
 send(names, \"beta\")
@@ -341,7 +334,7 @@ print(recv(names), recv(names))
 ";
 
 #[test]
-fn channels_carry_objects_and_strings_and_drain_before_close() {
+fn channels_carry_strings_and_drain_before_close() {
     check(
         "chan_refs",
         CHAN_REFS,

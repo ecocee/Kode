@@ -168,6 +168,9 @@ with evidence and owners is in [docs/planning/PRODUCTION_READINESS.md](docs/plan
   binary carries the runtime functions it uses.
 - **No garbage collector.** Memory is reference counted; cyclic structures need
   `weak` to avoid leaks.
+- **Channels carry plain values only.** A `Channel<T>` payload must be `int`,
+  `float`, `bool`, `string`, or a channel of those (E0243); encode structured
+  data as JSON text.
 - **Integer overflow wraps** on `+`, `-`, `*` by default.
 - **No C FFI ownership boundary** and no DWARF debug info or backtraces.
 - **Self-hosted compiler is front-end only** (lexer through MIR); no code

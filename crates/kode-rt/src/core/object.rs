@@ -22,6 +22,10 @@ pub const PACKED1: i64 = 1 << 9;
 /// Set in `kind` for weak objects, which do not keep their referents alive.
 pub const WEAK: i64 = 1i64 << 32;
 
+/// Strong count while a class instance is running its destructor. Weak drops
+/// must not free the shell during this window.
+const DROPPING: i64 = -2;
+
 #[repr(C)]
 pub struct Header {
     pub rc: i64,
@@ -179,7 +183,8 @@ pub unsafe extern "C" fn kode_release(p: *mut Header) {
         if cur <= 0 {
             return;
         }
-        match rc.compare_exchange_weak(cur, cur - 1, Ordering::AcqRel, Ordering::Acquire) {
+        let next = if cur == 1 { DROPPING } else { cur - 1 };
+        match rc.compare_exchange_weak(cur, next, Ordering::AcqRel, Ordering::Acquire) {
             Ok(p) => break p,
             Err(_) => continue,
         }
@@ -195,7 +200,11 @@ pub unsafe extern "C" fn kode_release(p: *mut Header) {
     };
 
     if last {
-        match (*p).kind & 0xff {
+        let kind = (*p).kind & 0xff;
+        if kind != OBJ {
+            rc_atomic(p).store(0, Ordering::Release);
+        }
+        match kind {
             STR => crate::text::string::drop_str(p),
             LIST => crate::collections::list::drop_list(p),
             MAP => crate::collections::map::drop_map(p),
@@ -311,6 +320,10 @@ unsafe fn drop_obj(p: *mut Header) {
     let weak_layout = ((*p).kind & WEAK) != 0;
 
     if weak_layout {
+        // Hold one weak credit until every field is gone. A nested drop can
+        // drop a weak link back to this object, or a weak field can point to
+        // itself; neither may free the shell while `drop_obj` still uses it.
+        weak_rc_atomic(p).fetch_add(1, Ordering::AcqRel);
         if nfields <= 64 {
             // Original, proven path. Kept byte-for-byte for classes with up to 64
             // slots so existing programs and tests do not regress.
@@ -330,9 +343,8 @@ unsafe fn drop_obj(p: *mut Header) {
                     }
                 }
             }
-            if weak_rc_atomic(p).load(Ordering::Acquire) == 0 {
-                free_object(p, 40 + 8 * nfields);
-            }
+            rc_atomic(p).store(0, Ordering::Release);
+            weak_dec_and_free(p);
         } else {
             let words = class_words(nfields);
             let base = class_base(nfields);
@@ -354,9 +366,8 @@ unsafe fn drop_obj(p: *mut Header) {
                     }
                 }
             }
-            if weak_rc_atomic(p).load(Ordering::Acquire) == 0 {
-                free_object(p, base + 8 * nfields);
-            }
+            rc_atomic(p).store(0, Ordering::Release);
+            weak_dec_and_free(p);
         }
     } else {
         let mask = *((p as *const i64).add(2));
@@ -366,6 +377,7 @@ unsafe fn drop_obj(p: *mut Header) {
                 kode_release(*fields.add(i));
             }
         }
+        rc_atomic(p).store(0, Ordering::Release);
         free_object(p, 24 + 8 * nfields);
     }
 }
@@ -376,9 +388,24 @@ unsafe fn weak_rc_atomic(p: *mut Header) -> &'static AtomicI64 {
 
 #[no_mangle]
 pub unsafe extern "C" fn kode_weak_set(holder: *mut Header, offset: i64, value: *mut Header) {
+    if holder.is_null() {
+        return;
+    }
+
+    // Acquire a temporary strong reference to the holder before reading or
+    // writing its weak slot. A successful retain proves the holder is still
+    // alive for this call; if the last strong reference has already begun
+    // destruction, retain leaves the count unchanged and we do not touch the
+    // holder.
+    kode_retain(holder);
+    if rc_atomic(holder).load(Ordering::Acquire) <= 0 {
+        return;
+    }
+
     let field = (holder as *mut i64).add((offset / 8) as usize);
     let old = *field as *mut Header;
     if old == value {
+        kode_release(holder);
         return;
     }
     if !old.is_null() {
@@ -386,14 +413,24 @@ pub unsafe extern "C" fn kode_weak_set(holder: *mut Header, offset: i64, value: 
     }
     if value.is_null() {
         *field = 0;
+        kode_release(holder);
         return;
     }
+
+    // Acquire a temporary strong reference to the target before taking a weak
+    // credit. This keeps the target alive until the weak credit exists, so a
+    // concurrent last strong release cannot free it first.
+    kode_retain(value);
     if rc_atomic(value).load(Ordering::Acquire) <= 0 {
         *field = 0;
+        kode_release(holder);
         return;
     }
     weak_rc_atomic(value).fetch_add(1, Ordering::AcqRel);
     *field = value as i64;
+
+    kode_release(value);
+    kode_release(holder);
 }
 
 #[no_mangle]
@@ -419,8 +456,10 @@ pub unsafe extern "C" fn kode_weak_get(holder: *mut Header, offset: i64) -> i64 
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn kode_weak_drop(target: *mut Header) {
+/// Drop one weak credit and free the shell only when no strong or weak credit
+/// remains. The last strong release holds a guard credit during `drop_obj`, so
+/// exactly one side observes the final zero and frees the shell.
+unsafe fn weak_dec_and_free(target: *mut Header) {
     if target.is_null() {
         return;
     }
@@ -443,6 +482,11 @@ pub unsafe extern "C" fn kode_weak_drop(target: *mut Header) {
             Err(_) => continue,
         }
     }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn kode_weak_drop(target: *mut Header) {
+    weak_dec_and_free(target);
 }
 
 #[cfg(test)]
@@ -722,6 +766,89 @@ mod tests {
             kode_release(s);
         }
 
+        assert_eq!(local_live(), before);
+    }
+
+    #[test]
+    fn weak_self_link_drops_once() {
+        let _g = counting();
+        let before = local_live();
+        unsafe {
+            let obj = kode_obj_new_class(1, 0, 0, 0b1);
+            kode_weak_set(obj, 40, obj);
+            kode_release(obj);
+        }
+        assert_eq!(local_live(), before);
+    }
+
+    #[test]
+    fn nested_weak_back_reference_drops_once() {
+        let _g = counting();
+        let before = local_live();
+        unsafe {
+            let parent = kode_obj_new_class(1, 0b1, 0, 0);
+            let child = kode_obj_new_class(1, 0, 0, 0b1);
+            *((parent as *mut *mut Header).add(5)) = child;
+            kode_weak_set(child, 40, parent);
+            kode_release(parent);
+        }
+        assert_eq!(local_live(), before);
+    }
+
+    #[test]
+    fn two_weak_self_fields_drop_once() {
+        let _g = counting();
+        let before = local_live();
+        unsafe {
+            let obj = kode_obj_new_class(2, 0, 0, 0b11);
+            kode_weak_set(obj, 40, obj);
+            kode_weak_set(obj, 48, obj);
+            kode_release(obj);
+        }
+        assert_eq!(local_live(), before);
+    }
+
+    #[test]
+    fn weak_set_does_not_touch_holder_after_concurrent_release() {
+        let _g = counting();
+        let before = local_live();
+        unsafe {
+            let holder = kode_obj_new_class(1, 0, 0, 0b1);
+            // Keep one strong reference in this thread for the whole call.
+            kode_retain(holder);
+            let holder_addr = holder as usize;
+            let releaser = std::thread::spawn(move || {
+                kode_release(holder_addr as *mut Header);
+            });
+            for _ in 0..1000 {
+                kode_weak_set(holder, 40, holder);
+            }
+            releaser.join().expect("releaser");
+            kode_release(holder);
+        }
+        assert_eq!(local_live(), before);
+    }
+
+    #[test]
+    fn weak_set_does_not_take_weak_credit_after_target_release() {
+        let _g = counting();
+        let before = local_live();
+        unsafe {
+            let holder = kode_obj_new_class(1, 0, 0, 0b1);
+            let target = kode_obj_new_class(1, 0, 0, 0);
+            kode_retain(target);
+            let target_addr = target as usize;
+            let releaser = std::thread::spawn(move || {
+                kode_release(target_addr as *mut Header);
+            });
+            for _ in 0..1000 {
+                kode_weak_set(holder, 40, target);
+            }
+            releaser.join().expect("releaser");
+            kode_weak_set(holder, 40, std::ptr::null_mut());
+            kode_release(target);
+            kode_release(holder);
+        }
         assert_eq!(local_live(), before);
     }
 }

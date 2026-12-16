@@ -83,7 +83,7 @@ Never:
 
 - commit directly to `main`;
 - push directly to `main`;
-- force-push a shared branch (`main`, `next/selfhost`, or any branch you did not
+- force-push a shared branch (`main`, or any branch you did not
   create in this session);
 - bypass branch protection or admin enforcement;
 - merge a pull request or approve your own;
