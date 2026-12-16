@@ -359,6 +359,14 @@ fn declare_named(ast: Ast, names: Names, diags: [Diag], id: int) {
 
 fn declare_const(ast: Ast, names: Names, diags: [Diag], id: int) {
     value = const_value(ast, id)
+    if value >= 0 and ast.nodes[value].kind == "Unary" and ast.attr_raw(value, "op") == "-" {
+        for kid in ast.nodes[value].kids {
+            if ast.nodes[kid].kind == "Int" and ast.attr_raw(kid, "value") == "-9223372036854775808" {
+                diag_help(ast, diags, "E0315", "integer overflow", value, "use wrapping_neg or saturating_neg")
+                return
+            }
+        }
+    }
     if value < 0 or not plain_value(ast, value) {
         at = id
         if value >= 0 {

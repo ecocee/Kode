@@ -1071,6 +1071,7 @@ impl<'a> Lowerer<'a> {
             StdTy::Str
             | StdTy::ListStr
             | StdTy::OptStr
+            | StdTy::OptInt
             | StdTy::ListJson
             | StdTy::MapJson
             | StdTy::MapStrStr
@@ -1131,6 +1132,16 @@ impl<'a> Lowerer<'a> {
         }
         for v in vals {
             self.release_if_owned(v);
+        }
+        if f.ret == StdTy::OptInt {
+            if let Some(d) = dst {
+                let v = self.unbox_pair(Operand::Local(d), Ty::Int);
+                self.emit(Inst::Release(Operand::Local(d)));
+                // return v
+                // need exit
+                return v;
+            }
+            return V::val(Operand::NullRef);
         }
         match dst {
             Some(d) if float_item => {

@@ -117,17 +117,17 @@ tests and an ADR where behavior changes; the list is the order, not a schedule.
 | 9.7 | Enum payloads, `is`, safe downcast | tag-only enums force unsafe casts for real data shapes | **done** (ADR 0039) |
 | 9.8 | Optional scalars as fields and parameters | `int?` works only as a local (E0219) | **done** (ADR 0041): locals, class fields, parameters and returns; a list or map of an optional number is still `E0219` |
 | 9.9 | Generic classes, generic methods, constraints | generic containers cannot be written in Kode | **partial** (ADR 0040): generic functions, classes and methods work; constraints and explicit type arguments remain |
-| 9.10 | Checked arithmetic on `+ - *` | silent wraparound is a correctness bug in a language people trust | |
+| 9.10 | Checked arithmetic on `+ - *` | silent wraparound is a correctness bug in a language people trust | **done** (ADR 0009): `+ - *` and unary `-` trap on overflow; `wrapping_*`, `saturating_*`, `checked_*` available |
 | 9.11 | Package registry and publishing | path-only dependencies do not scale past one machine | |
 | 9.12 | Verified Windows release | the CI job exists; a real Windows run must pass before anyone downloads it | |
 | 9.13 | LLVM backend, replacing Cranelift | the measured 1.6-2.4x gap against C `-O2` is code quality; Cranelift has no loop optimizer to build on | **done** (ADR 0035, B7): textual LLVM IR from MIR, `clang` builds the object, no `llvm-sys`; LLVM is the only backend since B8; the Cranelift implementation and its crates are gone |
 
 **9.1-9.5 and 9.7 are done; 9.6 and 9.9 are part done.** 9.5 (`weak`
 references) has its ADR (0038), leak evidence (`benchmarks/leaks/`) and runtime
-support; strong cycles still leak by design. 9.10 (checked arithmetic) is the next compiler change: silent
-wraparound is a correctness bug in a language people trust, and ADR 0009 already
-says what it should do. The self-hosting plan's S2 prerequisites — payload enums
-and generic classes — are no longer blocking it; they were done on the way.
+support; strong cycles still leak by design. 9.10 (checked arithmetic) is done (ADR 0009): `+ - *` and unary `-` trap
+on overflow, with `wrapping_*`, `saturating_*` and `checked_*` for defined
+behavior. The self-hosting plan's S2 prerequisites — payload enums and generic
+classes — are no longer blocking it; they were done on the way.
 
 The path from here to a Kode-written compiler is its own plan:
 [PLAN-self-hosting.md](PLAN-self-hosting.md). It makes 9.5-9.9 prerequisites

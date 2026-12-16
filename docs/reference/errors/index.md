@@ -101,6 +101,7 @@ test in `tests/compile-fail/`, which is the source of truth for the exact messag
 | E0312 | a constant cannot be assigned to |
 | E0313 | the name is already declared in this scope |
 | E0314 | `break` or `continue` outside a loop |
+| E0315 | integer overflow |
 
 ## Imports (E04xx)
 

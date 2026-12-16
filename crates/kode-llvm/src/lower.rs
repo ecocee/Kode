@@ -273,6 +273,27 @@ impl<'a> Emitter<'a> {
             };
             let _ = writeln!(self.out, "declare {ret} @{name}({args})");
         }
+        for name in [
+            "kode_int_add_checked",
+            "kode_int_sub_checked",
+            "kode_int_mul_checked",
+            "kode_int_neg_checked",
+            "kode_int_overflow_div",
+        ] {
+            let args = if name == "kode_int_neg_checked" {
+                "i64"
+            } else if name == "kode_int_overflow_div" {
+                ""
+            } else {
+                "i64, i64"
+            };
+            let ret = if name == "kode_int_overflow_div" {
+                "void"
+            } else {
+                "i64"
+            };
+            let _ = writeln!(self.out, "declare {ret} @{name}({args})");
+        }
         let _ = writeln!(self.out, "declare i64 @llvm.fptosi.sat.i64.f64(double)");
         for s in &self.p.std_sigs {
             if !seen.insert(s.name) {
@@ -820,7 +841,10 @@ impl<'a> Emitter<'a> {
                 let out = self.tmp();
                 match (op, t) {
                     (UnOp::Neg, Ty::Int) => {
-                        let _ = writeln!(self.out, "  {out} = sub i64 0, {v}");
+                        let _ = writeln!(
+                            self.out,
+                            "  {out} = call i64 @kode_int_neg_checked(i64 {v})"
+                        );
                         (out, Ty::Int)
                     }
                     (UnOp::Neg, Ty::Float) => {
@@ -926,15 +950,24 @@ impl<'a> Emitter<'a> {
         let out = self.tmp();
         match op {
             BinOp::Add => {
-                let _ = writeln!(self.out, "  {out} = add i64 {a}, {b}");
+                let _ = writeln!(
+                    self.out,
+                    "  {out} = call i64 @kode_int_add_checked(i64 {a}, i64 {b})"
+                );
                 (out, Ty::Int)
             }
             BinOp::Sub => {
-                let _ = writeln!(self.out, "  {out} = sub i64 {a}, {b}");
+                let _ = writeln!(
+                    self.out,
+                    "  {out} = call i64 @kode_int_sub_checked(i64 {a}, i64 {b})"
+                );
                 (out, Ty::Int)
             }
             BinOp::Mul => {
-                let _ = writeln!(self.out, "  {out} = mul i64 {a}, {b}");
+                let _ = writeln!(
+                    self.out,
+                    "  {out} = call i64 @kode_int_mul_checked(i64 {a}, i64 {b})"
+                );
                 (out, Ty::Int)
             }
             BinOp::Div | BinOp::Rem => (self.divide(op == BinOp::Rem, a, b), Ty::Int),
@@ -1028,7 +1061,27 @@ impl<'a> Emitter<'a> {
         let _ = writeln!(self.out, "div{tag}.ok:");
         let is_m1 = self.tmp();
         let _ = writeln!(self.out, "  {is_m1} = icmp eq i64 {b}, -1");
+        let is_min = self.tmp();
+        let _ = writeln!(
+            self.out,
+            "  {is_min} = icmp eq i64 {a}, -9223372036854775808"
+        );
         let safe = self.tmp();
+        // Only division INT_MIN / -1 overflows; modulo INT_MIN % -1 stays 0.
+        if !remainder {
+            let ovf = self.tmp();
+            let _ = writeln!(self.out, "  {ovf} = and i1 {is_m1}, {is_min}");
+            let tag2 = self.n;
+            let _ = writeln!(
+                self.out,
+                "  br i1 {ovf}, label %divovf{t}.trap, label %divovf{t}.ok",
+                t = tag2
+            );
+            let _ = writeln!(self.out, "divovf{tag2}.trap:");
+            let _ = writeln!(self.out, "  call void @kode_int_overflow_div()");
+            let _ = writeln!(self.out, "  unreachable");
+            let _ = writeln!(self.out, "divovf{tag2}.ok:");
+        }
         let _ = writeln!(self.out, "  {safe} = select i1 {is_m1}, i64 1, i64 {b}");
         let out = self.tmp();
         if remainder {

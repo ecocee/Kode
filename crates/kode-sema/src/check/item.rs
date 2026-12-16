@@ -477,6 +477,7 @@ impl Checker {
     fn collect_consts(&mut self, program: &Program) {
         for item in &program.items {
             let Item::Const(c) = item else { continue };
+            let mut overflow_const = false;
             let value = match &c.value.kind {
                 ExprKind::Int(v) => Some((Type::Int, ConstVal::Int(*v))),
                 ExprKind::Float(v) => Some((Type::Float, ConstVal::Float(*v))),
@@ -486,6 +487,14 @@ impl Checker {
                     op: UnOp::Neg,
                     expr,
                 } => match expr.kind {
+                    ExprKind::Int(v) if v == i64::MIN => {
+                        self.errors.push(
+                            Diagnostic::error("E0315", "integer overflow", c.value.span)
+                                .with_help("use wrapping_neg or saturating_neg"),
+                        );
+                        overflow_const = true;
+                        None
+                    }
                     ExprKind::Int(v) => Some((Type::Int, ConstVal::Int(v.wrapping_neg()))),
                     ExprKind::Float(v) => Some((Type::Float, ConstVal::Float(-v))),
                     _ => None,
@@ -493,10 +502,16 @@ impl Checker {
                 _ => None,
             };
             let Some((ty, val)) = value else {
-                self.errors.push(
-                    Diagnostic::error("E0307", "a constant must be a plain value", c.value.span)
+                if !overflow_const {
+                    self.errors.push(
+                        Diagnostic::error(
+                            "E0307",
+                            "a constant must be a plain value",
+                            c.value.span,
+                        )
                         .with_help("use a number, true, false or a string without `${}`"),
-                );
+                    );
+                }
                 continue;
             };
             if let Some(ann) = &c.ty {

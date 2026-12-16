@@ -17,12 +17,12 @@ describes.
 | Measure | Value |
 | --- | --- |
 | Version | 0.3.13 |
-| Rust | 148 files, 43371 lines |
-| Kode in the port | 64 files, 13511 lines |
-| Kode in the port, examples and tests | 17801 lines |
-| Run-pass / compile-fail programs | 71 / 126 |
-| Run-pass programs the self-hosted walk lowers end to end | 9 / 71 (62 recorded as out of scope) |
-| Error codes | 99, the same set in the compiler and in `docs/reference/errors/index.md` |
+| Rust | 150 files, 43753 lines |
+| Kode in the port | 64 files, 13522 lines |
+| Kode in the port, examples and tests | 17841 lines |
+| Run-pass / compile-fail programs | 72 / 127 |
+| Run-pass programs the self-hosted walk lowers end to end | 7 / 72 (65 recorded as out of scope) |
+| Error codes | 100, the same set in the compiler and in `docs/reference/errors/index.md` |
 | Architecture decisions | 57 |
 | Spec chapters | 13 |
 <!-- generated:facts:end -->
@@ -51,8 +51,8 @@ Each one is enforced by the compiler or the runtime and covered by a test.
 
 - **One integer type.** `int` is 64-bit signed. Fixed-width numeric types (`u8`,
   `i32`) are rejected with `E0303`; `bytes` covers binary buffers.
-- **Arithmetic wraps.** `9223372036854775807 + 1` produces the wrapped value;
-  checked arithmetic and `wrapping_*` / `saturating_*` are not implemented
+- **Checked arithmetic by default.** `+ - *` and unary `-` trap on overflow;
+  use `wrapping_*` or `saturating_*` for defined wrap or clamp behavior
   (ADR 0009).
 - **Strong cycles leak.** Reference counting cannot reclaim a cycle. `weak`
   references are implemented (ADR 0038) and let users avoid cycles with a
