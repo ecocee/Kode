@@ -13,9 +13,9 @@ fn pair<T>(a: T, b: T) -> [T] => [a, b]
 
 fn apply_all<T, U>(xs: [T], f: fn(T) -> U) -> [U] => xs.map(f)
 
-print(first([10, 20, 30]))                        # 10
-print(first(["a", "b"]))                          # a
-print(pair(1, 2)[1])                              # 2
+print(first([10, 20, 30]))                        // 10
+print(first(["a", "b"]))                          // a
+print(pair(1, 2)[1])                              // 2
 ```
 
 ## How type arguments are inferred
@@ -43,8 +43,8 @@ fn identity<T>(x: T) -> T {
     return x
 }
 
-print(identity(41) + 1)     # identity.int
-print(identity("hi"))       # identity.str
+print(identity(41) + 1)     // identity.int
+print(identity("hi"))       // identity.str
 ```
 
 The compiler never re-enters the type checker for an instantiation. At a call site,
@@ -72,8 +72,8 @@ fn count_of<T>(xs: [T], x: T) -> int {
     return n
 }
 
-print(keep([1, 2, 3, 4], |x: int| x % 2 == 0).len())  # 2
-print(count_of([1, 2, 2, 3], 2))                       # 2
+print(keep([1, 2, 3, 4], |x: int| x % 2 == 0).len())  // 2
+print(count_of([1, 2, 2, 3], 2))                       // 2
 ```
 
 ## What is implemented
@@ -97,8 +97,8 @@ print(count_of([1, 2, 2, 3], 2))                       # 2
 ```kode
 fn twice<T>(f: fn(T) -> T, x: T) -> T => f(f(x))
 
-print(twice(|x: int| x + 1, 5))      # 7
-print(twice(|s: string| s + "!", "hi"))  # hi!!
+print(twice(|x: int| x + 1, 5))      // 7
+print(twice(|s: string| s + "!", "hi"))  // hi!!
 ```
 
 Two type parameters in one function work the same way: inference walks the

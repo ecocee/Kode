@@ -450,7 +450,10 @@ impl<'a> Emitter<'a> {
                 let _ = writeln!(self.out, "  {off0} = sub i64 {words}, 1");
                 let _ = writeln!(self.out, "  {off} = shl i64 {off0}, 4");
                 let _ = writeln!(self.out, "  {base} = add i64 {off}, 40");
-                let _ = writeln!(self.out, "  {field} = getelementptr i8, ptr {ptr}, i64 {base}");
+                let _ = writeln!(
+                    self.out,
+                    "  {field} = getelementptr i8, ptr {ptr}, i64 {base}"
+                );
                 let _ = writeln!(self.out, "  {code} = load i64, ptr {field}, align 8");
                 let _ = writeln!(self.out, "  {fnptr} = inttoptr i64 {code} to ptr");
                 let mut vals = vec![clo.clone()];

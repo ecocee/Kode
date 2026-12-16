@@ -180,8 +180,7 @@ pub fn ann_type(ann: &kode_syntax::ast::TypeAnn, checked: &crate::Checked) -> Op
 /// channel-call checks so they always agree.
 pub const CHANNEL_PAYLOAD_MESSAGE: &str =
     "a Channel<T> payload must be int, float, bool, string, or a channel of those; a class, list, map or function value cannot cross tasks";
-pub const CHANNEL_PAYLOAD_HELP: &str =
-    "send plain values, or encode the data as text with JSON";
+pub const CHANNEL_PAYLOAD_HELP: &str = "send plain values, or encode the data as text with JSON";
 
 pub fn assignable(from: &Type, to: &Type) -> bool {
     if from == to {

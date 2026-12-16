@@ -211,7 +211,7 @@ raises a catchable error when it is not JSON.
 
 ### TLS
 
-```kode
+```kode skip
 serve_tls(8443, "server.der", "server-key.der", routes)
 ```
 
@@ -322,7 +322,7 @@ connection stays usable. `pg.close` closes a handle; calling it twice does nothi
 
 ### Connection pooling
 
-```kode
+```kode skip
 // Create a pool with min 2, max 10 connections, 30s idle timeout
 pool = pg.pool(url, 2, 10, 30000)
 

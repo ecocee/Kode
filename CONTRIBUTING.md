@@ -171,23 +171,14 @@ answer will be a decision or a request for an ADR, not silence.
 
 ## Branches
 
-Two branches are long-lived, and everything else is short-lived:
-
-- `main` — the Rust compiler that ships releases. Runtime, CLI, docs and release
-  work targets it.
-- `next/selfhost` — the Kode-written compiler in `selfhost/`, with the gates in
-  `scripts/selfhost.sh`. Self-hosting work targets it until the port can build
-  itself. It was renamed from `selfhost/harness-tier1`, which still points at the
-  same history.
+`main` is the long-lived branch. Runtime, CLI, docs, release and self-hosting
+work all target it; the self-hosted compiler lives in `selfhost/` on `main` and
+its gates are in `scripts/selfhost.sh`.
 
 Feature branches are named by intent and deleted after merge: `feat/<feature>`,
 `fix/<issue>`, `perf/<optimisation>`, `test/<coverage>`, `docs/<topic>`,
 `refactor/<area>`, `ci/<workflow>`, and `release/<version>` when a maintenance
 line is needed. Name a branch after the work, never after a compiler stage.
-
-`main` is protected: direct pushes are refused, history must be linear, and a
-pull request is required. Squash merging is the only merge method enabled, so a
-branch lands as one commit on `main` and its head branch is deleted.
 
 ## The self-hosted compiler
 

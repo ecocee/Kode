@@ -2214,8 +2214,12 @@ impl Checker {
         }
         if !Type::is_sendable(&payload) {
             self.errors.push(
-                Diagnostic::error("E0243", crate::types::CHANNEL_PAYLOAD_MESSAGE, args[0].value.span)
-                    .with_help(crate::types::CHANNEL_PAYLOAD_HELP),
+                Diagnostic::error(
+                    "E0243",
+                    crate::types::CHANNEL_PAYLOAD_MESSAGE,
+                    args[0].value.span,
+                )
+                .with_help(crate::types::CHANNEL_PAYLOAD_HELP),
             );
             return Some(Type::Unit);
         }

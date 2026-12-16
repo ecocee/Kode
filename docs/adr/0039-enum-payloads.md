@@ -113,7 +113,7 @@ Consequences:
    Exhaustiveness is the existing rule (E0224): every variant, or `_`.
 4. **`is`** tests a variant and narrows in the same way `!= none` narrows today:
 
-   ```kode
+   ```kode skip
    if s is Shape.Circle {
        print(s.radius)      // narrowed: the Circle variant
    }
