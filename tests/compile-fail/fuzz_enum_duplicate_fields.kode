@@ -1,0 +1,17 @@
+enum Value {
+    A
+    B(x: int)
+    C
+    D
+}
+
+enum Value {
+    B(x: int)
+}
+
+fn show(v: Value) -> int {
+    match v {
+        Value.B(x) => return x
+        Value.D => return 0
+    }
+}

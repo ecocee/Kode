@@ -272,8 +272,15 @@ impl Checker {
         }
         // 1c. enum variant fields (ADR 0039): resolved once every name exists,
         // so a variant may carry a class or another enum declared later.
+        // A duplicate enum name reuses the first entry (and is reported as an
+        // error in pass 1); do not let the duplicate overwrite its fields,
+        // since the two declarations may have different variant shapes.
+        let mut enum_fields_done: HashSet<String> = HashSet::new();
         for item in &program.items {
             let Item::Enum(e) = item else { continue };
+            if !enum_fields_done.insert(e.name.clone()) {
+                continue;
+            }
             let Some(&ei) = self.enum_index.get(&e.name) else {
                 continue;
             };
