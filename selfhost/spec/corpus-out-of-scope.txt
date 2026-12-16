@@ -158,6 +158,7 @@ fn_values.kode	an expression of kind `Closure`
 fn_values.kode	a read of `double`, which this slice cannot bind
 fn_values.kode	a call to `g`, which this slice cannot lower
 fn_values.kode	a call to `add10`, which this slice cannot lower
+fuzz_optional_coalesce_stringify.kode	an expression of kind `Coalesce`
 generic_classes.kode	a return type of `T`
 generic_classes.kode	a read of `value`, which this slice cannot bind
 generic_classes.kode	a parameter of type `T`

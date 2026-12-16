@@ -693,7 +693,7 @@ impl<'a> Lowerer<'a> {
         // An optional number prints `none`, or the number: the branch is here,
         // not duplicated at every call site.
         if let Some(inner) = kode_sema::types::is_opt_scalar(ty) {
-            let flag = v.present.clone().expect("an optional number is a pair");
+            let flag = pair_flag(&v);
             let rt = match inner {
                 Type::Int => RtFn::IntToStr,
                 Type::Float => RtFn::FloatToStr,
