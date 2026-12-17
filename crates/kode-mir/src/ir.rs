@@ -239,7 +239,11 @@ pub struct LocalDecl {
 #[derive(Clone, Debug)]
 pub struct Block {
     pub insts: Vec<Inst>,
+    /// Source line for each instruction, parallel to `insts`; `0` means no
+    /// location (synthetic instructions added by the optimizer).
+    pub lines: Vec<u32>,
     pub term: Terminator,
+    pub term_line: u32,
 }
 
 #[derive(Clone, Debug)]

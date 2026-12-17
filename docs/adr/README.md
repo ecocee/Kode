@@ -77,3 +77,4 @@ the tests instead of repeating them.
 | 0055 | Test organization |
 | 0056 | Kode-source standard library |
 | 0062 | C FFI boundary (`extern fn`) |
+| 0063 | Opt-in line tables and runtime backtraces |

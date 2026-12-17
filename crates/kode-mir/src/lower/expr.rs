@@ -30,6 +30,7 @@ fn mir_binop(op: ast::BinOp) -> BinOp {
 
 impl<'a> Lowerer<'a> {
     pub(crate) fn expr(&mut self, e: &Expr) -> V {
+        self.cur_line = self.line_of(e.span.start).max(1) as u32;
         match &e.kind {
             ExprKind::Int(v) => V::val(Operand::Int(*v)),
             ExprKind::Float(v) => V::val(Operand::Float(*v)),
