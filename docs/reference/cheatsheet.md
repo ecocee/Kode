@@ -218,6 +218,7 @@ kode doctor                  # version, target, linker, runtime ABI
 kode init [name]             # make the current folder a package
 kode new <name>              # make a package in a new folder
 kode add <name> --path <dir> # add a path dependency, then install
+kode add <name> --git <url> --rev <commit>  # add a pinned Git dependency
 kode remove <name>           # remove a dependency, then install
 kode install [--check]       # resolve dependencies and write kode.lock
 ```
@@ -309,7 +310,7 @@ pg.close(db)
 ## Project layout
 
 ```
-kode.toml                    # [package] and [dependencies] with path
+kode.toml                    # [package] and [dependencies] with path or git+rev
 src/main.kode                # the program
 import "lib/util"            # another file in this package
 import "utils/strings" as u  # a dependency

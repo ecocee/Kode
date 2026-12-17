@@ -177,6 +177,8 @@ with evidence and owners is in [docs/planning/PRODUCTION_READINESS.md](docs/plan
   generator yet.
 - **Windows is a preview target.** The Windows job is not always green; check
   the release notes before relying on it.
+- **Packages use paths or pinned Git commits.** There is no package registry
+  yet; a Git dependency needs a full commit id and the `git` command.
 - **Database support (PostgreSQL) ships as an official package design**, not as
   a built-in runtime module (see [docs/database.md](docs/database.md)).
 

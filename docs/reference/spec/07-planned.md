@@ -27,7 +27,8 @@ Still missing, in the order the plan takes them:
   `Box<int>(...)` and constraints are still rejected.
 - **Checked arithmetic.** Done: `+ - *` and unary `-` trap on overflow;
   `wrapping_*`, `saturating_*` and `checked_*` are available (ADR 0009, `E0315`).
-- **A package registry.** Dependencies are `path` only; `kode.lock` pins them.
+- **A package registry.** Dependencies are `path` or pinned `git` + `rev`
+  (ADR 0059); `kode.lock` pins them. A registry and publishing are still planned.
 - **A verified Windows release.** The build path and CI job exist; a real Windows
   run must pass before a download is offered.
 - **Bounded channels** (`channel(16)`), `shared` classes, and a task thread pool

@@ -1,6 +1,6 @@
 //! Package commands: `kode init`, `kode new`, `kode add`, `kode remove`,
 //! `kode install`. A package is a folder with a `kode.toml`; dependencies are
-//! other packages, resolved by path into one flat namespace.
+//! other packages, resolved by path or Git into one flat namespace.
 
 use std::path::PathBuf;
 
@@ -49,20 +49,42 @@ pub fn new_package(opts: &Options) -> Result<u8, String> {
     Ok(0)
 }
 
-/// `kode add <name> --path <folder>`
+/// `kode add <name> --path <folder>` or
+/// `kode add <name> --git <url> --rev <commit>`.
 pub fn add(opts: &Options) -> Result<u8, String> {
     let name = opts
         .file()
         .ok_or("`kode add` needs a name, for example `kode add utils --path ../utils`")?;
-    let path = opts.path.as_deref().ok_or(
-        "`kode add` needs --path, because there is no registry yet: `kode add utils --path ../utils`",
-    )?;
     let dir = cwd()?;
     let m = manifest::find_in(&dir)
         .map_err(describe)?
         .ok_or("no `kode.toml` here; run `kode init` first")?;
-    manifest::add_dependency(&m.dir, name, path, None)?;
-    println!("added `{name}` from {path}");
+    match (
+        opts.path.as_deref(),
+        opts.git.as_deref(),
+        opts.rev.as_deref(),
+    ) {
+        (Some(path), None, None) => {
+            manifest::add_dependency(&m.dir, name, path, None)?;
+            println!("added `{name}` from {path}");
+        }
+        (None, Some(url), Some(rev)) => {
+            manifest::add_git_dependency(&m.dir, name, url, rev, None)?;
+            println!("added `{name}` from {url} at {rev}");
+        }
+        (Some(_), Some(_), _) | (Some(_), _, Some(_)) => {
+            return Err("`kode add` takes either --path or --git + --rev, not both".into());
+        }
+        (None, Some(_), None) => {
+            return Err("`kode add --git` needs --rev <commit> to pin the dependency".into());
+        }
+        (None, None, Some(_)) => {
+            return Err("`kode add --rev` needs --git <url>".into());
+        }
+        (None, None, None) => {
+            return Err("`kode add` needs --path <folder>, or --git <url> --rev <commit>".into());
+        }
+    }
     install(opts)?;
     Ok(0)
 }

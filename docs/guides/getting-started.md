@@ -261,7 +261,8 @@ See [platforms.md](../reference/platforms.md) and [toolchain.md](toolchain.md).
 - **Windows shows a SmartScreen warning.** Expected: the installer and the
   compiler are unsigned. "More info" → "Run anyway", or build from source.
 - **A dependency cannot be found.** There is no registry yet; dependencies are
-  folders added with `kode add <name> --path ../folder`. See
+  folders added with `kode add <name> --path ../folder`, or Git repositories
+  pinned with `kode add <name> --git <url> --rev <commit>`. See
   [packages.md](packages.md).
 
 ## What is not ready

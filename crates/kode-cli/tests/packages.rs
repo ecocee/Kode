@@ -20,8 +20,53 @@ fn kode(dir: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_kode"))
         .args(args)
         .current_dir(dir)
+        .env("KODE_PACKAGE_CACHE", dir.join(".kode-cache"))
         .output()
         .expect("run kode")
+}
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .expect("run git");
+    assert!(
+        out.status.success(),
+        "git {args:?} failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+fn git_utils(dir: &Path) -> String {
+    utils_package(dir);
+    let repo = dir.join("libs/utils");
+    git(&repo, &["init", "-q"]);
+    git(&repo, &["config", "user.email", "test@example.com"]);
+    git(&repo, &["config", "user.name", "Kode Test"]);
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-q", "-m", "initial"]);
+    git(&repo, &["rev-parse", "HEAD"])
+}
+
+fn git_url(repo: &Path) -> String {
+    repo.to_string_lossy().replace('\\', "/")
+}
+
+fn find_named(dir: &Path, name: &str) -> Option<PathBuf> {
+    for entry in std::fs::read_dir(dir).ok()? {
+        let entry = entry.ok()?;
+        let path = entry.path();
+        if path.is_dir() {
+            if let Some(found) = find_named(&path, name) {
+                return Some(found);
+            }
+        } else if path.file_name().and_then(|n| n.to_str()) == Some(name) {
+            return Some(path);
+        }
+    }
+    None
 }
 
 fn utils_package(dir: &Path) {
@@ -63,6 +108,127 @@ fn runs_a_program_that_imports_a_dependency() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "HI!");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn runs_a_program_from_a_pinned_git_dependency_and_uses_the_cache_offline() {
+    let dir = workspace("git-run");
+    let rev = git_utils(&dir);
+    let url = git_url(&dir.join("libs/utils"));
+    app_package(
+        &dir,
+        &format!("\n[dependencies]\nutils = {{ git = \"{url}\", rev = \"{rev}\" }}\n"),
+    );
+    let app = dir.join("app");
+
+    let out = kode(&app, &["run", "src/main.kode"]);
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "HI!");
+
+    let installed = kode(&app, &["install"]);
+    assert!(
+        installed.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&installed.stderr)
+    );
+    let lock = std::fs::read_to_string(app.join("kode.lock")).expect("lock");
+    assert!(lock.contains(&format!("source = \"git+{url}\"")), "{lock}");
+    assert!(lock.contains(&format!("rev = \"{rev}\"")));
+    assert!(!lock.contains(".kode-cache"), "{lock}");
+    assert_eq!(kode(&app, &["install"]).status.code(), Some(0));
+    assert_eq!(
+        lock,
+        std::fs::read_to_string(app.join("kode.lock")).unwrap()
+    );
+
+    // The cached checkout is enough when the origin is gone.
+    std::fs::remove_dir_all(dir.join("libs/utils")).unwrap();
+    let cached = kode(&app, &["run", "src/main.kode"]);
+    assert!(
+        cached.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&cached.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&cached.stdout).trim(), "HI!");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn add_git_pins_the_commit_and_writes_the_lockfile() {
+    let dir = workspace("git-add");
+    assert!(kode(&dir, &["init", "shop"]).status.success());
+    let rev = git_utils(&dir);
+    let url = git_url(&dir.join("libs/utils"));
+
+    let out = kode(&dir, &["add", "utils", "--git", &url, "--rev", &rev]);
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let manifest = std::fs::read_to_string(dir.join("kode.toml")).unwrap();
+    assert!(manifest.contains(&format!("git = \"{url}\"")), "{manifest}");
+    assert!(manifest.contains(&format!("rev = \"{rev}\"")), "{manifest}");
+    let lock = std::fs::read_to_string(dir.join("kode.lock")).unwrap();
+    assert!(lock.contains(&format!("rev = \"{rev}\"")));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn git_dependency_failures_are_actionable() {
+    let dir = workspace("git-errors");
+    let rev = git_utils(&dir);
+    let url = git_url(&dir.join("libs/utils"));
+    let app = dir.join("app");
+
+    app_package(
+        &dir,
+        &format!(
+            "\n[dependencies]\nutils = {{ git = \"{url}\", rev = \"{}\" }}\n",
+            "0".repeat(40)
+        ),
+    );
+    let out = kode(&app, &["check", "src/main.kode"]);
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("E0418"), "{stderr}");
+    assert!(stderr.contains("has no revision"), "{stderr}");
+
+    app_package(
+        &dir,
+        &format!("\n[dependencies]\nutils = {{ git = \"{url}\", rev = \"{rev}\" }}\n"),
+    );
+    let out = kode(&app, &["install"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let cached = find_named(&app.join(".kode-cache"), "strings.kode").expect("cached file");
+    std::fs::write(&cached, "tampered\n").unwrap();
+    let out = kode(&app, &["check", "src/main.kode"]);
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("E0418"), "{stderr}");
+    assert!(stderr.contains("was modified"), "{stderr}");
+
+    app_package(
+        &dir,
+        &format!(
+            "\n[dependencies]\nutils = {{ git = \"{}\", rev = \"{rev}\" }}\n",
+            git_url(&dir.join("missing"))
+        ),
+    );
+    let out = kode(&app, &["check", "src/main.kode"]);
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("E0418"), "{stderr}");
+    assert!(stderr.contains("cannot fetch"), "{stderr}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

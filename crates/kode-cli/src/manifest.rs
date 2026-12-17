@@ -10,6 +10,7 @@
 //! [dependencies]
 //! utils = { path = "../utils" }
 //! pricing = { path = "../pricing", version = "0.2.0" }
+//! shared = { git = "https://example.com/shared.git", rev = "<40-hex commit>" }
 //! ```
 //!
 //! `root` is the package source folder: `import "models/user"` (no leading
@@ -17,8 +18,9 @@
 //! file that imports them. A manifest is found by walking up from the entry
 //! file, so every program in a package shares one root.
 //!
-//! Dependencies are folders with their own `kode.toml`. There is no registry
-//! yet, so a version is only a compatibility check against that folder.
+//! Dependencies are folders with their own `kode.toml`, either on disk or
+//! checked out from Git at an exact commit. There is no registry yet, so a
+//! version is only a compatibility check against that package's manifest.
 //!
 //! `kode = "0.3"` states the compiler a package needs. It is a minimum version,
 //! like `go 1.24` in `go.mod`: the requirement is satisfied by that version and
@@ -29,11 +31,18 @@ use std::path::{Component, Path, PathBuf};
 
 use kode_diagnostics::Diagnostic;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DepSource {
+    /// A folder that holds the dependency's `kode.toml`.
+    Path(PathBuf),
+    /// A Git repository at an exact commit.
+    Git { url: String, rev: String },
+}
+
 #[derive(Clone, Debug)]
 pub struct Dependency {
     pub name: String,
-    /// The dependency's folder (the folder that holds its `kode.toml`).
-    pub path: PathBuf,
+    pub source: DepSource,
     /// The version the importing package expects, when it names one.
     pub version: Option<String>,
 }
@@ -82,7 +91,7 @@ pub fn read(path: &Path) -> Result<Manifest, Diagnostic> {
     let mut version: Option<String> = None;
     let mut root: Option<String> = None;
     let mut kode: Option<String> = None;
-    let mut raw_deps: Vec<(String, Option<String>, Option<String>)> = Vec::new();
+    let mut raw_deps: Vec<(String, DepFields)> = Vec::new();
     for (i, raw) in text.lines().enumerate() {
         let line = raw.split('#').next().unwrap_or("").trim();
         if line.is_empty() {
@@ -126,7 +135,7 @@ pub fn read(path: &Path) -> Result<Manifest, Diagnostic> {
                         i + 1
                     )));
                 }
-                if raw_deps.iter().any(|(n, _, _)| n == key) {
+                if raw_deps.iter().any(|(n, _)| n == key) {
                     return Err(code(
                         "E0414",
                         format!(
@@ -135,9 +144,9 @@ pub fn read(path: &Path) -> Result<Manifest, Diagnostic> {
                         ),
                     ));
                 }
-                let (dep_path, dep_version) = dep_value(value)
+                let fields = dep_value(value)
                     .map_err(|m| at(format!("{}:{}: {m}", path.display(), i + 1)))?;
-                raw_deps.push((key.to_string(), dep_path, dep_version));
+                raw_deps.push((key.to_string(), fields));
             }
             _ => {}
         }
@@ -167,7 +176,7 @@ pub fn read(path: &Path) -> Result<Manifest, Diagnostic> {
     let dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
 
     let mut deps = Vec::new();
-    for (dep_name, dep_path, dep_version) in raw_deps {
+    for (dep_name, fields) in raw_deps {
         if dep_name == name {
             return Err(code(
                 "E0414",
@@ -177,20 +186,49 @@ pub fn read(path: &Path) -> Result<Manifest, Diagnostic> {
                 ),
             ));
         }
-        let Some(relative) = dep_path.filter(|p| !p.is_empty()) else {
-            return Err(code(
-                "E0413",
-                format!("{}: `{dep_name}` is pinned by version only", path.display()),
-            )
-            .with_help(
-                "there is no registry yet, so a dependency needs a path: \
-                 `utils = { path = \"../utils\" }`",
-            ));
+        let dep_path = fields.path.filter(|p| !p.is_empty());
+        let git = fields.git.filter(|g| !g.is_empty());
+        let source = match (dep_path, git) {
+            (Some(_), Some(_)) => {
+                return Err(at(format!(
+                    "{}: `{dep_name}` has both `path` and `git`; pick one source",
+                    path.display()
+                )))
+            }
+            (Some(relative), None) => DepSource::Path(dir.join(relative)),
+            (None, Some(url)) => {
+                let Some(rev) = fields.rev.filter(|r| !r.is_empty()) else {
+                    return Err(at(format!(
+                        "{}: Git dependency `{dep_name}` needs an exact `rev` commit",
+                        path.display()
+                    )));
+                };
+                if !crate::git_dep::valid_rev(&rev) {
+                    return Err(at(format!(
+                        "{}: `{dep_name}` has `rev = \"{rev}\"`, which is not a full commit hash",
+                        path.display()
+                    )));
+                }
+                DepSource::Git {
+                    url,
+                    rev: rev.to_ascii_lowercase(),
+                }
+            }
+            (None, None) => {
+                return Err(code(
+                    "E0413",
+                    format!("{}: `{dep_name}` is pinned by version only", path.display()),
+                )
+                .with_help(
+                    "there is no registry yet, so a dependency needs a `path`, or a \
+                     Git source: `utils = { git = \"https://...\", rev = \"<commit>\" }`",
+                ))
+            }
         };
         deps.push(Dependency {
             name: dep_name,
-            path: dir.join(relative),
-            version: dep_version,
+            source,
+            version: fields.version,
         });
     }
 
@@ -212,13 +250,26 @@ pub fn read(path: &Path) -> Result<Manifest, Diagnostic> {
     })
 }
 
-/// `{ path = "../x", version = "0.1.0" }` or a bare version string.
-fn dep_value(value: &str) -> Result<(Option<String>, Option<String>), String> {
+struct DepFields {
+    path: Option<String>,
+    version: Option<String>,
+    git: Option<String>,
+    rev: Option<String>,
+}
+
+/// `{ path = "../x", version = "0.1.0" }`,
+/// `{ git = "https://...", rev = "<commit>" }` or a bare version string.
+fn dep_value(value: &str) -> Result<DepFields, String> {
+    let mut fields = DepFields {
+        path: None,
+        version: None,
+        git: None,
+        rev: None,
+    };
     if let Some(inner) = value.strip_prefix('{') {
         let inner = inner
             .strip_suffix('}')
             .ok_or_else(|| format!("`{value}` needs a closing `}}`"))?;
-        let (mut path, mut version) = (None, None);
         for part in inner.split(',') {
             let part = part.trim();
             if part.is_empty() {
@@ -229,18 +280,21 @@ fn dep_value(value: &str) -> Result<(Option<String>, Option<String>), String> {
             };
             let val = unquote(val.trim()).to_string();
             match key.trim() {
-                "path" => path = Some(val),
-                "version" => version = Some(val),
+                "path" => fields.path = Some(val),
+                "version" => fields.version = Some(val),
+                "git" => fields.git = Some(val),
+                "rev" => fields.rev = Some(val),
                 other => {
                     return Err(format!(
-                        "unknown dependency key `{other}`; only `path` and `version` are supported"
+                        "unknown dependency key `{other}`; only `path`, `git`, `rev` and `version` are supported"
                     ))
                 }
             }
         }
-        Ok((path, version))
+        Ok(fields)
     } else {
-        Ok((None, Some(unquote(value).to_string())))
+        fields.version = Some(unquote(value).to_string());
+        Ok(fields)
     }
 }
 
@@ -315,6 +369,38 @@ pub fn add_dependency(
     dep_path: &str,
     version: Option<&str>,
 ) -> Result<(), String> {
+    let entry = match version {
+        Some(v) => format!("{name} = {{ path = \"{dep_path}\", version = \"{v}\" }}"),
+        None => format!("{name} = {{ path = \"{dep_path}\" }}"),
+    };
+    add_entry(dir, name, &entry)
+}
+
+/// Add or replace one Git `[dependencies]` entry pinned to an exact commit.
+pub fn add_git_dependency(
+    dir: &Path,
+    name: &str,
+    url: &str,
+    rev: &str,
+    version: Option<&str>,
+) -> Result<(), String> {
+    if !crate::git_dep::valid_rev(rev) {
+        return Err(format!(
+            "`{rev}` is not a full commit hash (40 or 64 hex characters)"
+        ));
+    }
+    let mut entry = format!(
+        "{name} = {{ git = \"{url}\", rev = \"{}\"",
+        rev.to_ascii_lowercase()
+    );
+    if let Some(v) = version {
+        entry.push_str(&format!(", version = \"{v}\""));
+    }
+    entry.push_str(" }");
+    add_entry(dir, name, &entry)
+}
+
+fn add_entry(dir: &Path, name: &str, entry: &str) -> Result<(), String> {
     if !valid_name(name) {
         return Err(format!("`{name}` is not a valid dependency name"));
     }
@@ -325,11 +411,7 @@ pub fn add_dependency(
             file.display()
         )
     })?;
-    let entry = match version {
-        Some(v) => format!("{name} = {{ path = \"{dep_path}\", version = \"{v}\" }}"),
-        None => format!("{name} = {{ path = \"{dep_path}\" }}"),
-    };
-    let updated = upsert_in_section(&text, "dependencies", name, &entry);
+    let updated = upsert_in_section(&text, "dependencies", name, entry);
     std::fs::write(&file, updated).map_err(|e| format!("cannot write {}: {e}", file.display()))
 }
 
@@ -529,9 +611,52 @@ mod tests {
         let m = read(&file).unwrap();
         assert_eq!(m.deps.len(), 2);
         assert_eq!(m.deps[0].name, "utils");
-        assert_eq!(m.deps[0].path, dir.join("../utils"));
+        assert_eq!(m.deps[0].source, DepSource::Path(dir.join("../utils")));
         assert_eq!(m.deps[0].version, None);
         assert_eq!(m.deps[1].version.as_deref(), Some("0.2.0"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reads_git_dependencies_pinned_to_a_commit() {
+        let dir = temp_dir("git");
+        let file = dir.join("kode.toml");
+        let rev = "a".repeat(40);
+        std::fs::write(
+            &file,
+            format!(
+                "[package]\nname = \"app\"\n\n[dependencies]\nutils = {{ git = \"https://example.com/utils.git\", rev = \"{}\" }}\n",
+                rev.to_uppercase()
+            ),
+        )
+        .unwrap();
+        let m = read(&file).unwrap();
+        assert_eq!(
+            m.deps[0].source,
+            DepSource::Git {
+                url: "https://example.com/utils.git".into(),
+                rev
+            }
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn git_dependencies_need_an_exact_revision_and_one_source() {
+        let dir = temp_dir("git-bad");
+        let file = dir.join("kode.toml");
+        for deps in [
+            "utils = { git = \"https://example.com/utils.git\" }",
+            "utils = { git = \"https://example.com/utils.git\", rev = \"main\" }",
+            "utils = { path = \"../u\", git = \"https://example.com/u.git\", rev = \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" }",
+        ] {
+            std::fs::write(
+                &file,
+                format!("[package]\nname = \"app\"\n\n[dependencies]\n{deps}\n"),
+            )
+            .unwrap();
+            assert_eq!(read(&file).unwrap_err().code, "E0406", "{deps}");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -582,7 +707,7 @@ mod tests {
         add_dependency(&dir, "utils", "../tools", None).unwrap();
         let m = read(&dir.join("kode.toml")).unwrap();
         assert_eq!(m.deps.len(), 2);
-        assert_eq!(m.deps[0].path, dir.join("../tools"));
+        assert_eq!(m.deps[0].source, DepSource::Path(dir.join("../tools")));
 
         assert!(remove_dependency(&dir, "utils").unwrap());
         assert!(!remove_dependency(&dir, "utils").unwrap());

@@ -8,6 +8,7 @@ mod doctor;
 mod driver;
 mod explain;
 mod fmt;
+mod git_dep;
 mod lsp;
 mod manifest;
 mod packages;
