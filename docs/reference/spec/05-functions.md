@@ -17,8 +17,10 @@ fn log(msg: string) {                  # returns nothing: no `->`
   This is a deliberate rule: the signature is the contract, which also helps AI agents (ADR 0007).
 - Every path of a value-returning function must `return` (E0305).
 - Recursion and mutual recursion work.
+- A free function marked `const fn` can also be evaluated at compile time; see chapter 2.
 - Arguments can be named: `greet(name: "Asha")`. Positional arguments come first.
 - A function that can fail (`throw`, or a call to one that can) just propagates errors to its caller.
+- A `const fn` takes scalar parameters and returns a scalar; its body is limited to scalars, `if`, `while`, `return`, local assignment and calls to other `const fn`s (E0424).
 - Built-in functions: `print(...)`, `len(string | list | map)`, `int(x)`, `float(x)`, `string(x)`, `assert(cond)`.
   They cannot be redefined (E0302).
 - `print` takes any number of values, separates them with a space and ends with a new line.

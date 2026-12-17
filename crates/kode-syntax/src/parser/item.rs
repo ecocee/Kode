@@ -18,6 +18,13 @@ impl Parser {
             }
             let result = match self.peek() {
                 TokenKind::Fn => self.parse_fn().map(Item::Fn),
+                TokenKind::Const if matches!(self.peek_at(1), Some(TokenKind::Fn)) => {
+                    self.bump(); // const
+                    self.parse_fn().map(|mut f| {
+                        f.is_const = true;
+                        Item::Fn(f)
+                    })
+                }
                 TokenKind::Const => self.parse_const().map(Item::Const),
                 TokenKind::Class => self.parse_class().map(Item::Class),
                 TokenKind::Interface => self.parse_interface().map(Item::Interface),
@@ -125,6 +132,7 @@ impl Parser {
             name,
             name_span,
             is_pub: false,
+            is_const: false,
             type_params,
             params,
             ret,

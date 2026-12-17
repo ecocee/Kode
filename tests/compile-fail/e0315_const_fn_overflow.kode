@@ -1,0 +1,3 @@
+const fn big() -> int => 9223372036854775807 + 1
+
+const A = big()
