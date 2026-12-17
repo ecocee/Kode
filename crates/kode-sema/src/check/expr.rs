@@ -1932,6 +1932,12 @@ impl Checker {
             return self.std_call(f, None, args, &tys, span);
         }
 
+        if let Some(info) = self.extern_fns.get(callee).cloned() {
+            let defaults = vec![false; info.params.len()];
+            self.check_call_args(id, &info.params, args, &tys, &defaults, span, callee);
+            return Some(info.ret);
+        }
+
         // `f(1)` where `f` is a variable holding a function value.
         if let Some(Type::Fn(params, ret)) = self.scopes.peek_var(callee) {
             self.scopes.use_var(callee);

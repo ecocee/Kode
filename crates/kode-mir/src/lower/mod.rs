@@ -103,6 +103,16 @@ pub fn lower(program: &Program, checked: &Checked, src: &dyn LineMap, mode: Mode
         .iter()
         .map(|&i| make_fnval(checked, i))
         .collect();
+    let mut externs: Vec<ExternSig> = checked
+        .extern_fns
+        .values()
+        .map(|e| ExternSig {
+            name: e.name.clone(),
+            params: e.params.iter().map(|(_, t)| mir_ty(checked, t)).collect(),
+            ret: mir_ty(checked, &e.ret),
+        })
+        .collect();
+    externs.sort_by(|a, b| a.name.cmp(&b.name));
     MirProgram {
         funcs,
         strings: strings.list,
@@ -111,6 +121,7 @@ pub fn lower(program: &Program, checked: &Checked, src: &dyn LineMap, mode: Mode
         closures,
         fnvals,
         std_sigs: strings.std_sigs,
+        externs,
     }
 }
 

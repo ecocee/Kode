@@ -195,6 +195,23 @@ not produced for `x86_64-w64-windows-gnu` in this build, so the networking archi
 cannot be linked. A pack that can only cover non-network programs is a partial pack;
 label it explicitly and do not gate the whole release on it.
 
+## Linking C libraries (`extern fn`)
+
+`extern fn` declarations call C symbols (ADR 0062). The supported surface is
+`int`, `float`, `bool` and unit; strings, pointers and callbacks are rejected
+with E0427. Link a named library and give its folder when it is not on the
+system search path:
+
+```
+kode build app.kode --link-search ./libs --link-lib fixture
+kode run app.kode --link-lib m
+```
+
+Both flags are repeatable and passed to the linker as `-L<dir>` and `-l<name>`.
+The target's own system libraries are still linked, so libc symbols such as
+`llabs` need no flag. A wrong C signature is an unsafe boundary: Kode checks
+only the declared scalar types.
+
 ## Packs and target management
 
 ```sh

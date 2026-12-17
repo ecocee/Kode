@@ -270,6 +270,29 @@ fn verify_func(f: &MirFunc, p: &MirProgram) -> Result<(), String> {
                                 ));
                             }
                         }
+                        Callee::Extern(name) => {
+                            let Some(sig) = p.externs.iter().find(|e| &e.name == name) else {
+                                return Err(format!(
+                                    "{}: bb{bi} calls unknown extern `{name}`",
+                                    f.name
+                                ));
+                            };
+                            if args.len() != sig.params.len() {
+                                return Err(format!(
+                                    "{}: bb{bi} extern call `{name}` arity mismatch (expected {}, got {})",
+                                    f.name,
+                                    sig.params.len(),
+                                    args.len()
+                                ));
+                            }
+                            let returns_value = sig.ret != Ty::Unit;
+                            if returns_value != dst.is_some() {
+                                return Err(format!(
+                                    "{}: bb{bi} extern call `{name}` result presence mismatch",
+                                    f.name
+                                ));
+                            }
+                        }
                     }
                     for a in args {
                         if let Operand::Local(i) = a {
@@ -439,6 +462,7 @@ mod tests {
             closures: vec![],
             fnvals: vec![],
             std_sigs: vec![],
+            externs: vec![],
         }
     }
 

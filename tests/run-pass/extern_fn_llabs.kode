@@ -1,0 +1,4 @@
+extern fn llabs(x: int) -> int
+
+print(llabs(-5))
+print(llabs(42))

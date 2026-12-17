@@ -128,6 +128,8 @@ test in `tests/compile-fail/`, which is the source of truth for the exact messag
 | E0417 | a payload variant used as a value, without its fields |
 | E0419 | a field read on an enum variant without narrowing |
 | E0420 | `==` on an enum with payloads (ADR 0039) |
+| E0427 | `extern fn` parameter or return type is not int, float or bool |
+| E0428 | `extern fn` name is reserved, duplicated or already used |
 
 ## Warnings
 

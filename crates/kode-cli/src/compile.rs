@@ -83,7 +83,7 @@ pub(crate) fn smoke(dir: &Path) -> Result<(), String> {
     let spec = target_for(&opts)?;
     let libs = runtime_libs(dir, spec)?;
     let exe = dir.join("doctor-program");
-    link_runtime(&object, &exe, &libs, false, spec)
+    link_runtime(&object, &exe, &libs, false, spec, &[])
 }
 
 /// The target this invocation builds for: `--target`, or the host.
@@ -190,10 +190,11 @@ pub(crate) fn link_runtime(
     libs: &[PathBuf],
     strip: bool,
     target: &kode_target::TargetSpec,
+    extra_args: &[String],
 ) -> Result<(), String> {
     if libs.len() < 2 {
         let refs: Vec<&Path> = libs.iter().map(|p| p.as_path()).collect();
-        return kode_link::link_for(object, output, &refs, strip, target);
+        return kode_link::link_for_with(object, output, &refs, strip, target, extra_args);
     }
 
     // `libs` is [core, net]. Linking with --gc-sections drops objects that no
@@ -216,7 +217,7 @@ pub(crate) fn link_runtime(
     let mut last_error: Option<String> = None;
 
     for attempt in &attempts {
-        match kode_link::link_for(object, output, attempt, strip, target) {
+        match kode_link::link_for_with(object, output, attempt, strip, target, extra_args) {
             Ok(()) => return Ok(()),
             Err(why) => last_error = Some(why),
         }
@@ -236,11 +237,12 @@ pub(crate) fn run_object(
     tag: &str,
     prog_args: &[String],
     target: &kode_target::TargetSpec,
+    extra_args: &[String],
 ) -> Result<u8, String> {
     let dir = tmpdir::private_dir(tag)?;
     let exe = dir.join("program");
     let result = runtime_libs(&dir, target)
-        .and_then(|libs| link_runtime(object, &exe, &libs, false, target))
+        .and_then(|libs| link_runtime(object, &exe, &libs, false, target, extra_args))
         .and_then(|_| {
             Command::new(&exe)
                 .args(prog_args)
