@@ -26,7 +26,7 @@ Verified against the repository and ADRs, not assumed from earlier roadmaps.
 | LSP code actions | Partial in the working tree: quick fixes for unused variables and "did you mean" suggestions with an LSP integration test; missing-import quick fix remains | `crates/kode-cli/src/lsp/actions.rs`, `crates/kode-cli/tests/lsp.rs`, `docs/guides/editors.md` |
 | Checked arithmetic | Missing; `+ - *` wrap; no `wrapping_*`/`saturating_*` builtins | `docs/adr/0009-strict-numbers.md`, `docs/STATUS.md` |
 | DWARF and backtraces | Missing; runtime errors carry file and line only; no `-g` mode | `docs/STATUS.md`, `crates/kode-llvm/README.md` |
-| HTTP TLS event-loop concurrency | Partial; Linux epoll for plaintext, thread-per-connection for TLS and other platforms; `503` above cap missing; ADR 0037 still proposed | `crates/kode-rt/src/net/http_wire.rs`, `docs/adr/0037-http-io-model.md` |
+| HTTP TLS event-loop concurrency | Linux epoll for plaintext; bounded thread-per-connection for TLS and other platforms; plaintext over-cap returns `503` with `Connection: close`; ADR 0037 accepted; TLS event loop deferred by the measured 1,024-connection contract | `crates/kode-rt/src/net/http_wire.rs`, `docs/adr/0037-http-io-model.md`, `docs/reference/platforms.md` |
 | Weak references and cycle collection | **Weak references are implemented** under ABI 0006 (ADR 0038 accepted, stabilization 1.2/1.2a). Strong cycles still leak; no cycle collector | `docs/adr/0038-weak-references.md`, `crates/kode-rt/src/core/object.rs`, `benchmarks/leaks/` |
 | Package registry and Git dependencies | Missing; path dependencies, `kode.lock`, `add`/`remove`/`install` exist | `crates/kode-cli/src/manifest.rs`, `resolve.rs`, `packages.rs` |
 | C FFI (`extern fn`) | Missing; `extern fn` is not parsed; only runtime `extern "C"` ABI exists | `docs/STATUS.md`, `docs/architecture/memory/safety-audit.md` (M6) |
@@ -45,9 +45,10 @@ Verified against the repository and ADRs, not assumed from earlier roadmaps.
   quick-fix code actions in the working tree.
 - Sanitizer CI previously covered ASan only; #59 adds the UBSan and TSan CI
   matrix and the compiler fuzz targets.
-- HTTP already has a Linux plaintext epoll loop; the gap is the TLS path,
-  non-Linux platforms, honest `503` shedding, and the proposed status of ADR
-  0037.
+- HTTP has a Linux plaintext epoll loop, honest `503` shedding above the cap,
+  and an accepted ADR 0037. TLS and non-Linux platforms remain on the bounded
+  thread-per-connection path for v1.0; a TLS event loop is deferred until a
+  measured workload needs more than 1,024 connections.
 - The self-hosting corpus is 9 of 70 run-pass programs (verified 2026-12-16 with
   `./scripts/selfhost.sh corpus`).
 
@@ -145,8 +146,8 @@ for this roadmap.
 ### 5. HTTP TLS event-loop concurrency — #63
 
 - Milestone: Phase 2.
-- Status: Linux plaintext epoll; TLS thread-per-connection; over-cap close;
-  ADR 0037 proposed.
+- Status: done. Linux plaintext epoll; bounded thread-per-connection for TLS
+  and other platforms; plaintext over-cap returns `503`; ADR 0037 accepted.
 - Why now: HTTPS capacity is the weakest server path; honest shedding is needed.
 - Approach: ship `503` above cap first; accept/revise ADR 0037; then investigate
   a TLS event loop or record a measured bound; benchmark with `oha` and `wrk`.
@@ -268,8 +269,8 @@ Notes:
 
 - Checked arithmetic: whether `+ - *` become checked by default; error code and
   message for overflow.
-- ADR 0037: acceptance of decision 4 (503 shedding) and decision 6 (TLS event
-  loop / revisit conditions), plus configurable connection cap.
+- ADR 0037: resolved and accepted; decision 4 landed, TLS stays bounded by
+  the 1,024-connection contract, and a configurable cap is a follow-up.
 - Cycle collection: whether to add a collector after v1.0 or keep weak
   references plus arenas as the policy.
 - C FFI: syntax, pointer model, ownership annotations and unsafe boundary.

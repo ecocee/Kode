@@ -61,7 +61,9 @@ Each one is enforced by the compiler or the runtime and covered by a test.
   `benchmarks/leaks/report.md` records the strong-cycle cases.
 - **TLS servers are thread-per-connection.** Plaintext servers use the event
   loop; TLS servers have a practical ceiling around 1,024 connections and RSS
-  grows with connections, not request rate (ADR 0034, 0037).
+  grows with connections, not request rate. Above the cap, plaintext clients
+  receive 503 with `Connection: close`, while TLS connections close before the
+  handshake (ADR 0034, 0037).
 - **No cycle collector, no cancellation, no `shared` classes**, and `int?` is
   rejected as a list item (`E0219`).
 - **Package dependencies are paths.** `kode.lock` is written and checked, but
