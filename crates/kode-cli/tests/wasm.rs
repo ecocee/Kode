@@ -1,4 +1,4 @@
-//! wasm32-wasi target checks (ADR 0058).
+//! wasm32-wasi target checks (ADR 0064).
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -38,7 +38,10 @@ wasi.start(i);
 
 #[test]
 fn wasm_target_is_listed() {
-    let out = Command::new(kode()).args(["target", "list"]).output().unwrap();
+    let out = Command::new(kode())
+        .args(["target", "list"])
+        .output()
+        .unwrap();
     assert!(out.status.success());
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(text.contains("wasm32-wasi"), "got:\n{text}");
@@ -101,7 +104,10 @@ fn unsupported_runtime_is_diagnosed() {
         .arg(&wasm)
         .output()
         .unwrap();
-    assert!(!out.status.success(), "list program must not build for wasm");
+    assert!(
+        !out.status.success(),
+        "list program must not build for wasm"
+    );
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(err.contains("wasm32-wasi"), "got:\n{err}");
     assert!(err.contains("kode_list_new"), "got:\n{err}");

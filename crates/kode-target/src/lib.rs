@@ -623,7 +623,11 @@ mod tests {
     #[test]
     fn every_listed_target_is_little_endian_with_a_layout() {
         for t in TargetSpec::all() {
-            let expected = if t.wasm { PointerWidth::W32 } else { PointerWidth::W64 };
+            let expected = if t.wasm {
+                PointerWidth::W32
+            } else {
+                PointerWidth::W64
+            };
             assert_eq!(t.pointer_width, expected, "{}", t.name);
             assert_eq!(t.endian, Endian::Little, "{}", t.name);
             assert!(!t.data_layout.is_empty(), "{}", t.name);

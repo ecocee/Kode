@@ -11,7 +11,7 @@ What Kode runs on, what each platform needs, and how each claim was checked.
 | Linux (glibc) | arm64 | **supported** | native, Docker on the same arm64 host, Debian clang 19.1.7 |
 | Linux (glibc) | x86-64 | **supported** | native in CI (`test (linux-x86_64)`); by hand only **emulated** (Docker Desktop + Rosetta on arm64), Debian clang 19.1.7 |
 | Windows | x86-64 | **preview** | CI builds, tests and publishes an archive; it has never been run by hand on a Windows machine |
-| WASI preview 1 | wasm32 | **preview** | `print("hello wasm")` built with clang + rust-lld and run under Node 24 WASI on macOS arm64; scalar printing and checked `int` arithmetic only (ADR 0058) |
+| WASI preview 1 | wasm32 | **preview** | `print("hello wasm")` built with clang + rust-lld and run under Node 24 WASI on macOS arm64; scalar printing and checked `int` arithmetic only (ADR 0064) |
 
 "Emulated" means the compiler and every test ran inside a Linux x86-64 container
 whose instructions are translated by Rosetta. It is not the same as a native

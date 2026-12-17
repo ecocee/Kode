@@ -82,4 +82,4 @@ the tests instead of repeating them.
 | 0060 | Registry package dependencies |
 | 0061 | Compile-time functions |
 | 0062 | C FFI boundary (`extern fn`) |
-| 0058 | WebAssembly (wasm32-wasi) target |
+| 0064 | WebAssembly (wasm32-wasi) target |
