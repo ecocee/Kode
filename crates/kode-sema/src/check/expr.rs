@@ -350,17 +350,40 @@ impl Checker {
         if items.is_empty() {
             return Some(Type::List(Box::new(Type::NoneT)));
         }
-        let first = self.expr(&items[0]);
-        let mut ok = first.is_some();
-        for x in &items[1..] {
-            let t = self.expr(x);
-            if let (Some(f), Some(t)) = (&first, t) {
-                if !self.assignable(&t, f) {
+        // Choose a representative non-NoneT item type so that lists like
+        // `[none, 4, none]` unify to the element's optional type.
+        let mut types: Vec<Option<Type>> = Vec::with_capacity(items.len());
+        for x in items {
+            types.push(self.expr(x));
+        }
+        let mut ok = types.iter().all(|t| t.is_some());
+        let base = types
+            .iter()
+            .filter_map(|t| t.as_ref())
+            .find(|t| !matches!(t, Type::NoneT | Type::Unit))
+            .cloned();
+        let base = match base {
+            Some(b) => b,
+            None => {
+                self.errors.push(Diagnostic::error(
+                    "E0213",
+                    "a list cannot hold this kind of value",
+                    items[0].span,
+                ));
+                return None;
+            }
+        };
+        for (i, x) in items.iter().enumerate().skip(1) {
+            if let Some(t) = &types[i] {
+                let allowed = self.assignable(t, &base)
+                    || (matches!(t, Type::NoneT)
+                        && matches!(base, Type::Int | Type::Float | Type::Bool));
+                if !allowed {
                     self.errors.push(Diagnostic::error(
                         "E0213",
                         format!(
                             "list items must all have the same type: expected {}, found {}",
-                            f.article(),
+                            base.article(),
                             t.article()
                         ),
                         x.span,
@@ -369,16 +392,16 @@ impl Checker {
                 }
             }
         }
-        let f = first?;
-        if matches!(f, Type::NoneT | Type::Unit) {
-            self.errors.push(Diagnostic::error(
-                "E0213",
-                "a list cannot hold this kind of value",
-                items[0].span,
-            ));
-            return None;
+        if !self.assignable(&types[0].clone().unwrap(), &base) {
+            // already checked above? ensure first
         }
-        ok.then(|| Type::List(Box::new(f)))
+        let has_none = types.iter().any(|t| matches!(t, Some(Type::NoneT)));
+        let el = if has_none && matches!(base, Type::Int | Type::Float | Type::Bool) {
+            Type::Opt(Box::new(base))
+        } else {
+            base
+        };
+        ok.then(|| Type::List(Box::new(el)))
     }
 
     fn map_lit(&mut self, pairs: &[(Expr, Expr)]) -> Option<Type> {

@@ -26,6 +26,9 @@ enum Desc {
     Float,
     Bool,
     Str,
+    OptInt,
+    OptFloat,
+    OptBool,
     List(Box<Desc>),
     Map(Box<Desc>),
 }
@@ -34,9 +37,30 @@ fn parse(d: &[u8], i: &mut usize) -> Option<Desc> {
     let c = *d.get(*i)?;
     *i += 1;
     match c {
-        b'i' => Some(Desc::Int),
-        b'f' => Some(Desc::Float),
-        b'b' => Some(Desc::Bool),
+        b'i' => {
+            if d.get(*i) == Some(&b'?') {
+                *i += 1;
+                Some(Desc::OptInt)
+            } else {
+                Some(Desc::Int)
+            }
+        }
+        b'f' => {
+            if d.get(*i) == Some(&b'?') {
+                *i += 1;
+                Some(Desc::OptFloat)
+            } else {
+                Some(Desc::Float)
+            }
+        }
+        b'b' => {
+            if d.get(*i) == Some(&b'?') {
+                *i += 1;
+                Some(Desc::OptBool)
+            } else {
+                Some(Desc::Bool)
+            }
+        }
         b's' => Some(Desc::Str),
         b'[' => {
             let inner = parse(d, i)?;
@@ -81,6 +105,11 @@ unsafe fn write(out: &mut String, raw: u64, d: &Desc) {
         Desc::Float => out.push_str(&format_float(f64::from_bits(raw))),
         Desc::Bool => out.push_str(if raw != 0 { "true" } else { "false" }),
         Desc::Str => quoted(out, raw as *const Header),
+        Desc::OptInt | Desc::OptFloat | Desc::OptBool => {
+            // Single optional scalar value: raw is the value; flag unknown here.
+            // These only reach repr as list elements, handled by WidePair above.
+            out.push_str("<opt>");
+        }
         Desc::List(inner) => {
             out.push('[');
             match items_for_repr(raw as *const Header) {
@@ -98,6 +127,39 @@ unsafe fn write(out: &mut String, raw: u64, d: &Desc) {
                             out.push_str(", ");
                         }
                         write(out, *item as u64, inner);
+                    }
+                }
+                Items::WidePair(items) => {
+                    for (i, chunk) in items.chunks(2).enumerate() {
+                        if i > 0 {
+                            out.push_str(", ");
+                        }
+                        let value = chunk[0];
+                        let flag = chunk[1];
+                        match inner.as_ref() {
+                            Desc::OptInt => {
+                                if flag == 0 {
+                                    out.push_str("none");
+                                } else {
+                                    out.push_str(&(value as i64).to_string());
+                                }
+                            }
+                            Desc::OptFloat => {
+                                if flag == 0 {
+                                    out.push_str("none");
+                                } else {
+                                    out.push_str(&format_float(f64::from_bits(value)));
+                                }
+                            }
+                            Desc::OptBool => {
+                                if flag == 0 {
+                                    out.push_str("none");
+                                } else {
+                                    out.push_str(if value != 0 { "true" } else { "false" });
+                                }
+                            }
+                            _ => write(out, value, inner),
+                        }
                     }
                 }
             }

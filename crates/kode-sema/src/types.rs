@@ -139,6 +139,9 @@ pub fn repr_descriptor(t: &Type) -> Option<String> {
         Type::Float => Some("f".to_string()),
         Type::Bool => Some("b".to_string()),
         Type::Str => Some("s".to_string()),
+        Type::Opt(inner) if matches!(**inner, Type::Int | Type::Float | Type::Bool) => {
+            Some(format!("{}?", repr_descriptor(inner)?))
+        }
         Type::List(inner) => Some(format!("[{}]", repr_descriptor(inner)?)),
         Type::Map(val) => Some(format!("{{{}}}", repr_descriptor(val)?)),
         _ => None,
@@ -188,7 +191,13 @@ pub fn assignable(from: &Type, to: &Type) -> bool {
     }
     match (from, to) {
         (Type::NoneT, Type::Opt(_)) => true,
-        (Type::List(a), Type::List(_)) | (Type::Map(a), Type::Map(_)) if **a == Type::NoneT => true,
+        (Type::List(a), Type::List(b)) | (Type::Map(a), Type::Map(b))
+            if {
+                **a == Type::NoneT || (crate::types::is_opt_scalar(b).is_some() && assignable(a, b))
+            } =>
+        {
+            true
+        }
         // `channel()` has no payload until a declared type meets it, like `[]`.
         (Type::Chan(a), Type::Chan(_)) if **a == Type::NoneT => true,
         (_, Type::Opt(inner)) => assignable(from, inner),

@@ -171,6 +171,9 @@ with evidence and owners is in [docs/planning/PRODUCTION_READINESS.md](docs/plan
 - **Channels carry plain values only.** A `Channel<T>` payload must be `int`,
   `float`, `bool`, `string`, or a channel of those (E0243); encode structured
   data as JSON text.
+- **Maps of optional scalars are not supported yet.** Lists of `int?`, `float?`
+  and `bool?` work (each item is a 16-byte value-and-flag pair, ADR 0058); a
+  `{string: int?}` map is still E0219.
 - **Integer overflow wraps** on `+`, `-`, `*` by default.
 - **No C FFI ownership boundary** and no DWARF debug info or backtraces.
 - **Self-hosted compiler is front-end only** (lexer through MIR); no code

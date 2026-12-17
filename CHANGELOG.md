@@ -11,6 +11,9 @@ language: a patch release fixes bugs, a minor release may add syntax.
 - **Checked integer arithmetic.** `+ - *` and unary `-` on `int` now trap on
   overflow (E0315); `wrapping_*`, `saturating_*` and `checked_*` (returning
   `int?`) are available for defined behavior (ADR 0009).
+- **Optional scalars in lists.** `[int?]`, `[float?]` and `[bool?]` now compile,
+  run and print, with each item stored as a 16-byte value-and-flag pair in a
+  wide list (ADR 0058). Maps of optional scalars are still E0219.
 
 ### Changed
 

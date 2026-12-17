@@ -72,19 +72,8 @@ impl Checker {
             }
             TypeAnnKind::List(inner) => {
                 let t = self.resolve_type(inner)?;
-                if crate::types::is_opt_scalar(&t).is_some() {
-                    self.errors.push(
-                        Diagnostic::error(
-                            "E0219",
-                            format!("a list of `{}` is not supported yet", t.name()),
-                            ann.span,
-                        )
-                        .with_help(
-                            "keep the value and a `bool` in a class or two separate lists for now",
-                        ),
-                    );
-                    return None;
-                }
+                // Optional scalars are now allowed in lists (ADR 0041 follow-up):
+                // they are stored as a 16-byte value+flag pair.
                 Some(Type::List(Box::new(t)))
             }
             TypeAnnKind::Map(inner) => {

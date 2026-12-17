@@ -64,8 +64,8 @@ tests are in [PLAN-self-hosting.md](../planning/PLAN-self-hosting.md).
   families, no binary encode/decode. Byte buffers (`bytes(n)`, ADR 0043) and
   `StringBuilder` (ADR 0044) are done.
 - **Integer map keys.** Maps are string-keyed by decision (ADR 0014).
-- **Optional list items.** `T?` works for locals, fields, parameters and returns;
-  `int?` as a list item is rejected (`E0219`).
+- **Optional list items.** `T?` works for locals, fields, parameters, returns and
+  list items (ADR 0058); a map item is still rejected (`E0219`).
 - **Strong-cycle memory management.** Weak references are implemented (ADR 0038)
   so cycles can be avoided with non-owning back-edges; strong cycles still leak
   and there is no cycle collector.

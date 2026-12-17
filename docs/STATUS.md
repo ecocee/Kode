@@ -17,13 +17,13 @@ describes.
 | Measure | Value |
 | --- | --- |
 | Version | 0.3.13 |
-| Rust | 150 files, 43753 lines |
+| Rust | 150 files, 44129 lines |
 | Kode in the port | 64 files, 13522 lines |
-| Kode in the port, examples and tests | 17841 lines |
-| Run-pass / compile-fail programs | 72 / 127 |
-| Run-pass programs the self-hosted walk lowers end to end | 7 / 72 (65 recorded as out of scope) |
+| Kode in the port, examples and tests | 17875 lines |
+| Run-pass / compile-fail programs | 73 / 127 |
+| Run-pass programs the self-hosted walk lowers end to end | 8 / 73 (65 recorded as out of scope) |
 | Error codes | 100, the same set in the compiler and in `docs/reference/errors/index.md` |
-| Architecture decisions | 57 |
+| Architecture decisions | 58 |
 | Spec chapters | 13 |
 <!-- generated:facts:end -->
 
@@ -35,7 +35,7 @@ describes.
 | Collections | `[T]`, `{string: T}`, slicing, `sort`, `contains`, `index_of`, `StringBuilder` | ADR 0043, 0044 |
 | Object model | classes, fields, methods, constructors, interfaces and dynamic dispatch | ADR 0006, 0020 |
 | Enums | payload variants, positional destructuring, `is` narrowing | ADR 0039 |
-| Optionals | `T?`, `?.`, `??`, `!`; scalars as locals, fields, parameters and returns | ADR 0024, 0041 |
+| Optionals | `T?`, `?.`, `??`, `!`; scalars as locals, fields, parameters, returns and list items | ADR 0024, 0041, 0058 |
 | Errors | `throw`, `try` / `catch` / `finally`, numeric error codes | ADR 0012, 0023 |
 | Concurrency | `spawn` / `await`, `Channel<T>`, atomic reference counts | ADR 0026 |
 | Networking | HTTP/1.1 server, router, client, TLS through `rustls` | ADR 0034, 0037 |
@@ -63,7 +63,7 @@ Each one is enforced by the compiler or the runtime and covered by a test.
   loop; TLS servers have a practical ceiling around 1,024 connections and RSS
   grows with connections, not request rate (ADR 0034, 0037).
 - **No cycle collector, no cancellation, no `shared` classes**, and `int?` is
-  rejected as a list item (`E0219`).
+  rejected as a map item (`E0219`).
 - **Package dependencies are paths.** `kode.lock` is written and checked, but
   there is no registry, git source or offline content-addressed cache.
 - **No debug information.** Runtime errors carry a line number; there is no

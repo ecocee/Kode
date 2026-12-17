@@ -115,7 +115,7 @@ tests and an ADR where behavior changes; the list is the order, not a schedule.
 | 9.5 | `weak` references | two objects pointing at each other leak forever | **done** (ADR 0038, leak evidence in `benchmarks/leaks/`); stabilization 1.2 fixed self/nested weak drops |
 | 9.6 | Byte buffers and fixed-width ints (`u8`, `i32`, `[]byte`) | binary protocols, files and crypto need bytes, not 64-bit ints | **partial** (ADR 0043): `bytes(n)` with checked `get`/`set`, and `0x`/`0b`/`0o` literals; `u8`/`i32` are still `E0303` (WP-08b) |
 | 9.7 | Enum payloads, `is`, safe downcast | tag-only enums force unsafe casts for real data shapes | **done** (ADR 0039) |
-| 9.8 | Optional scalars as fields and parameters | `int?` works only as a local (E0219) | **done** (ADR 0041): locals, class fields, parameters and returns; a list or map of an optional number is still `E0219` |
+| 9.8 | Optional scalars as fields and parameters | `int?` works only as a local (E0219) | **done** (ADR 0041, ADR 0058): locals, class fields, parameters, returns and **lists**; a map of an optional number is still `E0219` |
 | 9.9 | Generic classes, generic methods, constraints | generic containers cannot be written in Kode | **partial** (ADR 0040): generic functions, classes and methods work; constraints and explicit type arguments remain |
 | 9.10 | Checked arithmetic on `+ - *` | silent wraparound is a correctness bug in a language people trust | **done** (ADR 0009): `+ - *` and unary `-` trap on overflow; `wrapping_*`, `saturating_*`, `checked_*` available |
 | 9.11 | Package registry and publishing | path-only dependencies do not scale past one machine | |
