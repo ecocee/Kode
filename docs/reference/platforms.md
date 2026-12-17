@@ -11,6 +11,7 @@ What Kode runs on, what each platform needs, and how each claim was checked.
 | Linux (glibc) | arm64 | **supported** | native, Docker on the same arm64 host, Debian clang 19.1.7 |
 | Linux (glibc) | x86-64 | **supported** | native in CI (`test (linux-x86_64)`); by hand only **emulated** (Docker Desktop + Rosetta on arm64), Debian clang 19.1.7 |
 | Windows | x86-64 | **preview** | CI builds, tests and publishes an archive; it has never been run by hand on a Windows machine |
+| WASI preview 1 | wasm32 | **preview** | `print("hello wasm")` built with clang + rust-lld and run under Node 24 WASI on macOS arm64; scalar printing and checked `int` arithmetic only (ADR 0058) |
 
 "Emulated" means the compiler and every test ran inside a Linux x86-64 container
 whose instructions are translated by Rosetta. It is not the same as a native
@@ -20,11 +21,20 @@ does not prove a native run is green. The native x86-64 run is the CI job
 
 ## Cross-compilation
 
-`kode target list` knows seven targets: `macos-aarch64` (native),
+`kode target list` knows eight targets: `macos-aarch64` (native),
 `macos-x86_64`, `linux-x86_64`, `linux-aarch64`, `linux-x86_64-musl`,
-`linux-aarch64-musl` and `windows-x86_64`. A foreign one builds once its runtime
-pack is installed, either shipped in the SDK or added with
-`kode target add <name> --path <dir>`.
+`linux-aarch64-musl`, `windows-x86_64` and `wasm32-wasi`. A foreign native one
+builds once its runtime pack is installed, either shipped in the SDK or added
+with `kode target add <name> --path <dir>`.
+
+`wasm32-wasi` needs no pack: it uses the embedded shim in `tools/wasm/runtime.c`.
+It needs `clang` with a wasm32 target and `wasm-ld` (or `rust-lld` from rustup),
+overridable with `KODE_WASM_CC` and `KODE_WASM_LD`. Build with
+`kode build --target wasm32-wasi prog.kode -o prog.wasm` and run the module with
+a WASI preview 1 runtime (for example Node's `node:wasi`); `kode run` does not
+execute wasm. Supported now: printing strings, `int`, `bool`, separators, and
+checked `int` arithmetic. Collections, float printing, I/O and C FFI are
+rejected at code generation with a diagnostic naming the runtime function.
 
 | Target | Pack | Link and run |
 |---|---|---|
@@ -53,6 +63,7 @@ build copies them in. Nothing is downloaded and no container is needed to link.
 | clang | **15 or newer**, see `clang --version`; on Windows it must be able to emit `x86_64-w64-mingw32` objects (the official LLVM build can) | `KODE_CLANG`, then `CLANG`, then `clang` on `PATH` |
 | C compiler / linker driver | `cc` (macOS Command Line Tools, gcc on Linux), MinGW-w64 `gcc` on Windows | `KODE_CC`, then `CC` |
 | `strip` | optional; only `kode build --release` uses it on Unix | — |
+| wasm linker | `wasm-ld` on `PATH` or `rust-lld` from rustup, only for `--target wasm32-wasi` | `KODE_WASM_LD` |
 
 Those are the requirements of a **source checkout**, where `kode` shells out to
 `clang` to lower IR and to the C compiler to link. A **managed installation**

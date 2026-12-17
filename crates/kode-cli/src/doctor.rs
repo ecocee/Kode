@@ -89,8 +89,9 @@ pub fn run() -> Result<u8, String> {
             style::dim(
                 on,
                 &format!(
-                    "cross targets this compiler knows: {} (each needs a runtime archive; \
-                     `--target` refuses the ones it has none for)",
+                    "cross targets this compiler knows: {} (each needs a runtime archive or, \
+                     for wasm32-wasi, clang + wasm-ld/rust-lld; `--target` refuses the ones \
+                     it cannot build)",
                     others.join(", ")
                 )
             )
