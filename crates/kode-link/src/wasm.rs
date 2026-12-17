@@ -44,7 +44,13 @@ fn wasm_lld() -> Result<(PathBuf, bool), String> {
         }
         return Err(format!("KODE_WASM_LD `{p}` could not be run"));
     }
-    for name in ["wasm-ld", "wasm-ld-21", "wasm-ld-20", "wasm-ld-19", "wasm-ld-18"] {
+    for name in [
+        "wasm-ld",
+        "wasm-ld-21",
+        "wasm-ld-20",
+        "wasm-ld-19",
+        "wasm-ld-18",
+    ] {
         if let Some(p) = on_path(name) {
             return Ok((p, false));
         }
@@ -52,16 +58,20 @@ fn wasm_lld() -> Result<(PathBuf, bool), String> {
     if let Some(p) = on_path("rust-lld") {
         return Ok((p, true));
     }
-    if let Ok(home) = std::env::var("RUSTUP_HOME").or_else(|_| {
-        std::env::var("HOME").map(|h| format!("{h}/.rustup"))
-    }) {
+    if let Ok(home) = std::env::var("RUSTUP_HOME")
+        .or_else(|_| std::env::var("HOME").map(|h| format!("{h}/.rustup")))
+    {
         let toolchains = PathBuf::from(home).join("toolchains");
         let mut dirs: Vec<PathBuf> = std::fs::read_dir(&toolchains)
             .map(|r| r.filter_map(|e| e.ok().map(|e| e.path())).collect())
             .unwrap_or_default();
         // Prefer the stable toolchain when several are installed.
         dirs.sort_by_key(|p| {
-            let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let name = p
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
             (!name.starts_with("stable"), name)
         });
         for tc in dirs {
@@ -99,7 +109,11 @@ fn fail(program: &str, out: &std::process::Output) -> String {
 }
 
 /// Compile the IR object and the runtime shim, then link a WASI command module.
-pub fn link_wasm(object: &[u8], output: &Path, _target: &kode_target::TargetSpec) -> Result<(), String> {
+pub fn link_wasm(
+    object: &[u8],
+    output: &Path,
+    _target: &kode_target::TargetSpec,
+) -> Result<(), String> {
     let parent = output.parent().unwrap_or_else(|| Path::new("."));
     let stem = output
         .file_name()
@@ -107,8 +121,7 @@ pub fn link_wasm(object: &[u8], output: &Path, _target: &kode_target::TargetSpec
         .unwrap_or_else(|| "program".to_string());
     let dir = parent.join(format!(".{stem}.wasm-link"));
     let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir)
-        .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     let obj = dir.join("program.o");
     let csrc = dir.join("runtime.c");
     let rtobj = dir.join("runtime.o");

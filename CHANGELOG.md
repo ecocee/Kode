@@ -11,7 +11,7 @@ language: a patch release fixes bugs, a minor release may add syntax.
   emits a WASI preview 1 command module using the embedded C runtime shim
   (`tools/wasm/runtime.c`), `clang` and `wasm-ld`/`rust-lld`. Printing strings,
   `int`, `bool`, separators and checked integer arithmetic work; collections,
-  float printing, I/O and C FFI fail with a clear diagnostic (ADR 0058).
+  float printing, I/O and C FFI fail with a clear diagnostic (ADR 0064).
 - **`kode explain E0243`** describes why a channel payload must be sendable.
 - **Checked integer arithmetic.** `+ - *` and unary `-` on `int` now trap on
   overflow (E0315); `wrapping_*`, `saturating_*` and `checked_*` (returning

@@ -76,4 +76,4 @@ the tests instead of repeating them.
 | 0054 | Runtime subsystem organization |
 | 0055 | Test organization |
 | 0056 | Kode-source standard library |
-| 0058 | WebAssembly (wasm32-wasi) target |
+| 0064 | WebAssembly (wasm32-wasi) target |

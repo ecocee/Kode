@@ -1,4 +1,4 @@
-# 0058 — WebAssembly (wasm32-wasi) target
+# 0064 — WebAssembly (wasm32-wasi) target
 
 Status: accepted
 Date: 2026-12-17.
