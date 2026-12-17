@@ -176,6 +176,12 @@ fn add_decl(names: Names, name: string) {
 
 fn declare_fn(ast: Ast, names: Names, builtins: Builtins, diags: [Diag], id: int) {
     name = ast.attr_text(id, "name")
+    if ast.attr_raw(id, "const") == "true" and has_type_param(ast, id) {
+        message = "the const function `${name}` cannot have type parameters yet"
+        hint = "remove the type parameters; const functions work on int, float, bool and string"
+        diag_at(ast, diags, "E0426", message, id, "name_span", hint)
+        return
+    }
     if builtins.has(name) {
         message = "`${name}` is a built-in function and cannot be redefined"
         diag_at(ast, diags, "E0302", message, id, "name_span", "pick another name")
@@ -358,26 +364,8 @@ fn declare_named(ast: Ast, names: Names, diags: [Diag], id: int) {
 }
 
 fn declare_const(ast: Ast, names: Names, diags: [Diag], id: int) {
-    value = const_value(ast, id)
-    if value >= 0 and ast.nodes[value].kind == "Unary" and ast.attr_raw(value, "op") == "-" {
-        for kid in ast.nodes[value].kids {
-            if ast.nodes[kid].kind == "Int" and ast.attr_raw(kid, "value") == "-9223372036854775808" {
-                diag_help(ast, diags, "E0315", "integer overflow", value, "use wrapping_neg or saturating_neg")
-                return
-            }
-        }
-    }
-    if value < 0 or not plain_value(ast, value) {
-        at = id
-        if value >= 0 {
-            at = value
-        }
-        // The hint names `${}` itself, so it is built from two pieces: a string
-        // literal cannot hold that sequence.
-        hint = "use a number, true, false or a string without `$" + "{}`"
-        diag_help(ast, diags, "E0307", "a constant must be a plain value", at, hint)
-        return
-    }
+    // The value itself is evaluated by `const_eval.kode`; this pass only records
+    // the name in the program namespace and refuses a duplicate.
     name = ast.attr_text(id, "name")
     if names.consts.contains(name) {
         message = "the constant `${name}` is defined twice"

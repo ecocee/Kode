@@ -164,6 +164,7 @@ impl Checker {
             ret,
             class,
             type_params: Vec::new(),
+            is_const: false,
         });
         self.instances.push(((gidx, key), idx));
         self.bodies.push(body);
@@ -279,6 +280,7 @@ impl Checker {
             ret,
             class: Some(class.to_string()),
             type_params: Vec::new(),
+            is_const: false,
         });
         self.bodies.push(body);
         self.direct_throw.push(false);

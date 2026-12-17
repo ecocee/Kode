@@ -15,7 +15,7 @@
 // report it a second time.
 
 from "./annotations" import resolve_ann
-from "./ast" import Ast, is_type_node
+from "./ast" import Ast, has_type_param, is_type_node
 from "./diag" import Diag
 from "./items" import pop_type_params, push_type_params
 from "./names" import Names
@@ -79,6 +79,9 @@ pub fn collect_signatures(asts: [Ast], names: Names, table: SigTable) {
         for id in ast.nodes[0].kids {
             kind = ast.nodes[id].kind
             if kind == "Fn" {
+                if ast.attr_raw(id, "const") == "true" and has_type_param(ast, id) {
+                    continue
+                }
                 table.add(fn_signature(ast, names, quiet, id))
             } else if kind == "Class" {
                 table.add(class_signature(ast, names, quiet, id))
