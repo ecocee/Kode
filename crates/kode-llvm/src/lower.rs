@@ -828,6 +828,26 @@ impl<'a> Emitter<'a> {
                 (name.clone(), sig.ret)
             }
         };
+        if self.target.exe_format == kode_target::ExeFormat::Wasm {
+            let ok = match callee {
+                Callee::User(_) => true,
+                Callee::Rt(r) => matches!(
+                    r,
+                    RtFn::PrintStr
+                        | RtFn::PrintInt
+                        | RtFn::PrintBool
+                        | RtFn::PrintNl
+                        | RtFn::PrintSep
+                        | RtFn::Exit
+                ),
+                _ => false,
+            };
+            if !ok {
+                return Err(format!(
+                    "`{name}` is not available in the wasm32-wasi target yet"
+                ));
+            }
+        }
         let mut vals: Vec<(String, Ty)> = Vec::new();
         for a in args {
             let (v, t) = self.operand(a);

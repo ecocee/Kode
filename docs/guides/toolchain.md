@@ -221,6 +221,14 @@ kode target remove <name> # remove an installed pack
 kode build --target <name> # compile for a target (refused if no pack is installed)
 ```
 
+`wasm32-wasi` is the exception to the pack rule: it uses the embedded C shim in
+`tools/wasm/runtime.c`, compiled with `clang --target=wasm32-unknown-wasi` and
+linked with `wasm-ld` or `rust-lld -flavor wasm`. Set `KODE_WASM_CC` and
+`KODE_WASM_LD` to override those tools. Build a module with
+`kode build --target wasm32-wasi prog.kode -o prog.wasm` and run it with a WASI
+preview 1 runtime; `kode run` does not execute wasm. Only scalar printing and
+checked `int` arithmetic are supported in this preview (ADR 0058).
+
 A pack is verified three times: on install (digest matches), before code generation
 (ABI and layout match the compiler's, `kode_min` ≤ the running version), and at
 link time (the archive it names is present). A pack edited by hand, or fetched from

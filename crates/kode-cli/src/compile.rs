@@ -116,7 +116,7 @@ pub(crate) fn target_for(opts: &Options) -> Result<&'static kode_target::TargetS
     // needs an installed pack, and linking the host's archives for it would
     // produce a binary that looks right and is wrong, so it is refused here —
     // before any IR is written — until a pack for it is installed.
-    if spec.is_host() {
+    if spec.is_host() || spec.wasm {
         return Ok(spec);
     }
     // Every foreign target reads as `Missing` to `kode-target`, which has no
@@ -158,6 +158,9 @@ pub(crate) fn runtime_libs(
     dir: &Path,
     target: &kode_target::TargetSpec,
 ) -> Result<Vec<PathBuf>, String> {
+    if target.wasm {
+        return Ok(Vec::new());
+    }
     if let Ok(p) = std::env::var("KODE_RT_LIB") {
         let path = PathBuf::from(p);
         let bytes = std::fs::read(&path)
@@ -239,6 +242,13 @@ pub(crate) fn run_object(
     target: &kode_target::TargetSpec,
     extra_args: &[String],
 ) -> Result<u8, String> {
+    if target.wasm {
+        return Err(
+            "wasm32-wasi modules cannot be run directly; use `kode build --target wasm32-wasi` \
+             and run the .wasm file with a WASI runtime"
+                .into(),
+        );
+    }
     let dir = tmpdir::private_dir(tag)?;
     let exe = dir.join("program");
     let result = runtime_libs(&dir, target)
