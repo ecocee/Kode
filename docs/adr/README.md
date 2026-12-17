@@ -82,3 +82,4 @@ the tests instead of repeating them.
 | 0060 | Registry package dependencies |
 | 0061 | Compile-time functions |
 | 0062 | C FFI boundary (`extern fn`) |
+| 0063 | Opt-in line tables and runtime backtraces |

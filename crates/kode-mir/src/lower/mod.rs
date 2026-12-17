@@ -212,7 +212,9 @@ fn make_fnval(checked: &Checked, idx: usize) -> MirFunc {
                 callee: Callee::User(idx),
                 args,
             }],
+            lines: vec![0],
             term,
+            term_line: 0,
         }],
     }
 }
@@ -289,8 +291,10 @@ fn make_thunk(checked: &Checked, idx: usize) -> MirFunc {
         ret: Ty::Int,
         locals,
         blocks: vec![Block {
+            lines: vec![0; insts.len()],
             insts,
             term: Terminator::Return(Some(raw)),
+            term_line: 0,
         }],
     }
 }
@@ -349,7 +353,9 @@ fn build_dispatch(
             locals,
             blocks: vec![Block {
                 insts: Vec::new(),
+                lines: Vec::new(),
                 term: Terminator::Unreachable,
+                term_line: 0,
             }],
         };
     }
@@ -379,7 +385,9 @@ fn build_dispatch(
     let mut blocks: Vec<Block> = (0..2 * n + 1)
         .map(|_| Block {
             insts: Vec::new(),
+            lines: Vec::new(),
             term: Terminator::Unreachable,
+            term_line: 0,
         })
         .collect();
     let class_sig = strings.std_sig("kode_obj_class", vec![Ty::Ref], Ty::Int);
@@ -388,6 +396,7 @@ fn build_dispatch(
         callee: Callee::Std(class_sig),
         args: vec![Operand::Local(0)],
     });
+    blocks[0].lines.push(0);
     let args: Vec<Operand> = (0..=m.params.len()).map(Operand::Local).collect();
     for (i, (cid, mi)) in impls.iter().enumerate() {
         let cmp = 2 * i;
@@ -395,6 +404,7 @@ fn build_dispatch(
             dst: conds[i],
             rv: Rvalue::Binary(BinOp::Eq, Operand::Local(kind), Operand::Int(*cid)),
         });
+        blocks[cmp].lines.push(0);
         let next = if i + 1 < n { 2 * (i + 1) } else { 2 * n };
         blocks[cmp].term = Terminator::Branch {
             cond: Operand::Local(conds[i]),
@@ -406,6 +416,7 @@ fn build_dispatch(
             callee: Callee::User(*mi),
             args: args.clone(),
         });
+        blocks[cmp + 1].lines.push(0);
         blocks[cmp + 1].term = Terminator::Return(dst.map(Operand::Local));
     }
     MirFunc {
@@ -593,6 +604,8 @@ pub(crate) struct Lowerer<'a> {
     pub locals: Vec<LocalDecl>,
     pub blocks: Vec<Block>,
     pub cur: BlockId,
+    /// Source line of the expression or statement being lowered.
+    pub cur_line: u32,
     scopes: Vec<HashMap<String, LocalId>>,
     /// Optional numbers and bools: the value local and its `present` flag.
     opt_flags: HashMap<LocalId, LocalId>,
@@ -634,8 +647,11 @@ impl<'a> Lowerer<'a> {
             locals: Vec::new(),
             blocks: vec![Block {
                 insts: Vec::new(),
+                lines: Vec::new(),
                 term: Terminator::Unreachable,
+                term_line: 0,
             }],
+            cur_line: 1,
             cur: 0,
             scopes: vec![HashMap::new()],
             opt_flags: HashMap::new(),
@@ -671,7 +687,9 @@ impl<'a> Lowerer<'a> {
     pub fn new_block(&mut self) -> BlockId {
         self.blocks.push(Block {
             insts: Vec::new(),
+            lines: Vec::new(),
             term: Terminator::Unreachable,
+            term_line: 0,
         });
         self.blocks.len() - 1
     }
@@ -682,10 +700,12 @@ impl<'a> Lowerer<'a> {
 
     pub fn emit(&mut self, inst: Inst) {
         self.blocks[self.cur].insts.push(inst);
+        self.blocks[self.cur].lines.push(self.cur_line);
     }
 
     pub fn term(&mut self, t: Terminator) {
         self.blocks[self.cur].term = t;
+        self.blocks[self.cur].term_line = self.cur_line;
     }
 
     /// After a jump or return, further code goes into a block nobody enters.
@@ -967,7 +987,9 @@ impl<'a> Lowerer<'a> {
                 rv: Rvalue::Use(default_operand(l.ty)),
             })
             .collect();
+        let n_inits = inits.len();
         self.blocks[0].insts.splice(0..0, inits);
+                self.blocks[0].lines.splice(0..0, std::iter::repeat_n(0, n_inits));
         // Block 0 flows into the first real block.
         MirFunc {
             name,
