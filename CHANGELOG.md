@@ -8,12 +8,13 @@ language: a patch release fixes bugs, a minor release may add syntax.
 ### Added
 
 - **`kode explain E0243`** describes why a channel payload must be sendable.
-- **Git package dependencies.** `kode.toml` accepts
-  `utils = { git = "...", rev = "<40-hex commit>" }`; `kode add utils --git <url>
-  --rev <commit>` writes it, and `kode.lock` records `source = "git+..."` and
-  `rev`. Checkouts are cached under `KODE_PACKAGE_CACHE` for offline reuse, and
-  a bad URL, missing revision or modified cache is E0418 (ADR 0059). The
-  registry is still deferred.
+- **Git and registry package dependencies.** `kode.toml` accepts
+  `utils = { git = "...", rev = "<40-hex commit>" }` or
+  `utils = { registry = "...", version = "0.1.0" }`; `kode add` writes either
+  form. `kode.lock` records `source`, `rev` or `checksum`. Checkouts are cached
+  under `KODE_PACKAGE_CACHE` for offline reuse, and a bad URL, missing revision,
+  checksum mismatch or modified cache is E0418 (ADR 0059, ADR 0060). Publishing
+  is still deferred.
 - **Checked integer arithmetic.** `+ - *` and unary `-` on `int` now trap on
   overflow (E0315); `wrapping_*`, `saturating_*` and `checked_*` (returning
   `int?`) are available for defined behavior (ADR 0009).

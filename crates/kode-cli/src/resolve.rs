@@ -16,6 +16,7 @@ use crate::manifest::{self, DepSource, Manifest};
 pub enum ResolvedSource {
     Path,
     Git { url: String, rev: String },
+    Registry { url: String, checksum: String },
 }
 
 #[derive(Clone, Debug)]
@@ -53,6 +54,22 @@ pub fn dependencies(top: &Manifest) -> Result<Vec<Resolved>, Diagnostic> {
                         rev: rev.clone(),
                     },
                 ),
+                DepSource::Registry { url } => {
+                    let Some(version) = dep.version.as_deref() else {
+                        return Err(code(
+                            "E0413",
+                            format!("registry dependency `{}` needs a version", dep.name),
+                        ));
+                    };
+                    let (dir, checksum) = crate::registry::fetch(url, &dep.name, version)?;
+                    (
+                        dir,
+                        ResolvedSource::Registry {
+                            url: url.clone(),
+                            checksum,
+                        },
+                    )
+                }
             };
             let file = dep_dir.join("kode.toml");
             if !file.is_file() {
@@ -155,6 +172,10 @@ pub fn lock_text(top: &Manifest, deps: &[Resolved]) -> String {
             ResolvedSource::Git { url, rev } => {
                 out.push_str(&format!("source = \"git+{url}\"\n"));
                 out.push_str(&format!("rev = \"{rev}\"\n"));
+            }
+            ResolvedSource::Registry { url, checksum } => {
+                out.push_str(&format!("source = \"registry+{url}\"\n"));
+                out.push_str(&format!("checksum = \"{checksum}\"\n"));
             }
         }
     }

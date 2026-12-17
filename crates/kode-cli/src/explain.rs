@@ -69,7 +69,7 @@ const DETAILS: &[(&str, &str, &str, &str)] = &[
     ("E0301", "A function, class or enum name is used twice (also across imported files).", "fn f() {\n}\nfn f() {\n}", "fn f() {\n}\nfn g() {\n}"),
     ("E0305", "A function that returns a value must return on every path.", "fn f(a: int) -> int {\n    if a > 0 {\n        return 1\n    }\n}", "fn f(a: int) -> int {\n    if a > 0 {\n        return 1\n    }\n    return 0\n}"),
     ("E0401", "An imported file was not found. The path is relative to the importing file; `.kode` is added for you.", "import \"./missing\"", "import \"./util\""),
-    ("E0418", "A Git dependency must be fetched at one exact commit. Check the URL, the commit hash, and that the cached checkout was not edited.", "utils = { git = \"https://example.com/utils.git\", rev = \"main\" }", "utils = { git = \"https://example.com/utils.git\", rev = \"<40-hex commit>\" }"),
+    ("E0418", "A Git or registry dependency must be fetched at one exact commit or version and match its checksum. Check the URL, revision or version, and that the cached checkout was not edited.", "utils = { git = \"https://example.com/utils.git\", rev = \"main\" }", "utils = { git = \"https://example.com/utils.git\", rev = \"<40-hex commit>\" }"),
     ("W0001", "A variable is assigned but never read. This often means a typo in a name.", "totl = 5\nprint(\"hi\")", "total = 5\nprint(total)"),
 ];
 

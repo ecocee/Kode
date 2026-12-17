@@ -49,8 +49,8 @@ pub fn new_package(opts: &Options) -> Result<u8, String> {
     Ok(0)
 }
 
-/// `kode add <name> --path <folder>` or
-/// `kode add <name> --git <url> --rev <commit>`.
+/// `kode add <name> --path <folder>`, `--git <url> --rev <commit>`, or
+/// `--registry <url> --version <version>`.
 pub fn add(opts: &Options) -> Result<u8, String> {
     let name = opts
         .file()
@@ -59,31 +59,41 @@ pub fn add(opts: &Options) -> Result<u8, String> {
     let m = manifest::find_in(&dir)
         .map_err(describe)?
         .ok_or("no `kode.toml` here; run `kode init` first")?;
-    match (
-        opts.path.as_deref(),
-        opts.git.as_deref(),
-        opts.rev.as_deref(),
-    ) {
-        (Some(path), None, None) => {
-            manifest::add_dependency(&m.dir, name, path, None)?;
-            println!("added `{name}` from {path}");
+    let sources = usize::from(opts.path.is_some())
+        + usize::from(opts.git.is_some())
+        + usize::from(opts.registry.is_some());
+    if sources != 1 {
+        return Err(
+            "`kode add` needs one source: --path <folder>, --git <url> --rev <commit>, or --registry <url> --version <version>"
+                .into(),
+        );
+    }
+    if let Some(path) = opts.path.as_deref() {
+        if opts.rev.is_some() || opts.version.is_some() {
+            return Err("`kode add --path` does not take --rev or --version".into());
         }
-        (None, Some(url), Some(rev)) => {
-            manifest::add_git_dependency(&m.dir, name, url, rev, None)?;
-            println!("added `{name}` from {url} at {rev}");
+        manifest::add_dependency(&m.dir, name, path, None)?;
+        println!("added `{name}` from {path}");
+    } else if let Some(url) = opts.git.as_deref() {
+        let rev = opts
+            .rev
+            .as_deref()
+            .ok_or("`kode add --git` needs --rev <commit> to pin the dependency")?;
+        if opts.version.is_some() {
+            return Err("`kode add --git` does not take --version".into());
         }
-        (Some(_), Some(_), _) | (Some(_), _, Some(_)) => {
-            return Err("`kode add` takes either --path or --git + --rev, not both".into());
+        manifest::add_git_dependency(&m.dir, name, url, rev, None)?;
+        println!("added `{name}` from {url} at {rev}");
+    } else if let Some(url) = opts.registry.as_deref() {
+        let version = opts
+            .version
+            .as_deref()
+            .ok_or("`kode add --registry` needs --version <version>")?;
+        if opts.rev.is_some() {
+            return Err("`kode add --registry` does not take --rev".into());
         }
-        (None, Some(_), None) => {
-            return Err("`kode add --git` needs --rev <commit> to pin the dependency".into());
-        }
-        (None, None, Some(_)) => {
-            return Err("`kode add --rev` needs --git <url>".into());
-        }
-        (None, None, None) => {
-            return Err("`kode add` needs --path <folder>, or --git <url> --rev <commit>".into());
-        }
+        manifest::add_registry_dependency(&m.dir, name, url, version)?;
+        println!("added `{name}` from {url} version {version}");
     }
     install(opts)?;
     Ok(0)

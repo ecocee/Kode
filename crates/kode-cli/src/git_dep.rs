@@ -167,7 +167,7 @@ fn run_git(dir: &Path, args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
-fn source_error(message: impl Into<String>, help: impl Into<String>) -> Diagnostic {
+pub(crate) fn source_error(message: impl Into<String>, help: impl Into<String>) -> Diagnostic {
     Diagnostic::error("E0418", message.into(), Default::default()).with_help(help.into())
 }
 

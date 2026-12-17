@@ -1,8 +1,14 @@
 //! End-to-end tests for packages: a program importing a path dependency, the
 //! lockfile, and the failure modes worth a good message.
 
+use std::io::{Read, Write};
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
 
 fn workspace(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("kode-packages-{tag}-{}", std::process::id()));
@@ -52,6 +58,97 @@ fn git_utils(dir: &Path) -> String {
 
 fn git_url(repo: &Path) -> String {
     repo.to_string_lossy().replace('\\', "/")
+}
+
+fn make_tar(pkg: &Path, out: &Path) {
+    let result = Command::new("tar")
+        .args(["-czf"])
+        .arg(out)
+        .arg("-C")
+        .arg(pkg)
+        .arg(".")
+        .output()
+        .expect("run tar");
+    assert!(
+        result.status.success(),
+        "tar failed: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+}
+
+struct RegistryServer {
+    url: String,
+    stop: Arc<AtomicBool>,
+    handle: Option<thread::JoinHandle<()>>,
+}
+
+impl Drop for RegistryServer {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+fn serve_registry(routes: Vec<(String, Vec<u8>)>) -> RegistryServer {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind registry");
+    listener.set_nonblocking(true).expect("nonblocking");
+    let addr = listener.local_addr().expect("addr");
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop_thread = Arc::clone(&stop);
+    let routes = Arc::new(routes);
+    let handle = thread::spawn(move || {
+        while !stop_thread.load(Ordering::Relaxed) {
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    let mut buf = [0u8; 4096];
+                    let n = stream.read(&mut buf).unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let path = req
+                        .lines()
+                        .next()
+                        .and_then(|line| line.split_whitespace().nth(1))
+                        .unwrap_or("/");
+                    let (status, body) = match routes.iter().find(|(p, _)| p == path) {
+                        Some((_, body)) => ("200 OK", body.clone()),
+                        None => ("404 Not Found", b"not found".to_vec()),
+                    };
+                    let head = format!(
+                        "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = stream.write_all(head.as_bytes());
+                    let _ = stream.write_all(&body);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                Err(_) => break,
+            }
+        }
+    });
+    RegistryServer {
+        url: format!("http://{addr}"),
+        stop,
+        handle: Some(handle),
+    }
+}
+
+fn registry_fixture(dir: &Path) -> (RegistryServer, String) {
+    utils_package(dir);
+    let archive = dir.join("utils-0.1.0.tar.gz");
+    make_tar(&dir.join("libs/utils"), &archive);
+    let bytes = std::fs::read(&archive).expect("archive");
+    let checksum = kode_toolchain::sha256::hex(&bytes);
+    let metadata = format!(
+        "name = \"utils\"\nversion = \"0.1.0\"\narchive = \"utils-0.1.0.tar.gz\"\nsha256 = \"{checksum}\"\n"
+    );
+    let server = serve_registry(vec![
+        ("/utils/0.1.0.toml".into(), metadata.into_bytes()),
+        ("/utils/utils-0.1.0.tar.gz".into(), bytes),
+    ]);
+    (server, checksum)
 }
 
 fn find_named(dir: &Path, name: &str) -> Option<PathBuf> {
@@ -229,6 +326,129 @@ fn git_dependency_failures_are_actionable() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("E0418"), "{stderr}");
     assert!(stderr.contains("cannot fetch"), "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn runs_a_program_from_a_registry_dependency_and_uses_cache_offline() {
+    let dir = workspace("registry-run");
+    let (server, checksum) = registry_fixture(&dir);
+    app_package(
+        &dir,
+        &format!(
+            "\n[dependencies]\nutils = {{ registry = \"{}\", version = \"0.1.0\" }}\n",
+            server.url
+        ),
+    );
+    let app = dir.join("app");
+
+    let out = kode(&app, &["run", "src/main.kode"]);
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "HI!");
+
+    let installed = kode(&app, &["install"]);
+    assert!(
+        installed.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&installed.stderr)
+    );
+    let lock = std::fs::read_to_string(app.join("kode.lock")).expect("lock");
+    assert!(
+        lock.contains(&format!("source = \"registry+{}\"", server.url)),
+        "{lock}"
+    );
+    assert!(
+        lock.contains(&format!("checksum = \"{checksum}\"")),
+        "{lock}"
+    );
+    assert!(!lock.contains(".kode-cache"), "{lock}");
+
+    drop(server);
+    let cached = kode(&app, &["run", "src/main.kode"]);
+    assert!(
+        cached.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&cached.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&cached.stdout).trim(), "HI!");
+
+    let cached_file = find_named(&app.join(".kode-cache"), "strings.kode").expect("cached file");
+    std::fs::write(&cached_file, "tampered\n").unwrap();
+    let out = kode(&app, &["check", "src/main.kode"]);
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("E0418"), "{stderr}");
+    assert!(stderr.contains("was modified"), "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn add_registry_writes_the_manifest_and_lockfile() {
+    let dir = workspace("registry-add");
+    assert!(kode(&dir, &["init", "shop"]).status.success());
+    let (server, checksum) = registry_fixture(&dir);
+
+    let out = kode(
+        &dir,
+        &[
+            "add",
+            "utils",
+            "--registry",
+            &server.url,
+            "--version",
+            "0.1.0",
+        ],
+    );
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let manifest = std::fs::read_to_string(dir.join("kode.toml")).unwrap();
+    assert!(
+        manifest.contains(&format!("registry = \"{}\"", server.url)),
+        "{manifest}"
+    );
+    assert!(manifest.contains("version = \"0.1.0\""), "{manifest}");
+    let lock = std::fs::read_to_string(dir.join("kode.lock")).unwrap();
+    assert!(
+        lock.contains(&format!("checksum = \"{checksum}\"")),
+        "{lock}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn registry_checksum_mismatch_is_e0418() {
+    let dir = workspace("registry-checksum");
+    utils_package(&dir);
+    let archive = dir.join("utils-0.1.0.tar.gz");
+    make_tar(&dir.join("libs/utils"), &archive);
+    let bytes = std::fs::read(&archive).expect("archive");
+    let metadata = format!(
+        "name = \"utils\"\nversion = \"0.1.0\"\narchive = \"utils-0.1.0.tar.gz\"\nsha256 = \"{}\"\n",
+        "0".repeat(64)
+    );
+    let server = serve_registry(vec![
+        ("/utils/0.1.0.toml".into(), metadata.into_bytes()),
+        ("/utils/utils-0.1.0.tar.gz".into(), bytes),
+    ]);
+    app_package(
+        &dir,
+        &format!(
+            "\n[dependencies]\nutils = {{ registry = \"{}\", version = \"0.1.0\" }}\n",
+            server.url
+        ),
+    );
+    let out = kode(&dir.join("app"), &["check", "src/main.kode"]);
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("E0418"), "{stderr}");
+    assert!(stderr.contains("checksum"), "{stderr}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

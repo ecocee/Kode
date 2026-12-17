@@ -60,10 +60,9 @@ to fail when the network, the revision or the cache is wrong.
 6. **Path dependencies are unchanged.** Existing `{ path = "..." }` manifests,
    lockfiles and tests keep their behavior.
 
-7. **The registry is deferred.** A registry name and version rule needs its own
-   trust model for metadata, archives, checksums and publishing. This ADR
-   decides only Git sources; a future ADR will add a registry and can reuse the
-   `source` field and the cache directory.
+7. **The registry is a separate decision.** A registry name and version rule
+   needs its own trust model for metadata, archives and checksums. ADR 0060
+   adds registry sources and reuses the `source` field and the cache directory.
 
 ## Consequences
 

@@ -12,6 +12,7 @@ mod git_dep;
 mod lsp;
 mod manifest;
 mod packages;
+mod registry;
 mod report;
 mod resolve;
 mod selfupdate;

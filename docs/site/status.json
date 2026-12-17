@@ -6,13 +6,13 @@
   ],
   "facts": {
     "Version": "0.3.13",
-    "Rust": "151 files, 44289 lines",
+    "Rust": "152 files, 45046 lines",
     "Kode in the port": "64 files, 13522 lines",
     "Kode in the port, examples and tests": "17841 lines",
     "Run-pass / compile-fail programs": "72 / 127",
     "Run-pass programs the self-hosted walk lowers end to end": "7 / 72 (65 recorded as out of scope)",
     "Error codes": "101, the same set in the compiler and in `docs/reference/errors/index.md`",
-    "Architecture decisions": "58",
+    "Architecture decisions": "59",
     "Spec chapters": "13"
   },
   "implemented": [
@@ -68,8 +68,8 @@
     },
     {
       "area": "Packages",
-      "detail": "`kode.toml`, `kode.lock`, path and pinned Git dependencies, `add` / `remove` / `install`",
-      "evidence": "ADR 0022, 0059, `tests/packages.rs`"
+      "detail": "`kode.toml`, `kode.lock`, path, pinned Git and registry dependencies, `add` / `remove` / `install`",
+      "evidence": "ADR 0022, 0059, 0060, `tests/packages.rs`"
     },
     {
       "area": "Targets",
@@ -83,7 +83,7 @@
     "*Strong cycles leak",
     "*TLS servers are thread-per-connection",
     "*No cycle collector, no cancellation, no `shared` classes",
-    "*Package dependencies are paths or pinned Git commits",
+    "*Package dependencies are paths, pinned Git commits or registry versions",
     "*No debug information",
     "*No C FFI",
     "*Generic constraints and explicit type arguments",

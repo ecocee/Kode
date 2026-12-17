@@ -30,6 +30,8 @@ USAGE:
     kode add <name> --path <folder>   add a path dependency
     kode add <name> --git <url> --rev <commit>
                                       add a Git dependency pinned to a commit
+    kode add <name> --registry <url> --version <version>
+                                      add a registry dependency
     kode remove <name>                remove a dependency
     kode install                      resolve dependencies, write kode.lock
 
@@ -48,6 +50,8 @@ OPTIONS:
                       with `target add`: the pack's folder
     --git <url>       with `add`: a Git repository URL
     --rev <commit>    with `add`: the full commit hash for a Git dependency
+    --registry <url>  with `add`: a registry base URL
+    --version <ver>   with `add`: the version for a registry dependency
     --force           with `target add`: replace an installed pack
     -o <file>         output file for `build`
     -h, --help        show this help
@@ -70,6 +74,8 @@ pub struct Options {
     pub path: Option<String>,
     pub git: Option<String>,
     pub rev: Option<String>,
+    pub registry: Option<String>,
+    pub version: Option<String>,
     pub target: Option<String>,
     pub program_args: Vec<String>,
     pub apply: bool,
@@ -104,7 +110,14 @@ where
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "-h" | "--help" => opts.command = "help".into(),
-            "-V" | "--version" => opts.command = "version".into(),
+            "-V" => opts.command = "version".into(),
+            "--version" => {
+                if opts.command == "add" {
+                    opts.version = Some(args.next().ok_or("`--version` needs a version")?);
+                } else {
+                    opts.command = "version".into();
+                }
+            }
             "--format=json" => opts.json = true,
             "--strict" => opts.strict = true,
             "--release" => opts.release = true,
@@ -123,6 +136,9 @@ where
             "--path" => opts.path = Some(args.next().ok_or("`--path` needs a folder")?),
             "--git" => opts.git = Some(args.next().ok_or("`--git` needs a repository URL")?),
             "--rev" => opts.rev = Some(args.next().ok_or("`--rev` needs a commit hash")?),
+            "--registry" => {
+                opts.registry = Some(args.next().ok_or("`--registry` needs a base URL")?)
+            }
             "--target" => opts.target = Some(args.next().ok_or("`--target` needs a target name")?),
             other if other.starts_with("--target=") => {
                 opts.target = Some(other["--target=".len()..].to_string())
@@ -212,6 +228,8 @@ mod tests {
         assert!(parse(&["build", "a.kode", "--path"]).is_err());
         assert!(parse(&["build", "a.kode", "--git"]).is_err());
         assert!(parse(&["build", "a.kode", "--rev"]).is_err());
+        assert!(parse(&["build", "a.kode", "--registry"]).is_err());
+        assert!(parse(&["add", "utils", "--version"]).is_err());
         assert!(parse(&["build", "a.kode", "--target"]).is_err());
     }
 

@@ -67,7 +67,7 @@ the `.tbd` stubs it links against are derived from that SDK on that machine.
 | `KODE_LEAK_CHECK` | count live objects and exit 3 if any are left at the end | off |
 | `KODE_TASK_STACK_MB` | stack reserved for each `spawn` task, 1–1024 MiB; a task may recurse, so the default is generous | 64 |
 | `KODE_HTTP_WORKERS` | server worker threads | `max(4, cores)` |
-| `KODE_PACKAGE_CACHE` | folder for cached Git package checkouts | platform cache folder |
+| `KODE_PACKAGE_CACHE` | folder for cached Git and registry package checkouts | platform cache folder |
 `kode doctor` prints the resolved clang and linker driver with their versions.
 
 ### macOS

@@ -37,6 +37,8 @@ pub enum DepSource {
     Path(PathBuf),
     /// A Git repository at an exact commit.
     Git { url: String, rev: String },
+    /// A registry base URL; the version is in `Dependency::version`.
+    Registry { url: String },
 }
 
 #[derive(Clone, Debug)]
@@ -188,15 +190,19 @@ pub fn read(path: &Path) -> Result<Manifest, Diagnostic> {
         }
         let dep_path = fields.path.filter(|p| !p.is_empty());
         let git = fields.git.filter(|g| !g.is_empty());
-        let source = match (dep_path, git) {
-            (Some(_), Some(_)) => {
-                return Err(at(format!(
-                    "{}: `{dep_name}` has both `path` and `git`; pick one source",
-                    path.display()
-                )))
-            }
-            (Some(relative), None) => DepSource::Path(dir.join(relative)),
-            (None, Some(url)) => {
+        let registry = fields.registry.filter(|r| !r.is_empty());
+        let source_count = usize::from(dep_path.is_some())
+            + usize::from(git.is_some())
+            + usize::from(registry.is_some());
+        if source_count > 1 {
+            return Err(at(format!(
+                "{}: `{dep_name}` has more than one source; pick `path`, `git` or `registry`",
+                path.display()
+            )));
+        }
+        let source = match (dep_path, git, registry) {
+            (Some(relative), None, None) => DepSource::Path(dir.join(relative)),
+            (None, Some(url), None) => {
                 let Some(rev) = fields.rev.filter(|r| !r.is_empty()) else {
                     return Err(at(format!(
                         "{}: Git dependency `{dep_name}` needs an exact `rev` commit",
@@ -214,14 +220,23 @@ pub fn read(path: &Path) -> Result<Manifest, Diagnostic> {
                     rev: rev.to_ascii_lowercase(),
                 }
             }
-            (None, None) => {
+            (None, None, Some(url)) => {
+                if fields.version.as_deref().unwrap_or("").is_empty() {
+                    return Err(at(format!(
+                        "{}: registry dependency `{dep_name}` needs a `version`",
+                        path.display()
+                    )));
+                }
+                DepSource::Registry { url }
+            }
+            _ => {
                 return Err(code(
                     "E0413",
                     format!("{}: `{dep_name}` is pinned by version only", path.display()),
                 )
                 .with_help(
-                    "there is no registry yet, so a dependency needs a `path`, or a \
-                     Git source: `utils = { git = \"https://...\", rev = \"<commit>\" }`",
+                    "a dependency needs a `path`, a Git source, or a registry and version: \
+                     `utils = { registry = \"https://...\", version = \"0.1.0\" }`",
                 ))
             }
         };
@@ -255,6 +270,7 @@ struct DepFields {
     version: Option<String>,
     git: Option<String>,
     rev: Option<String>,
+    registry: Option<String>,
 }
 
 /// `{ path = "../x", version = "0.1.0" }`,
@@ -265,6 +281,7 @@ fn dep_value(value: &str) -> Result<DepFields, String> {
         version: None,
         git: None,
         rev: None,
+        registry: None,
     };
     if let Some(inner) = value.strip_prefix('{') {
         let inner = inner
@@ -284,9 +301,10 @@ fn dep_value(value: &str) -> Result<DepFields, String> {
                 "version" => fields.version = Some(val),
                 "git" => fields.git = Some(val),
                 "rev" => fields.rev = Some(val),
+                "registry" => fields.registry = Some(val),
                 other => {
                     return Err(format!(
-                        "unknown dependency key `{other}`; only `path`, `git`, `rev` and `version` are supported"
+                        "unknown dependency key `{other}`; only `path`, `git`, `rev`, `registry` and `version` are supported"
                     ))
                 }
             }
@@ -397,6 +415,20 @@ pub fn add_git_dependency(
         entry.push_str(&format!(", version = \"{v}\""));
     }
     entry.push_str(" }");
+    add_entry(dir, name, &entry)
+}
+
+/// Add or replace one registry `[dependencies]` entry.
+pub fn add_registry_dependency(
+    dir: &Path,
+    name: &str,
+    url: &str,
+    version: &str,
+) -> Result<(), String> {
+    if version.is_empty() {
+        return Err("a registry dependency needs a version".into());
+    }
+    let entry = format!("{name} = {{ registry = \"{url}\", version = \"{version}\" }}");
     add_entry(dir, name, &entry)
 }
 
@@ -638,6 +670,32 @@ mod tests {
                 rev
             }
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reads_registry_dependencies_with_a_version() {
+        let dir = temp_dir("registry");
+        let file = dir.join("kode.toml");
+        std::fs::write(
+            &file,
+            "[package]\nname = \"app\"\n\n[dependencies]\nutils = { registry = \"https://example.com\", version = \"0.1.0\" }\n",
+        )
+        .unwrap();
+        let m = read(&file).unwrap();
+        assert_eq!(
+            m.deps[0].source,
+            DepSource::Registry {
+                url: "https://example.com".into()
+            }
+        );
+        assert_eq!(m.deps[0].version.as_deref(), Some("0.1.0"));
+        std::fs::write(
+            &file,
+            "[package]\nname = \"app\"\n\n[dependencies]\nutils = { registry = \"https://example.com\" }\n",
+        )
+        .unwrap();
+        assert_eq!(read(&file).unwrap_err().code, "E0406");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
