@@ -111,7 +111,10 @@ impl Codegen {
                 args.push("-c".into());
                 // `-fPIC` is meaningless for Windows objects, and MSVC-target
                 // clang rejects it as an error rather than ignoring it.
-                if target.exe_format != kode_target::ExeFormat::Coff {
+                if !matches!(
+                    target.exe_format,
+                    kode_target::ExeFormat::Coff | kode_target::ExeFormat::Wasm
+                ) {
                     args.push("-fPIC".into());
                 }
                 // A named target decides the code the object holds. The emitted IR

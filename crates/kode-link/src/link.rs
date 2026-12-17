@@ -36,6 +36,9 @@ pub fn link_for(
     strip: bool,
     target: &kode_target::TargetSpec,
 ) -> Result<(), String> {
+    if target.exe_format == kode_target::ExeFormat::Wasm {
+        return crate::link_wasm(object, output, target);
+    }
     let obj_path = format!("{}.kode.o", output.display());
     std::fs::write(&obj_path, object).map_err(|e| format!("cannot write {obj_path}: {e}"))?;
     // The flavour of LLD is chosen by the name it runs under, so it must be

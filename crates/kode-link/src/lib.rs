@@ -8,6 +8,8 @@
 mod link;
 
 pub use link::{cc_program, link, link_for};
+mod wasm;
+pub use wasm::link_wasm;
 
 /// Force `std::process` to start children through fork/exec instead of its
 /// `posix_spawn` fast path. One implementation, in `kode-toolchain`, because
