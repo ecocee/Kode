@@ -1,7 +1,7 @@
 # ADR 0037: The HTTP server I/O model
 
-Status: **proposed** — the measurements are done and recorded below; the decisions
-in §4 need the maintainer's approval before any of them is treated as settled.
+Status: **accepted** (2026-12-17) — decisions 1–5 are settled, including the
+bounded TLS path for v1.0. Decision 6 remains the revisit condition.
 Date: 2026-11-11.
 Plan item: `docs/planning/plan-fix-http-concurrency.md`, Stage 2.
 Evidence: `benchmarks/http/report.md` ("Stage 2 — I/O model") and
@@ -108,16 +108,16 @@ upper bound.
    plaintext and TLS alike, because `MAX_ACTIVE_CONNECTIONS` is shared and the
    TLS path is thread-per-connection everywhere. This becomes documented
    behaviour rather than a constant nobody knows.
-4. **Shedding must be honest.** Today a connection above the cap is accepted and
-   then closed with no response: the 10,000-connection run served 1,024 and gave
-   the other 8,976 a bare close. Stage 1 of the plan promised `503` with
-   `Connection: close`. That is the next code change (with a test that opens
-   `cap + 1` connections), and it is deliberately **not** part of this ADR.
+4. **Shedding must be honest.** Above the cap a plaintext connection now
+   receives `503 Service Unavailable` with `Connection: close`; a TLS connection
+   is closed before the handshake because a plaintext response would not be a
+   valid TLS record. A regression test opens `cap + 1` connections.
 5. **No `mio`.** Rejected on size and on the fact that option 2a already exists.
 6. **Revisit only on a measured requirement**: more than 1,024 concurrent
    connections, or more than ~60k req/s per vCPU, or a workload where TLS
    connections must exceed the cap. The TLS event loop is the first candidate,
-   because HTTPS is currently the weakest path.
+   because HTTPS is currently the weakest path. For v1.0 the TLS path stays
+   bounded by the shared cap and its measured thread-per-connection cost.
 
 `MAX_ACTIVE_CONNECTIONS` stays a constant in this change. Making it
 configurable (`KODE_HTTP_MAX_CONNECTIONS`) needs its own test that the cap is
@@ -152,19 +152,20 @@ enforced and that exceeding it answers 503, not a silent close.
 - A service can state its capacity: ~60k req/s for a small plaintext handler on
   one vCPU at c=100, degrading to ~43k at c=1,000 as queueing, not throughput,
   becomes the limit; 1,024 connections; ~10–20 MB of container memory.
-- Above the cap, clients currently see a closed socket. Until decision 4 lands,
-  that is documented behaviour and a load balancer health check will read it as
-  a failed request, not as backpressure.
+- Above the cap, plaintext clients receive `503` with `Connection: close`, so a
+  load balancer sees backpressure instead of a bare close. TLS clients still see
+  a connection error because the handshake has not run.
 - Windows inherits both the thread-per-connection model and the `1 MB` default
   thread stack, so its practical ceiling is lower than macOS at the same cap.
   This is the strongest argument for IOCP, and it is why decision 6 exists.
 - No new dependency, no new unsafe code, no change to the binary model.
 
-## 7. Open questions for the maintainer
+## 7. Resolved questions
 
-1. Approve decision 4 (`503` + `Connection: close` above the cap) as the next
-   code change, with the `cap + 1` test?
-2. Is more than 1,024 concurrent connections a v1.0 requirement? If yes, that is
-   a `kqueue`/IOCP branch before release, not a constant change.
-3. Should `MAX_ACTIVE_CONNECTIONS` become configurable before v1.0, or is a fixed
-   documented cap acceptable?
+1. **Decision 4 approved and implemented.** Plaintext over-cap connections get
+   `503` with `Connection: close`, with the `cap + 1` regression test.
+2. **More than 1,024 concurrent connections is not a v1.0 requirement.** The
+   fixed cap is the documented contract; raising it needs a new measurement and
+   a new decision, not a constant change.
+3. **A fixed cap is acceptable for v1.0.** `KODE_HTTP_MAX_CONNECTIONS` is a
+   follow-up and needs its own enforcement test.

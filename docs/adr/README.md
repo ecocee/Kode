@@ -76,5 +76,5 @@ the tests instead of repeating them.
 | 0054 | Runtime subsystem organization |
 | 0055 | Test organization |
 | 0056 | Kode-source standard library |
-| 0059 | Git package dependencies |
-| 0060 | Registry package dependencies |
+| 0057 | Sendable channel payloads |
+| 0058 | Optional scalars in lists |

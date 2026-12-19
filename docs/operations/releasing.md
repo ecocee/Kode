@@ -21,13 +21,16 @@ binaries plus notes. Nothing is installed at run time.
 1. **Green suite on all three platforms.** `.github/workflows/ci.yml` runs
    `cargo build --workspace`, `cargo test --workspace` with `KODE_LEAK_CHECK=1`,
    and a conformance smoke test on Linux, macOS and Windows (MinGW-w64).
-   The Windows job has **never been confirmed green**; check it before a release
-   and say so in the notes if it is not.
-2. **Version.** Bump `version` in the workspace `Cargo.toml` and in
-   `tools/installer/Cargo.toml`. A patch release fixes bugs; a minor release may
-   add syntax. Language changes also need an ADR in `docs/adr/`. Update the
-   version the README and `docs/guides/install.md` show, including the download buttons,
-   whose asset names carry the tag.
+   The Windows job runs on the release commit, but binaries are still mostly not
+   run by hand on Windows; keep Windows labelled preview and say in the notes if
+   a platform job is not green.
+2. **Version.** Update `[workspace.package].version` and the separate version
+   contracts in `[workspace.metadata.kode]` in the root `Cargo.toml`, then run
+   `python3 scripts/version.py --check`. Do not update historical release
+   records, ADRs, audits or benchmark snapshots. A patch release fixes bugs; a
+   minor release may add syntax. Language changes also need an ADR in
+   `docs/adr/`. Update any active docs the check names, and keep
+   `tools/installer/Cargo.toml` in sync. See [VERSIONING.md](../VERSIONING.md).
 3. **Changelog.** Add a section to `CHANGELOG.md` with `Added`, `Changed` and
    `Fixed`. It becomes the release body.
 4. **Tag.** `git tag v<version> && git push origin v<version>`. The same tag
@@ -60,7 +63,7 @@ binaries plus notes. Nothing is installed at run time.
    On Linux you can also install the `.deb` and run the compiler directly:
    `sudo dpkg -i kode-<version>-linux-x86_64.deb`, or via
    `apt install ./kode-<version>-linux-x86_64.deb`. The file name carries the tag
-   (`v0.3.10`), like the tarball; only the version inside the package drops the
+   (`v<version>`), like the tarball; only the version inside the package drops the
    `v`, because dpkg version strings must start with a digit.
 
 ## Why installers, not one universal download
@@ -112,7 +115,7 @@ The one-line installers (`install.sh`, `install.ps1`) are a consumer of this
 layout, not a second convention. They require, for every release:
 
 - the tag to contain `kode-<tag>-<os>-<arch>.tar.gz` for each published
-  platform, with the tag including its leading `v` (`kode-v0.3.10-...`);
+  platform, with the tag including its leading `v` (`kode-v<version>-...`);
 - `SHA256SUMS.txt` at the release root, listing every asset by file name;
 - the archive root to hold either the single binary (`kode` / `kode.exe`) plus
   `README.md`, `CHANGELOG.md` and `LICENSE`, or the self-contained SDK layout

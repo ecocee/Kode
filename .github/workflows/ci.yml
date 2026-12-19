@@ -43,6 +43,12 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
 
+      # Cargo.toml is the single source for the version contracts; every active
+      # crate reference, doc and release note must agree with it.
+      - name: Version metadata and active references agree
+        shell: bash
+        run: python3 scripts/version.py --check
+
       # The block is generated from the tree, not written by hand. A commit that
       # changes the counts without regenerating it fails here, instead of
       # leaving a stale number on the page (the drift this replaced said 46/98
@@ -55,7 +61,9 @@ jobs:
       # pages it summarises; a stale one would publish the previous version.
       - name: docs/site/status.json matches the status pages
         shell: bash
-        run: python3 scripts/site_status.py --check
+        run: |
+          python3 scripts/site_status.py --self-test
+          python3 scripts/site_status.py --check
 
       # The benchmark report is evidence, so it has to name the compiler that
       # produced it. This is what would have caught a 0.3.6 report sitting in a

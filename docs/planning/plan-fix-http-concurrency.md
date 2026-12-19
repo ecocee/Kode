@@ -4,14 +4,14 @@ Status: Stage 1 (timeouts, size limits, connection cap, regression tests),
 Stage 2 (I/O-model ADR plus independent `oha`/`wrk` measurements) and Stage 3
 (`RwLock<Vec<Route>>` instead of a mutex on the hot path) are done.
 Stage 2 produced **ADR 0037** and the "Stage 2 — I/O model" section of
-`benchmarks/http/report.md`; it decided to keep the epoll loop on Linux and the
-capped thread-per-connection fallback elsewhere, and left one code item open:
-answering `503` above the connection cap instead of a bare close (ADR 0037
-decision 4). TLS arrived afterwards and deliberately uses a
-thread-per-connection path rather than the epoll loop, for the reasons and costs
-recorded in ADR 0034. The checkboxes below are the original plan; Stage 2 is
-answered by ADR 0037 rather than by ticking a box, and the Stage 1/3 boxes are
-left as the plan wrote them.
+`benchmarks/http/report.md`; **ADR 0037 is accepted**. It keeps the epoll loop
+on Linux, the capped thread-per-connection fallback elsewhere, and the bounded
+thread-per-connection TLS path for v1.0. Over-cap plaintext connections receive
+`503` with `Connection: close`; TLS connections are closed before the handshake.
+TLS arrived afterwards and deliberately uses a thread-per-connection path rather
+than the epoll loop, for the reasons and costs recorded in ADR 0034. The
+checkboxes below are the original plan; Stage 2 is answered by ADR 0037 rather
+than by ticking a box, and the Stage 1/3 boxes are left as the plan wrote them.
 
 Branch: `fix/http-concurrency` (open after approval). No code changes until this plan is approved.
 
@@ -42,12 +42,12 @@ Measured (ADR 0037, `benchmarks/http/report.md`), with `oha` 1.16.0 and
 - Binary size delta
 - LOC, Windows story (epoll/kqueue no Windows equiv; propose solution)
 
-Recommendation recorded in ADR 0037: keep the hand-written epoll loop on Linux,
-keep the capped thread-per-connection fallback on macOS/Windows for v1.0, and do
-not add `mio` (measured at +122,952 bytes in a `staticlib`, upper bound). The
-paper exercise (`mio` size, Windows equivalent, LOC) is complete; the decision
-needs the maintainer's approval, and the open `503`-above-the-cap change is
-filed as the next code item rather than done here.
+Recommendation recorded in ADR 0037 and accepted: keep the hand-written epoll
+loop on Linux, keep the capped thread-per-connection fallback on macOS/Windows
+and for TLS on every platform for v1.0, and do not add `mio` (measured at
++122,952 bytes in a `staticlib`, upper bound). The `503`-above-the-cap change
+landed with its regression test. The TLS event loop is deferred until a measured
+requirement exceeds the documented 1,024-connection contract.
 
 ## Stage 3 (contention)
 - [ ] Replace global ROUTES lock on hot path with immutable snapshot (built at startup) or `RwLock`. Measure before/after.

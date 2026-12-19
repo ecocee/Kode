@@ -67,8 +67,26 @@ the `.tbd` stubs it links against are derived from that SDK on that machine.
 | `KODE_LEAK_CHECK` | count live objects and exit 3 if any are left at the end | off |
 | `KODE_TASK_STACK_MB` | stack reserved for each `spawn` task, 1–1024 MiB; a task may recurse, so the default is generous | 64 |
 | `KODE_HTTP_WORKERS` | server worker threads | `max(4, cores)` |
-| `KODE_PACKAGE_CACHE` | folder for cached Git and registry package checkouts | platform cache folder |
+
 `kode doctor` prints the resolved clang and linker driver with their versions.
+
+## HTTP server capacity
+
+`serve` and `serve_tls` share a fixed cap of **1,024 active connections per
+process** and the same HTTP/1.1 limits: 8 KiB request line, 32 KiB headers, 100
+headers, 8 MiB body and up to 10,000 requests per keep-alive connection.
+
+- **Linux plaintext** uses the epoll event loop with `KODE_HTTP_WORKERS` worker
+  threads.
+- **TLS on every platform** and **plaintext on macOS/Windows** use one thread per
+  connection, bounded by the same cap. A TLS handshake has a 5 s timeout.
+- **Above the cap**, a plaintext connection receives `503 Service Unavailable`
+  with `Connection: close`. A TLS connection is closed before the handshake,
+  because a plaintext response would not be a valid TLS record.
+
+The measurements behind this contract are in `benchmarks/http/report.md` and
+ADR 0037. A TLS event loop is deferred until a measured workload needs more than
+the cap.
 
 ### macOS
 
@@ -166,7 +184,7 @@ arm64 Linux gate has to run on a self-hosted arm64 runner instead.
   `didOpen` request was unparseable and the server (correctly) published no
   diagnostics. Clang now targets `x86_64-w64-mingw32`, every command runs on a
   64 MB thread, and the harness sends a `/`-separated URI. The job is green on
-  the 0.3.13 release commit; Windows stays in preview because no one has run a
+  the latest release commit; Windows stays in preview because no one has run a
   released binary by hand on a Windows machine.
 - **Linux x86-64** is validated natively by the CI job `test (linux-x86_64)`.
   The by-hand checks on the development machine ran under Rosetta emulation, so
