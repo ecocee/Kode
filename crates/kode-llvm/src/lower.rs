@@ -282,7 +282,8 @@ impl<'a> Emitter<'a> {
         let dbg = main_scope
             .map(|id| format!(" !dbg !{id}"))
             .unwrap_or_default();
-        let _ = writeln!(self.out, "define i32 @main(){dbg} {{");
+        let debug_attr = if self.debug { " #0" } else { "" };
+        let _ = writeln!(self.out, "define i32 @main(){debug_attr}{dbg} {{");
         let _ = writeln!(self.out, "entry:");
         let _ = writeln!(self.out, "  call void @kode_rt_init()");
         if self.debug {
@@ -333,6 +334,10 @@ impl<'a> Emitter<'a> {
     fn debug_metadata(&mut self) {
         let flags = self.next_md;
         self.next_md += 3;
+        let _ = writeln!(
+            self.out,
+            "attributes #0 = {{ \"frame-pointer\"=\"all\" uwtable }}"
+        );
         let _ = writeln!(self.out, "!llvm.dbg.cu = !{{!0}}");
         let _ = writeln!(
             self.out,
@@ -519,9 +524,10 @@ impl<'a> Emitter<'a> {
         let dbg = dbg_scope
             .map(|id| format!(" !dbg !{id}"))
             .unwrap_or_default();
+        let debug_attr = if self.debug { " #0" } else { "" };
         let _ = writeln!(
             self.out,
-            "define {ret} @\"{sym}\"({}){dbg} {{",
+            "define {ret} @\"{sym}\"({}){debug_attr}{dbg} {{",
             params.join(", ")
         );
         let _ = writeln!(self.out, "entry:");

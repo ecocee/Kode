@@ -141,11 +141,14 @@ fn resolve(addr: usize) -> Option<String> {
     let base = sys::image_base(addr).unwrap_or(0);
     // PIE executables are linked at address 0; non-PIE ones keep their linked
     // virtual address. Try the PIE-relative address first, then the raw one.
-    let candidates = if base != 0 && addr >= base {
+    // `backtrace` stores return addresses; step back one byte so addr2line
+    // lands on the call instruction instead of the following source line.
+    let raw = if base != 0 && addr >= base {
         vec![addr - base, addr]
     } else {
         vec![addr]
     };
+    let candidates: Vec<usize> = raw.iter().flat_map(|a| [a.saturating_sub(1), *a]).collect();
     for a in candidates {
         let out = Command::new("addr2line")
             .arg("-e")
