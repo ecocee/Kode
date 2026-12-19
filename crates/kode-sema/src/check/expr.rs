@@ -353,9 +353,7 @@ impl Checker {
         // Choose a representative non-NoneT item type so that lists like
         // `[none, 4, none]` unify to the element's optional type.
         let types: Vec<Option<Type>> = items.iter().map(|x| self.expr(x)).collect();
-        if types[0].is_none() {
-            return None;
-        }
+        types[0].as_ref()?;
         let base = types
             .iter()
             .filter_map(|t| t.as_ref())
