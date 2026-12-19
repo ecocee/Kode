@@ -184,7 +184,7 @@ arm64 Linux gate has to run on a self-hosted arm64 runner instead.
   `didOpen` request was unparseable and the server (correctly) published no
   diagnostics. Clang now targets `x86_64-w64-mingw32`, every command runs on a
   64 MB thread, and the harness sends a `/`-separated URI. The job is green on
-  the 0.3.13 release commit; Windows stays in preview because no one has run a
+  the latest release commit; Windows stays in preview because no one has run a
   released binary by hand on a Windows machine.
 - **Linux x86-64** is validated natively by the CI job `test (linux-x86_64)`.
   The by-hand checks on the development machine ran under Rosetta emulation, so

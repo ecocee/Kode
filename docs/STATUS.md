@@ -1,6 +1,6 @@
 # Status
 
-Kode 0.3.13 is an ahead-of-time compiler for a statically typed language. The
+Kode 0.3.14 is an ahead-of-time compiler for a statically typed language. The
 front end (lexer, parser, checker, MIR) is Rust; code generation is textual LLVM
 IR assembled by clang or by the bundled `kode-codegen`; compiled programs link a
 C-ABI runtime archive with reference-counted heap values. The development target
@@ -16,14 +16,14 @@ describes.
 <!-- generated:facts:begin -->
 | Measure | Value |
 | --- | --- |
-| Version | 0.3.13 |
-| Rust | 150 files, 43753 lines |
-| Kode in the port | 64 files, 13522 lines |
-| Kode in the port, examples and tests | 17841 lines |
-| Run-pass / compile-fail programs | 72 / 127 |
-| Run-pass programs the self-hosted walk lowers end to end | 7 / 72 (65 recorded as out of scope) |
+| Version | 0.3.14 |
+| Rust | 150 files, 44125 lines |
+| Kode in the port | 64 files, 13553 lines |
+| Kode in the port, examples and tests | 17906 lines |
+| Run-pass / compile-fail programs | 73 / 127 |
+| Run-pass programs the self-hosted walk lowers end to end | 7 / 73 (66 recorded as out of scope) |
 | Error codes | 100, the same set in the compiler and in `docs/reference/errors/index.md` |
-| Architecture decisions | 57 |
+| Architecture decisions | 58 |
 | Spec chapters | 13 |
 <!-- generated:facts:end -->
 
@@ -35,7 +35,7 @@ describes.
 | Collections | `[T]`, `{string: T}`, slicing, `sort`, `contains`, `index_of`, `StringBuilder` | ADR 0043, 0044 |
 | Object model | classes, fields, methods, constructors, interfaces and dynamic dispatch | ADR 0006, 0020 |
 | Enums | payload variants, positional destructuring, `is` narrowing | ADR 0039 |
-| Optionals | `T?`, `?.`, `??`, `!`; scalars as locals, fields, parameters and returns | ADR 0024, 0041 |
+| Optionals | `T?`, `?.`, `??`, `!`; scalars as locals, fields, parameters, returns and list items | ADR 0024, 0041, 0058 |
 | Errors | `throw`, `try` / `catch` / `finally`, numeric error codes | ADR 0012, 0023 |
 | Concurrency | `spawn` / `await`, `Channel<T>`, atomic reference counts | ADR 0026 |
 | Networking | HTTP/1.1 server, router, client, TLS through `rustls` | ADR 0034, 0037 |
@@ -43,6 +43,24 @@ describes.
 | Tooling | `run`, `build`, `check`, `test`, `fmt`, `explain`, `doctor`, `target`, `doc`, LSP | `crates/kode-cli/tests/` |
 | Packages | `kode.toml`, `kode.lock`, path dependencies, `add` / `remove` / `install` | ADR 0022, `tests/packages.rs` |
 | Targets | macOS arm64, Linux x86-64 and Windows x86-64 (preview) release artifacts; runtime packs for linux-aarch64 (gnu and musl), linux-x86_64, macos-arm64, windows-x86_64 | `tools/packs/`, `docs/reference/platforms.md` |
+
+## Feature-support matrix
+
+| Capability | Status | Notes |
+| --- | --- | --- |
+| Core language, type checker, MIR and LLVM code generation | Stable (0.x) | covered by conformance and leak-checked runs |
+| Lists, maps, strings, classes, enums, interfaces, generics | Stable (0.x) | maps are string-keyed; generic constraints are not implemented |
+| Errors and optionals | Stable (0.x) | `try`/`catch`/`finally`, `T?`; optional scalar map items remain E0219 |
+| Checked arithmetic | Stable (0.x) | overflow traps by default; `wrapping_*`/`saturating_*` explicit |
+| CLI, formatter, `kode explain`, `kode doctor`, path packages | Stable (0.x) | registry and git dependencies are not implemented |
+| Concurrency (`spawn`/`await`, channels) | Experimental | sendable payloads only; no cancellation or `shared` classes |
+| HTTP/TLS server and client, PostgreSQL client | Experimental | TLS servers are thread-per-connection; PostgreSQL is built in today |
+| LSP and editor integration | Experimental | diagnostics, hover, formatting and code actions; not a full IDE server |
+| Windows x86-64 | Experimental (preview) | CI builds; release binary unsigned and rarely run by hand |
+| Self-hosted compiler | Partial | lexer, parser, checker and MIR in Kode; no code generator or bootstrap |
+| Runtime packs and managed SDK | Partial | packs exist for listed targets; automatic SDK release is not enabled |
+| DWARF debug info, backtraces, C FFI, cycle collector, registry | Planned | see [planning/ROADMAP.md](planning/ROADMAP.md) and [PRODUCTION_READINESS.md](planning/PRODUCTION_READINESS.md) |
+| Fixed-width integers, binary IO, VM/JIT/shared runtime, map optional scalar items | Unsupported | deliberate boundaries; "no" means rejected or not provided |
 
 ## Limits
 
@@ -65,7 +83,7 @@ Each one is enforced by the compiler or the runtime and covered by a test.
   receive 503 with `Connection: close`, while TLS connections close before the
   handshake (ADR 0034, 0037).
 - **No cycle collector, no cancellation, no `shared` classes**, and `int?` is
-  rejected as a list item (`E0219`).
+  rejected as a map item (`E0219`).
 - **Package dependencies are paths.** `kode.lock` is written and checked, but
   there is no registry, git source or offline content-addressed cache.
 - **No debug information.** Runtime errors carry a line number; there is no
@@ -138,13 +156,13 @@ Recorded here because it is real, not because it is scheduled.
 ## Last verification run
 
 <!-- generated:runs:begin -->
-Measured by `./scripts/status.sh --verify` at `076b3f9 + uncommitted changes` on Darwin arm64, 2026-12-02.
+Measured by `./scripts/status.sh --verify` at `d104c8d + uncommitted changes` on Darwin arm64, 2026-12-19.
 
 | Check | Result |
 | --- | --- |
-| `cargo test --workspace` | passed — 281 passed, 0 failed |
+| `cargo test --workspace` | passed — 360 passed, 0 failed |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
-| `cargo fmt --all --check` (not a CI gate) | clean |
+| `cargo fmt --all --check` | clean |
 | `kode fmt examples tests/run-pass --check` | clean |
-| `./scripts/selfhost.sh readiness` | ok — R4 checker: 170/170 cases, name resolution and modules; work packets: 11 met, 2 blocked |
+| `./scripts/selfhost.sh readiness` | ok — R4 checker: 200/200 cases, name resolution and modules; work packets: 11 met, 2 blocked |
 <!-- generated:runs:end -->

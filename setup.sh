@@ -34,7 +34,7 @@ usage() {
 One-command setup for Kode on macOS and Linux.
 
   sh setup.sh                  install Kode, clang and a C linker
-  sh setup.sh --version 0.3.10  install a specific release
+  sh setup.sh --version <version>  install a specific release
   sh setup.sh --skip-toolchain install only Kode
 EOF
 }

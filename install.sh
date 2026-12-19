@@ -2,9 +2,9 @@
 # Install the Kode compiler from GitHub Releases.
 #
 #   curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh
-#   curl -fsSL .../install.sh | sh -s -- --version 0.3.6
+#   curl -fsSL .../install.sh | sh -s -- --version <version>
 #   curl -fsSL .../install.sh | sh -s -- --update
-#   sh install.sh --from ./kode-v0.3.6-macos-arm64.tar.gz   # offline
+#   sh install.sh --from ./kode-v<version>-macos-arm64.tar.gz   # offline
 #   sh install.sh --dry-run                                 # show, change nothing
 #
 # The script downloads one release archive for this machine, verifies it
@@ -57,7 +57,7 @@ usage() {
 Install Kode from GitHub Releases.
 
   sh install.sh                  install the latest stable release
-  sh install.sh --version 0.3.6  install a specific version
+  sh install.sh --version <version>  install a specific version
   sh install.sh --update         install the latest release over this one
   sh install.sh --uninstall      remove the installed compiler and PATH entry
   sh install.sh --from <archive> install a release archive already on disk
@@ -292,7 +292,7 @@ latest_tag() {
     printf '%s\n' "$tag"
 }
 
-# Accepts `0.3.6`, `v0.3.6` and tags with a suffix.
+# Accepts `0.3.6`, `v0.3.6` and tags with a suffix (any valid release tag).
 normalize_tag() {
     tag=$1
     tag=${tag#v}

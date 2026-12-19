@@ -24,7 +24,7 @@ Verified against the repository and ADRs, not assumed from earlier roadmaps.
 | --- | --- | --- |
 | Compiler fuzzing and sanitizers | Implemented in the working tree: `cargo-fuzz` targets for lexer, parser, sema, MIR lowerer and MIR verifier in `fuzz/`; CI matrix for ASan, UBSan and TSan with negative checks; per-PR and weekly fuzz smoke workflows; local verification done, remote CI pending | `fuzz/`, `scripts/fuzz-smoke.sh`, `scripts/sanitize-negative.sh`, `.github/workflows/ci.yml`, `.github/workflows/fuzz.yml`, `docs/architecture/memory/sanitizers.md` |
 | LSP code actions | Partial in the working tree: quick fixes for unused variables and "did you mean" suggestions with an LSP integration test; missing-import quick fix remains | `crates/kode-cli/src/lsp/actions.rs`, `crates/kode-cli/tests/lsp.rs`, `docs/guides/editors.md` |
-| Checked arithmetic | Missing; `+ - *` wrap; no `wrapping_*`/`saturating_*` builtins | `docs/adr/0009-strict-numbers.md`, `docs/STATUS.md` |
+| Checked arithmetic | Implemented (ADR 0009): `+ - *` and unary `-` trap on overflow; `wrapping_*`, `saturating_*` and `checked_*` builtins cover defined behavior | `docs/adr/0009-strict-numbers.md`, `docs/STATUS.md`, `tests/run-pass/` |
 | DWARF and backtraces | Missing; runtime errors carry file and line only; no `-g` mode | `docs/STATUS.md`, `crates/kode-llvm/README.md` |
 | HTTP TLS event-loop concurrency | Linux epoll for plaintext; bounded thread-per-connection for TLS and other platforms; plaintext over-cap returns `503` with `Connection: close`; ADR 0037 accepted; TLS event loop deferred by the measured 1,024-connection contract | `crates/kode-rt/src/net/http_wire.rs`, `docs/adr/0037-http-io-model.md`, `docs/reference/platforms.md` |
 | Weak references and cycle collection | **Weak references are implemented** under ABI 0006 (ADR 0038 accepted, stabilization 1.2/1.2a). Strong cycles still leak; no cycle collector | `docs/adr/0038-weak-references.md`, `crates/kode-rt/src/core/object.rs`, `benchmarks/leaks/` |
@@ -119,19 +119,13 @@ for this roadmap.
 ### 3. Checked arithmetic — #61
 
 - Milestone: Phase 1.
-- Status: wrapping `+ - *`; no `wrapping_*`/`saturating_*`; ADR 0009 says
-  checked is planned; PLAN-v1 item 9.10. A proposed ADR 0009 amendment (not
-  accepted, no behavior change) resolves defaults, overflow, catchability,
-  E0315, explicit builtins, compatibility and self-host parity.
-- Why now: silent overflow is a correctness and security defect; it is the next
-  language-semantics change.
-- Approach: ADR decision first; then builtins/MIR/LLVM/runtime and spec updates;
-  keep selfhost parity.
-- Open decision: whether `+ - *` themselves become checked or stay wrapping with
-  explicit checked operations added; the proposed amendment recommends checked
-  by default with explicit `wrapping_*`, `saturating_*` and `checked_*` builtins.
-- Done when: the ADR is accepted and boundary behavior is tested on all
-  platforms.
+- Status: implemented in ADR 0009: `+ - *` and unary `-` trap on overflow with
+  E0315; `wrapping_*`, `saturating_*` and `checked_*` (returning `int?`) are
+  available for defined behavior. The old 0.3.12 audit statement that `+ - *`
+  wrap is superseded by `docs/STATUS.md`.
+- Why: silent overflow was a correctness and security defect.
+- Done when: ADR accepted, all boundary cases covered by regression tests and
+  self-host parity kept green (now recorded in `docs/STATUS.md`).
 
 ### 4. DWARF debug information and backtraces — #62
 
@@ -267,10 +261,8 @@ Notes:
 
 ## Unresolved decisions
 
-- Checked arithmetic: whether `+ - *` become checked by default; error code and
-  message for overflow.
-- ADR 0037: resolved and accepted; decision 4 landed, TLS stays bounded by
-  the 1,024-connection contract, and a configurable cap is a follow-up.
+- ADR 0037: acceptance of decision 4 (503 shedding) and decision 6 (TLS event
+  loop / revisit conditions), plus configurable connection cap.
 - Cycle collection: whether to add a collector after v1.0 or keep weak
   references plus arenas as the policy.
 - C FFI: syntax, pointer model, ownership annotations and unsafe boundary.

@@ -48,8 +48,9 @@ if score != none {
 - `?.` reads a field only when the object is not none.
 - `int?`, `float?` and `bool?` work as **local variables**, **class fields**,
   **parameters** and **returns** and are stored as a
-  value plus a `present` flag, with no boxing. As a parameter, return type, field
-  or list item they are still E0219.
+  value plus a `present` flag, with no boxing. They also work as **list items**
+  (each item is a 16-byte value-and-flag pair; ADR 0058); a **map** item is
+  still E0219.
 - Narrowing holds inside `if x != none { }`, inside `while x != none { }`, and in
   the code after `if x == none { return }`. An assignment ends it.
 

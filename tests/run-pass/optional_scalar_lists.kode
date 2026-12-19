@@ -1,0 +1,34 @@
+// optional scalar lists: int?, float?, bool?
+a: [int?] = [none, 4, none]
+print(a.len())
+print(a)
+print(a[0], a[1], a[2])
+a.add(7)
+print(a[3])
+
+b: [int?] = []
+b.add(none)
+b.add(2)
+print(b)
+
+for x in a {
+    print(x)
+}
+
+c: [int?] = [none, 4, none]
+c[1] = none
+c[2] = 9
+print(c)
+
+d = a[1..3]
+print(d.len(), d[0], d[1])
+
+// floats
+f: [float?] = [1.5, none]
+print(f)
+print(f[0], f[1])
+
+// bools
+g: [bool?] = [true, false, none]
+print(g)
+for x in g { print(x) }

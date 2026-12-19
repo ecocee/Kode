@@ -108,9 +108,8 @@ driver, not the `-static` flag.
 ## What is not tested
 
 - A `windows-latest` CI job exists (GNU toolchain + MinGW-w64) and runs the full
-  suite, so the compiler and linker are exercised there. The job passed on the
-  0.3.13 release commit, but the linked binaries are still mostly not run on
-  Windows by hand. Treat Windows as a preview until that check is recorded here.
+  suite, so the compiler and linker are exercised there. The job runs on the latest release commit, but the linked binaries are still
+  mostly not run on Windows by hand. Treat Windows as a preview until that check is recorded here.
 - Cross-compiling *to* Windows from macOS/Linux needs a MinGW-w64 cross
   toolchain (`x86_64-w64-mingw32-gcc`) and `KODE_CC` set to it. The runtime
   archive is built for the host, so a cross build is not wired up yet.
@@ -142,5 +141,5 @@ machine.** It is produced and smoke-tested by CI on `windows-latest` (the
 workflow runs `kode doctor`, `--version`, and a hello-world build before
 packaging), but that is not the same as a person installing it from the release
 and compiling a real program. Treat Windows as a preview until that check is
-recorded here. `dist/` in the repository holds an old 0.3.0 build from before
-this was automated; it is not a release artifact.
+recorded here. Release artifacts live on GitHub Releases; `dist/` is ignored and
+is not a release artifact.

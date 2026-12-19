@@ -14,6 +14,7 @@ ADR 0053.
 | `docs/audits/` | dated snapshots, not current documentation | `docs/audits/README.md` |
 | `docs/planning/` | roadmaps and plans | `docs/planning/README.md` |
 | `docs/operations/` | releasing, CI, sanitizers, status generation | `docs/operations/README.md` |
+| `docs/` (top level) | project entry pages: architecture, install, development, testing, release, versioning | `docs/README.md` |
 
 A new page is linked from its section README and from `docs/README.md` when it
 is a major entry point. Orphan pages are a review finding.

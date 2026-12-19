@@ -31,9 +31,11 @@ object file
 one native executable
 ```
 
-Everything above was checked against the tree at 0.3.12: the debug commands
-print each stage, and `kode build examples/basics/hello.kode --release` produces a
-running 295 KB binary on macOS arm64.
+Everything above is checked by the compiler tests and the conformance suite: the
+debug commands print each stage, and `kode build examples/basics/hello.kode
+--release` produces a small native binary on macOS arm64 (size budgets are
+checked by `tools/size-gate.sh`; the measured status block is in
+[STATUS.md](../STATUS.md)).
 
 ## Crates
 
@@ -177,7 +179,7 @@ channels safe (ADR 0026).
 Two contracts are worth knowing:
 
 - **Layout and ABI.** The runtime exposes a marker string
-  (`kode-layout/abi=0006/layout=2/hdr=16/rc=0/kind=8/refmask=16/weakmask=24/weakrc=32/field=40/list=list-v1/len=16/cap=24/data=32/map=map-v1/mapptr=16`)
+  (`kode-layout/abi=0006/layout=3/hdr=16/rc=0/kind=8/refmask=16/weakmask=24/weakrc=32/field=40/mask=bitset64/ext=16/list=list-v1/len=16/cap=24/data=32/map=map-v1/mapptr=16`)
   that the compiler and `kode doctor` both check, so a mismatched runtime is
   refused instead of misread. The record covers the class base (fields at 40,
   after the weak mask and weak count), lists and maps. The compiler compares
