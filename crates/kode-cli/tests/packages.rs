@@ -102,9 +102,18 @@ fn serve_registry(routes: Vec<(String, Vec<u8>)>) -> RegistryServer {
         while !stop_thread.load(Ordering::Relaxed) {
             match listener.accept() {
                 Ok((mut stream, _)) => {
-                    let mut buf = [0u8; 4096];
-                    let n = stream.read(&mut buf).unwrap_or(0);
-                    let req = String::from_utf8_lossy(&buf[..n]);
+                    // Read the whole request head before answering. Closing a
+                    // socket with unread bytes makes Windows send a reset,
+                    // which curl reports as "Connection was aborted".
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 1024];
+                    while !buf.windows(4).any(|w| w == b"\r\n\r\n") && buf.len() < 8192 {
+                        match stream.read(&mut chunk) {
+                            Ok(0) | Err(_) => break,
+                            Ok(n) => buf.extend_from_slice(&chunk[..n]),
+                        }
+                    }
+                    let req = String::from_utf8_lossy(&buf);
                     let path = req
                         .lines()
                         .next()
@@ -120,6 +129,13 @@ fn serve_registry(routes: Vec<(String, Vec<u8>)>) -> RegistryServer {
                     );
                     let _ = stream.write_all(head.as_bytes());
                     let _ = stream.write_all(&body);
+                    let _ = stream.flush();
+                    let _ = stream.shutdown(std::net::Shutdown::Write);
+                    // Wait for the client to close, so the socket is not
+                    // dropped while the response is still in flight.
+                    let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
+                    let mut sink = [0u8; 64];
+                    while matches!(stream.read(&mut sink), Ok(n) if n > 0) {}
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                     thread::sleep(Duration::from_millis(5));
