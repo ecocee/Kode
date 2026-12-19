@@ -65,7 +65,7 @@ fn rv_uses(rv: &Rvalue, l: LocalId) -> bool {
 /// defaults to "may consume" and keeps its pair until it is reviewed.
 fn call_borrows(callee: &Callee) -> bool {
     match callee {
-        Callee::User(_) | Callee::Std(_) => true,
+        Callee::User(_) | Callee::Std(_) | Callee::Extern(_) => true,
         Callee::Rt(f) => matches!(
             f,
             RtFn::StrConcat
@@ -382,7 +382,7 @@ fn shift_inst(i: &Inst, loff: usize) -> Inst {
         },
         Inst::Call { dst, callee, args } => Inst::Call {
             dst: dst.map(|d| d + loff),
-            callee: *callee,
+            callee: callee.clone(),
             args: args.iter().map(s).collect(),
         },
         Inst::CallIndirect { dst, callee, args } => Inst::CallIndirect {

@@ -44,6 +44,8 @@ OPTIONS:
                       with `install`: do not write kode.lock, exit 1 if it is stale
     --path <folder>   with `add`: the dependency's folder
                       with `target add`: the pack's folder
+    --link-lib <name> link a C library for `extern fn` symbols (repeatable)
+    --link-search <dir> add a library search folder for `extern fn` (repeatable)
     --force           with `target add`: replace an installed pack
     -o <file>         output file for `build`
     -h, --help        show this help
@@ -64,6 +66,8 @@ pub struct Options {
     pub force: bool,
     pub simple: bool,
     pub path: Option<String>,
+    pub link_libs: Vec<String>,
+    pub link_search: Vec<String>,
     pub target: Option<String>,
     pub program_args: Vec<String>,
     pub apply: bool,
@@ -115,6 +119,12 @@ where
             "--stdio" => {}
             "-o" => opts.output = Some(args.next().ok_or("`-o` needs a file name")?),
             "--path" => opts.path = Some(args.next().ok_or("`--path` needs a folder")?),
+            "--link-lib" => opts
+                .link_libs
+                .push(args.next().ok_or("`--link-lib` needs a library name")?),
+            "--link-search" => opts
+                .link_search
+                .push(args.next().ok_or("`--link-search` needs a folder")?),
             "--target" => opts.target = Some(args.next().ok_or("`--target` needs a target name")?),
             other if other.starts_with("--target=") => {
                 opts.target = Some(other["--target=".len()..].to_string())

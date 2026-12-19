@@ -36,6 +36,19 @@ pub fn link_for(
     strip: bool,
     target: &kode_target::TargetSpec,
 ) -> Result<(), String> {
+    link_for_with(object, output, runtime_libs, strip, target, &[])
+}
+
+/// Like [`link_for`], with extra linker arguments from the command line
+/// (`--link-lib`, `--link-search`) appended after the target's own flags.
+pub fn link_for_with(
+    object: &[u8],
+    output: &Path,
+    runtime_libs: &[&Path],
+    strip: bool,
+    target: &kode_target::TargetSpec,
+    extra_args: &[String],
+) -> Result<(), String> {
     let obj_path = format!("{}.kode.o", output.display());
     std::fs::write(&obj_path, object).map_err(|e| format!("cannot write {obj_path}: {e}"))?;
     // The flavour of LLD is chosen by the name it runs under, so it must be
@@ -57,6 +70,9 @@ pub fn link_for(
         target,
         sysroot.as_deref(),
     )?;
+    for arg in extra_args {
+        args.push(arg.clone().into());
+    }
     // Opt-in sanitizer flags, applied to both compile and link. Must match
     // KODE_SANITIZE used when compiling the IR and the runtime.
     if let Ok(san) = std::env::var("KODE_SANITIZE") {

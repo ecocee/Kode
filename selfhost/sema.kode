@@ -135,6 +135,18 @@ pub class Sema {
         kind = ast.nodes[id].kind
         if kind == "Fn" {
             check_fn(id, ast.attr_text(id, "name"))
+        } else if kind == "ExternFn" {
+            for kid in ast.nodes[id].kids {
+                if ast.nodes[kid].kind == "Param" {
+                    for ty in ast.nodes[kid].kids {
+                        if is_type_node(ast.nodes[ty].kind) {
+                            resolve_ann(ast, names, diags, ty)
+                        }
+                    }
+                } else if is_type_node(ast.nodes[kid].kind) {
+                    resolve_ann(ast, names, diags, kid)
+                }
+            }
         } else if kind == "Class" {
             check_class(id)
         } else if kind == "Const" {
@@ -618,7 +630,7 @@ pub class Sema {
 
 /// The node kinds that declare a name for the whole program.
 fn is_item(kind: string) -> bool {
-    if kind == "Fn" or kind == "Class" or kind == "Enum" or kind == "Interface" {
+    if kind == "Fn" or kind == "ExternFn" or kind == "Class" or kind == "Enum" or kind == "Interface" {
         return true
     }
     return kind == "Const" or kind == "Import"

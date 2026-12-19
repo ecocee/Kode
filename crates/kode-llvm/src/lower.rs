@@ -310,6 +310,18 @@ impl<'a> Emitter<'a> {
             };
             let _ = writeln!(self.out, "declare {r} @{}({})", s.name, ps.join(", "));
         }
+        for e in &self.p.externs {
+            if !seen.insert(e.name.as_str()) {
+                continue;
+            }
+            let ps: Vec<String> = e.params.iter().map(|t| ty(*t).to_string()).collect();
+            let r = if e.ret == Ty::Unit {
+                "void".to_string()
+            } else {
+                ty(e.ret).to_string()
+            };
+            let _ = writeln!(self.out, "declare {r} @{}({})", e.name, ps.join(", "));
+        }
         let _ = writeln!(self.out);
     }
 
@@ -775,6 +787,15 @@ impl<'a> Emitter<'a> {
                 self.p.std_sigs[*i].name.to_string(),
                 self.p.std_sigs[*i].ret,
             ),
+            Callee::Extern(name) => {
+                let sig = self
+                    .p
+                    .externs
+                    .iter()
+                    .find(|e| &e.name == name)
+                    .ok_or_else(|| format!("unknown extern function `{name}`"))?;
+                (name.clone(), sig.ret)
+            }
         };
         let mut vals: Vec<(String, Ty)> = Vec::new();
         for a in args {
@@ -782,7 +803,7 @@ impl<'a> Emitter<'a> {
             let wants_i64_bool = match callee {
                 Callee::Std(_) => t == Ty::Bool,
                 Callee::Rt(r) => t == Ty::Bool && matches!(r, RtFn::PrintBool | RtFn::BoolToStr),
-                Callee::User(_) => false,
+                Callee::User(_) | Callee::Extern(_) => false,
             };
             if wants_i64_bool {
                 let wide = self.zext_bool(&v);
@@ -817,7 +838,7 @@ impl<'a> Emitter<'a> {
             let to_bool = match callee {
                 Callee::Rt(r) => returns_bool(*r),
                 Callee::Std(i) => self.p.std_sigs[*i].ret == Ty::Bool,
-                Callee::User(_) => false,
+                Callee::User(_) | Callee::Extern(_) => false,
             };
             if to_bool {
                 let cmp = self.tmp();
