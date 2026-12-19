@@ -18,10 +18,10 @@ describes.
 | --- | --- |
 | Version | 0.3.13 |
 | Rust | 151 files, 44236 lines |
-| Kode in the port | 64 files, 13522 lines |
-| Kode in the port, examples and tests | 17859 lines |
+| Kode in the port | 64 files, 13655 lines |
+| Kode in the port, examples and tests | 17992 lines |
 | Run-pass / compile-fail programs | 73 / 131 |
-| Run-pass programs the self-hosted walk lowers end to end | 8 / 73 (65 recorded as out of scope) |
+| Run-pass programs the self-hosted walk lowers end to end | 7 / 73 (66 recorded as out of scope) |
 | Error codes | 102, the same set in the compiler and in `docs/reference/errors/index.md` |
 | Architecture decisions | 58 |
 | Spec chapters | 13 |
