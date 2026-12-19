@@ -17,13 +17,13 @@ describes.
 | Measure | Value |
 | --- | --- |
 | Version | 0.3.14 |
-| Rust | 150 files, 44125 lines |
+| Rust | 152 files, 45434 lines |
 | Kode in the port | 64 files, 13553 lines |
 | Kode in the port, examples and tests | 17906 lines |
 | Run-pass / compile-fail programs | 73 / 127 |
 | Run-pass programs the self-hosted walk lowers end to end | 7 / 73 (66 recorded as out of scope) |
-| Error codes | 100, the same set in the compiler and in `docs/reference/errors/index.md` |
-| Architecture decisions | 58 |
+| Error codes | 101, the same set in the compiler and in `docs/reference/errors/index.md` |
+| Architecture decisions | 60 |
 | Spec chapters | 13 |
 <!-- generated:facts:end -->
 
@@ -41,7 +41,7 @@ describes.
 | Networking | HTTP/1.1 server, router, client, TLS through `rustls` | ADR 0034, 0037 |
 | Database | PostgreSQL client: SCRAM-SHA-256, opportunistic TLS, pooling | ADR 0033 |
 | Tooling | `run`, `build`, `check`, `test`, `fmt`, `explain`, `doctor`, `target`, `doc`, LSP | `crates/kode-cli/tests/` |
-| Packages | `kode.toml`, `kode.lock`, path dependencies, `add` / `remove` / `install` | ADR 0022, `tests/packages.rs` |
+| Packages | `kode.toml`, `kode.lock`, path, pinned Git and registry dependencies, `add` / `remove` / `install` | ADR 0022, 0059, 0060, `tests/packages.rs` |
 | Targets | macOS arm64, Linux x86-64 and Windows x86-64 (preview) release artifacts; runtime packs for linux-aarch64 (gnu and musl), linux-x86_64, macos-arm64, windows-x86_64 | `tools/packs/`, `docs/reference/platforms.md` |
 
 ## Feature-support matrix

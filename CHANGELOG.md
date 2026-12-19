@@ -12,6 +12,13 @@ No unreleased changes.
 ### Added
 
 - **`kode explain E0243`** describes why a channel payload must be sendable.
+- **Git and registry package dependencies.** `kode.toml` accepts
+  `utils = { git = "...", rev = "<40-hex commit>" }` or
+  `utils = { registry = "...", version = "0.1.0" }`; `kode add` writes either
+  form. `kode.lock` records `source`, `rev` or `checksum`. Checkouts are cached
+  under `KODE_PACKAGE_CACHE` for offline reuse, and a bad URL, missing revision,
+  checksum mismatch or modified cache is E0418 (ADR 0059, ADR 0060). Publishing
+  is still deferred.
 - **Checked integer arithmetic.** `+ - *` and unary `-` on `int` now trap on
   overflow (E0315); `wrapping_*`, `saturating_*` and `checked_*` (returning
   `int?`) are available for defined behavior (ADR 0009).

@@ -28,7 +28,7 @@ Verified against the repository and ADRs, not assumed from earlier roadmaps.
 | DWARF and backtraces | Missing; runtime errors carry file and line only; no `-g` mode | `docs/STATUS.md`, `crates/kode-llvm/README.md` |
 | HTTP TLS event-loop concurrency | Linux epoll for plaintext; bounded thread-per-connection for TLS and other platforms; plaintext over-cap returns `503` with `Connection: close`; ADR 0037 accepted; TLS event loop deferred by the measured 1,024-connection contract | `crates/kode-rt/src/net/http_wire.rs`, `docs/adr/0037-http-io-model.md`, `docs/reference/platforms.md` |
 | Weak references and cycle collection | **Weak references are implemented** under ABI 0006 (ADR 0038 accepted, stabilization 1.2/1.2a). Strong cycles still leak; no cycle collector | `docs/adr/0038-weak-references.md`, `crates/kode-rt/src/core/object.rs`, `benchmarks/leaks/` |
-| Package registry and Git dependencies | Missing; path dependencies, `kode.lock`, `add`/`remove`/`install` exist | `crates/kode-cli/src/manifest.rs`, `resolve.rs`, `packages.rs` |
+| Package registry and Git dependencies | **Git and registry dependencies implemented** (ADR 0059, ADR 0060): pin a full commit with `git` + `rev` or a registry version with `registry` + `version`, verify checksums, cache checkouts for offline reuse, record `source`/`rev`/`checksum` in `kode.lock`; publishing remains | `crates/kode-cli/src/git_dep.rs`, `registry.rs`, `manifest.rs`, `resolve.rs`, `packages.rs`, `tests/packages.rs` |
 | C FFI (`extern fn`) | Missing; `extern fn` is not parsed; only runtime `extern "C"` ABI exists | `docs/STATUS.md`, `docs/architecture/memory/safety-audit.md` (M6) |
 | Stage 2 self-hosting codegen | Missing code generator; front end only; 9 of 70 run-pass programs lower end to end | `docs/planning/SELF_HOSTING_ROADMAP.md`, `selfhost/` |
 | WebAssembly target | Missing; target table and runtime are native-only | `crates/kode-target/src/lib.rs`, `crates/kode-rt/` |
@@ -163,7 +163,9 @@ for this roadmap.
 ### 7. Package registry and Git-based dependencies — #65
 
 - Milestone: Phase 3.
-- Status: path-only dependencies.
+- Status: path dependencies, Git dependencies pinned to a full commit
+  (ADR 0059) and registry dependencies with checksums (ADR 0060), with a local
+  cache and lockfile records; publishing remains.
 - Why: reusable libraries and ecosystem growth.
 - Approach: new ADR for sources, lockfile, checksums and offline cache; Git
   dependencies first, then registry; local fixtures in tests; no live network.
@@ -266,8 +268,8 @@ Notes:
 - Cycle collection: whether to add a collector after v1.0 or keep weak
   references plus arenas as the policy.
 - C FFI: syntax, pointer model, ownership annotations and unsafe boundary.
-- Package registry: source syntax, trust model, lockfile format and whether
-  third-party crates are allowed.
+- Package publishing: `kode publish` and registry authentication. Git and
+  registry download sources are settled in ADR 0059 and ADR 0060.
 - WebAssembly: target triple, runtime model, stdlib subset and ABI relationship.
 - `const fn`: syntax, allowed operations and evaluation limits.
 
