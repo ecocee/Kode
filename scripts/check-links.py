@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Check relative links in tracked Markdown files.
+"""Check relative links in repository Markdown files.
 
-Only relative file links are checked. External URLs, anchors and code spans are
-ignored. A link to a directory is valid when the directory exists.
+Tracked and untracked non-ignored files are both checked, so a new page is
+validated before it is committed. Only relative file links are checked; external
+URLs, anchors and code spans are ignored. A directory link is valid when the
+directory exists.
 """
 
 from __future__ import annotations
@@ -18,7 +20,9 @@ FENCE = re.compile(r"^\s*(```|~~~)")
 
 def tracked_markdown() -> list[Path]:
     out = subprocess.run(
-        ["git", "ls-files", "-z", "*.md"], check=True, capture_output=True
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.md"],
+        check=True,
+        capture_output=True,
     ).stdout
     return [Path(p) for p in out.decode().split("\0") if p]
 

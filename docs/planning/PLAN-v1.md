@@ -9,7 +9,11 @@ one commit set, so `git log` reads like the plan.
 
 ## 1. Where we are
 
-| Area | Today | Gap for v1.0 |
+This table is the starting snapshot from the beginning of the v1.0 work; see
+[STATUS.md](../STATUS.md) for what is implemented now and
+[ROADMAP.md](ROADMAP.md) for the current milestone status.
+
+| Area | At plan start | Gap for v1.0 |
 |---|---|---|
 | Language | int/float/bool/string, lists, maps, classes, enums, interfaces, `match`, `try`/`catch`/`finally`, `T?` (locals for `int?`), channels, packages, modules, closures, generic functions | cycle-avoiding memory (`weak`, ADR 0038), enum payloads, fixed-width ints, generic classes |
 | Standard library | strings, lists, maps, files, args, env, sort, JSON, HTTP client, server, router, math, time | collection helpers (`contains`, `index_of`, `reverse`, `insert`, …), `map.values()`, string ergonomics |

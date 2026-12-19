@@ -5,6 +5,10 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ## Unreleased
 
+No unreleased changes.
+
+## 0.3.14 — 2026-12-19
+
 ### Added
 
 - **`kode explain E0243`** describes why a channel payload must be sendable.
@@ -17,6 +21,16 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ### Changed
 
+- **One version source.** The root `Cargo.toml` now holds the workspace version
+  and `[workspace.metadata.kode]` contracts for language/spec version, runtime
+  ABI/layout, release channel, latest stable, development target and compiler
+  compatibility. `python3 scripts/version.py --check` validates active crates,
+  docs, banners and installers in CI. See `docs/VERSIONING.md`.
+- **Active documentation corrected.** The README, status page, compiler ABI
+  example, testing/fuzzing guide, self-hosting baseline, Windows note and
+  roadmap now describe the current tree; canonical top-level entry pages were
+  added for architecture, installation, development, testing, releasing,
+  versioning and support.
 - **Channel payloads must be sendable.** A `Channel<T>` payload can be `int`,
   `float`, `bool`, `string`, or a channel of those; classes, lists, maps and
   function values are rejected with the new diagnostic E0243 (ADR 0057). Before,
@@ -26,6 +40,10 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ### Fixed
 
+- **Generated site status no longer leaks Markdown markers.**
+  `scripts/site_status.py` stripped the bold markers from limit names
+  incorrectly, so the website snapshot contained entries like `*One integer
+  type`; it now parses the bullet title directly.
 - **Weak self-links and nested weak drops no longer crash.** The last strong
   release now marks the object as dropping and holds a weak credit until its
   fields are gone, so a weak field that points to itself or a child dropping a

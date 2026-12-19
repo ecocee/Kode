@@ -9,14 +9,16 @@ tests are in [PLAN-self-hosting.md](../planning/PLAN-self-hosting.md).
 
 ## Verified baseline
 
+The current counts are generated in [STATUS.md](../STATUS.md); do not copy them
+here, because a copied table goes stale. The contracts below do not change with
+the counts:
+
 | Item | Value |
 |---|---|
-| Rust compiler | 148 files, 42,951 lines (see [STATUS.md](../STATUS.md)) |
-| `tests/run-pass` | 70 programs, each with a `.out` file |
-| `tests/compile-fail` | 125 programs, each with an `.err` code |
-| Conformance run | `cargo test --workspace`, all green, leak checking on |
-| Runtime ABI marker | `kode_rt_abi_0006` |
+| Conformance run | `cargo test --workspace`, leak checking on |
+| Runtime ABI marker | `kode_rt_abi_0006` (from `[workspace.metadata.kode]`) |
 | Native output | LLVM object file from `clang`, linked with the system `cc` |
+| Self-host parity gates | `./scripts/selfhost.sh all`; see `docs/STATUS.md` and the corpus ledger |
 
 ## Language capabilities
 
