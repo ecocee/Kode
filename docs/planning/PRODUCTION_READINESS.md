@@ -1,6 +1,11 @@
 # Production readiness tracker
 
-Status: **Phase 0 complete — waiting for approval of Phase 1.** This file is the
+> This is a dated baseline snapshot (2026-12-10, `kode 0.3.12`), not current
+> status. Checked arithmetic and optional scalar lists have landed since; use
+> [STATUS.md](../STATUS.md) and [ROADMAP.md](ROADMAP.md) for what exists today.
+>
+
+Status at snapshot: **Phase 0 complete — waiting for approval of Phase 1.** This file is the
 working tracker for the production plan in
 [PLAN-production-architecture.md](PLAN-production-architecture.md). It records a
 reproducible baseline, every known issue with an owner and a verification

@@ -1,7 +1,7 @@
 use kode_sema::Type;
 use kode_syntax::ast::{Arm, Expr, ExprKind, Pattern, Stmt, Target};
 
-use super::data::list_rt;
+use super::data::{list_rt, wide_opt};
 use super::{default_operand, Lowerer, V};
 use crate::ir::*;
 
@@ -369,15 +369,39 @@ impl<'a> Lowerer<'a> {
                     Type::List(el) => (el, list_rt(el, RtFn::ListSet)),
                     _ => unreachable!("checked: a list or map"),
                 };
-                let op = if self.mty(el) == Ty::Ref {
-                    self.own(v)
+                let is_wide = wide_opt(el);
+                let args = if matches!(ot, Type::Map(_)) {
+                    vec![ov.op.clone(), iv.op.clone(), {
+                        let op = if self.mty(el) == Ty::Ref {
+                            self.own(v)
+                        } else {
+                            v.op
+                        };
+                        self.raw_value(op, el)
+                    }]
+                } else if is_wide {
+                    let inner = match el.as_ref() {
+                        Type::Opt(b) => b.as_ref(),
+                        _ => unreachable!(),
+                    };
+                    let flag = match v.present.clone() {
+                        Some(f) => f,
+                        None => Operand::Bool(!matches!(v.op, Operand::NullRef)),
+                    };
+                    let value = if matches!(v.op, Operand::NullRef) {
+                        default_operand(self.mty(inner))
+                    } else {
+                        v.op.clone()
+                    };
+                    let value = self.raw_value(value, inner);
+                    vec![ov.op.clone(), iv.op.clone(), value, flag, line]
                 } else {
-                    v.op
-                };
-                let raw = self.raw_value(op, el);
-                let args = if rt == RtFn::MapSet {
-                    vec![ov.op.clone(), iv.op.clone(), raw]
-                } else {
+                    let op = if self.mty(el) == Ty::Ref {
+                        self.own(v)
+                    } else {
+                        v.op
+                    };
+                    let raw = self.raw_value(op, el);
                     vec![ov.op.clone(), iv.op.clone(), raw, line]
                 };
                 self.emit(Inst::Call {
@@ -542,22 +566,55 @@ impl<'a> Lowerer<'a> {
         let line = Operand::Int(self.line_of(iter.span.start));
         match it_ty {
             Type::List(el) => {
-                let item = self.call_raw(
-                    list_rt(el, RtFn::ListGet),
-                    vec![h.clone(), Operand::Local(idx), line],
-                    el,
-                );
-                if vars.len() == 2 {
-                    let iv = self.declare_var(&vars[0].0, Ty::Int);
-                    self.emit(Inst::Assign {
-                        dst: iv,
-                        rv: Rvalue::Use(Operand::Local(idx)),
-                    });
+                if wide_opt(el) {
+                    let scalar = match el.as_ref() {
+                        Type::Opt(i) => i.as_ref().clone(),
+                        _ => unreachable!(),
+                    };
+                    let val = self.call_raw(
+                        RtFn::ListGetWideVal,
+                        vec![h.clone(), Operand::Local(idx), line.clone()],
+                        &scalar,
+                    );
+                    let flag = self.call_raw(
+                        RtFn::ListGetWideFlag,
+                        vec![h.clone(), Operand::Local(idx), line],
+                        &Type::Bool,
+                    );
+                    if vars.len() == 2 {
+                        let iv = self.declare_var(&vars[0].0, Ty::Int);
+                        self.emit(Inst::Assign {
+                            dst: iv,
+                            rv: Rvalue::Use(Operand::Local(idx)),
+                        });
+                    }
+                    let name = &vars[vars.len() - 1].0;
+                    let scalar = match el.as_ref() {
+                        Type::Opt(i) => i.as_ref().clone(),
+                        _ => unreachable!(),
+                    };
+                    let scalar_ty = self.mty(&scalar);
+                    let var = self.declare_var_opt(name, scalar_ty);
+                    let flag_id = self.opt_flags[&var];
+                    self.store_opt(var, flag_id, scalar_ty, V::opt(val, flag));
+                } else {
+                    let item = self.call_raw(
+                        list_rt(el, RtFn::ListGet),
+                        vec![h.clone(), Operand::Local(idx), line],
+                        el,
+                    );
+                    if vars.len() == 2 {
+                        let iv = self.declare_var(&vars[0].0, Ty::Int);
+                        self.emit(Inst::Assign {
+                            dst: iv,
+                            rv: Rvalue::Use(Operand::Local(idx)),
+                        });
+                    }
+                    let name = &vars[vars.len() - 1].0;
+                    let ety = self.mty(el);
+                    let var = self.declare_var(name, ety);
+                    self.store_local(var, V::val(item), ety);
                 }
-                let name = &vars[vars.len() - 1].0;
-                let ety = self.mty(el);
-                let var = self.declare_var(name, ety);
-                self.store_local(var, V::val(item), ety);
             }
             Type::Map(el) => {
                 let key = self.new_temp(Ty::Ref);

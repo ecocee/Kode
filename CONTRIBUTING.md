@@ -16,6 +16,10 @@ issue. The names "Kode" and "Ecocee" are not licensed with the code; see
   `cargo test --workspace` runs the conformance suite with the leak checker on.
 - `./target/debug/kode` is the compiler you just built; `cargo build --release`
   makes the fast one.
+- The full developer setup, local CI commands and testing layers are in
+  [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [docs/TESTING.md](docs/TESTING.md).
+  Version files and release numbering are explained in
+  [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ## Workflow: from fork to pull request
 
@@ -82,6 +86,9 @@ issue. The names "Kode" and "Ecocee" are not licensed with the code; see
    cargo test --workspace
    ./target/debug/kode fmt tests/run-pass examples --check
    ./scripts/status.sh --check
+   python3 scripts/version.py --check
+   python3 scripts/site_status.py --check
+   python3 scripts/check-links.py
    ./scripts/selfhost.sh all      # only if the change touches what is lowered
    ./scripts/fuzz-smoke.sh 128    # if cargo-fuzz and nightly are installed
    ```

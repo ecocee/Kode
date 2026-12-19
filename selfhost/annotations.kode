@@ -23,11 +23,8 @@ pub fn resolve_ann(ast: Ast, names: Names, diags: [Diag], id: int) -> Type {
     }
     if kind == "TypeList" {
         inner = ann_child(ast, names, diags, id)
-        if opt_scalar(inner) {
-            diag_help(ast, diags, "E0219", "a list of `${type_name(inner)}` is not supported yet", id,
-                "keep the value and a `bool` in a class or two separate lists for now")
-            return refused()
-        }
+        // Optional scalars are allowed in lists (ADR 0058): the item is a value
+        // and a present flag; maps still refuse them below.
         return type_of("list", inner)
     }
     if kind == "TypeMap" {

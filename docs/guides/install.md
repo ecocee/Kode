@@ -35,7 +35,7 @@ the same setup in a window: it installs the compiler, then offers LLVM
 
 ```console
 $ kode --version
-kode 0.3.13
+kode 0.3.14
 $ kode doctor
 ```
 
@@ -82,7 +82,7 @@ instead of asking the machine for clang.
 curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh
 
 # a specific tag, with or without its leading v
-curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s -- --version 0.3.13
+curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s -- --version 0.3.14
 
 # upgrade what is installed
 curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s -- --update
@@ -92,7 +92,7 @@ curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s
 ```
 
 ```powershell
-.\install.ps1 -Version 0.3.13
+.\install.ps1 -Version 0.3.14
 .\install.ps1 -Update
 .\install.ps1 -Uninstall
 ```
@@ -114,8 +114,8 @@ into `PATH`; a failed check leaves the previous installation untouched. To
 verify by hand:
 
 ```bash
-curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.13/kode-v0.3.13-macos-arm64.tar.gz
-curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.13/SHA256SUMS.txt
+curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.14/kode-v0.3.14-macos-arm64.tar.gz
+curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.14/SHA256SUMS.txt
 grep macos-arm64 SHA256SUMS.txt | shasum -a 256 -c -     # or sha256sum -c -
 ```
 
@@ -126,11 +126,11 @@ grep macos-arm64 SHA256SUMS.txt | shasum -a 256 -c -     # or sha256sum -c -
 
 ```bash
 # on a machine with network access
-curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.13/kode-v0.3.13-macos-arm64.tar.gz
-curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.13/SHA256SUMS.txt
+curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.14/kode-v0.3.14-macos-arm64.tar.gz
+curl -fsSLO https://github.com/ecocee/Kode/releases/download/v0.3.14/SHA256SUMS.txt
 
 # copy both files to the offline machine, then
-sh install.sh --from ./kode-v0.3.13-macos-arm64.tar.gz
+sh install.sh --from ./kode-v0.3.14-macos-arm64.tar.gz
 ```
 
 The manifest is read from `SHA256SUMS.txt` beside the archive; `--sums <file>`
@@ -144,8 +144,8 @@ archive for another platform is refused before anything is extracted.
 
 ```bash
 sh install.sh --dry-run
-sh install.sh --version 0.3.13 --dry-run
-sh install.sh --from ./kode-v0.3.13-macos-arm64.tar.gz --dry-run
+sh install.sh --version 0.3.14 --dry-run
+sh install.sh --from ./kode-v0.3.14-macos-arm64.tar.gz --dry-run
 sh install.sh --uninstall --dry-run
 ```
 
@@ -161,12 +161,12 @@ default branch. For a reproducible setup, pin the installer revision and the
 release:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/<commit>/install.sh | sh -s -- --version 0.3.13
+curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/<commit>/install.sh | sh -s -- --version 0.3.14
 ```
 
 ```powershell
 $script = Invoke-RestMethod https://raw.githubusercontent.com/ecocee/Kode/<commit>/install.ps1
-& ([scriptblock]::Create($script)) -Version 0.3.13
+& ([scriptblock]::Create($script)) -Version 0.3.14
 ```
 
 Every release also carries its own copy of both installers, so an air-gapped

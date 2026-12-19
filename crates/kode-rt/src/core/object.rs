@@ -19,6 +19,9 @@ pub const ITEMS_ARE_REFS: i64 = 1 << 8;
 /// Set in `kind` for lists that store one byte per item (lists of bool).
 pub const PACKED1: i64 = 1 << 9;
 
+/// Set in `kind` for lists that store two u64 slots per item (lists of optional scalars).
+pub const WIDE: i64 = 1 << 10;
+
 /// Set in `kind` for weak objects, which do not keep their referents alive.
 pub const WEAK: i64 = 1i64 << 32;
 

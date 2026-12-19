@@ -6,6 +6,7 @@ use std::mem::ManuallyDrop;
 use crate::core::error::fatal;
 use crate::core::object::{
     alloc_object, free_object, kode_release, kode_retain, Header, ITEMS_ARE_REFS, LIST, PACKED1,
+    WIDE,
 };
 
 const SIZE: usize = 40;
@@ -59,15 +60,22 @@ impl Raw {
     }
     /// Run `f` on the items as a `Vec`, then store it back.
     unsafe fn with_vec<R>(&self, f: impl FnOnce(&mut Vec<u64>) -> R) -> R {
-        let mut v = ManuallyDrop::new(Vec::from_raw_parts(
-            *self.ptr(),
-            *self.len() as usize,
-            *self.cap() as usize,
-        ));
+        let wide = (*self.0).kind & WIDE != 0;
+        let (len, cap) = if wide {
+            ((*self.len() as usize) * 2, (*self.cap() as usize) * 2)
+        } else {
+            (*self.len() as usize, *self.cap() as usize)
+        };
+        let mut v = ManuallyDrop::new(Vec::from_raw_parts(*self.ptr(), len, cap));
         let r = f(&mut v);
         *self.ptr() = v.as_mut_ptr();
-        *self.len() = v.len() as i64;
-        *self.cap() = v.capacity() as i64;
+        if wide {
+            *self.len() = (v.len() / 2) as i64;
+            *self.cap() = (v.capacity() / 2) as i64;
+        } else {
+            *self.len() = v.len() as i64;
+            *self.cap() = v.capacity() as i64;
+        }
         r
     }
 }
@@ -99,6 +107,12 @@ pub unsafe fn drop_list(p: *mut Header) {
             *r.len() as usize,
             *r.cap() as usize,
         ));
+        free_object(p, SIZE);
+        return;
+    }
+    if (*p).kind & WIDE != 0 {
+        let v = Vec::from_raw_parts(*r.ptr(), (*r.len() as usize) * 2, (*r.cap() as usize) * 2);
+        drop(v);
         free_object(p, SIZE);
         return;
     }
@@ -175,6 +189,7 @@ pub extern "C" fn kode_list_oob(idx: i64, len: i64, line: i64) -> ! {
 /// A list's items, wide (8 bytes each) or packed (bool, 1 byte each).
 pub(crate) enum Items<'a> {
     Wide(&'a [u64]),
+    WidePair(&'a [u64]),
     Packed(&'a [u8]),
 }
 
@@ -185,6 +200,8 @@ pub(crate) unsafe fn items_for_repr<'a>(p: *const Header) -> Items<'a> {
     let len = *r.len() as usize;
     if (*p).kind & PACKED1 != 0 {
         Items::Packed(std::slice::from_raw_parts(*r.ptr() as *const u8, len))
+    } else if (*p).kind & WIDE != 0 {
+        Items::WidePair(std::slice::from_raw_parts(*r.ptr() as *const u64, len * 2))
     } else {
         Items::Wide(std::slice::from_raw_parts(*r.ptr() as *const u64, len))
     }
@@ -336,6 +353,84 @@ pub unsafe extern "C" fn kode_list_slice8(p: *mut Header, start: i64, end: i64) 
         let bytes = std::slice::from_raw_parts(*r.ptr() as *const u8, len as usize);
         for byte in &bytes[s as usize..e as usize] {
             kode_list_push8(out, *byte as i64);
+        }
+    }
+    out
+}
+
+// ---- wide lists: two u64 slots per item (optional scalars) ----
+
+#[no_mangle]
+pub extern "C" fn kode_list_new_wide() -> *mut Header {
+    unsafe {
+        let p = alloc_object(SIZE, LIST | WIDE);
+        let r = Raw(p);
+        let mut v = ManuallyDrop::new(Vec::<u64>::new());
+        *r.ptr() = v.as_mut_ptr();
+        *r.len() = 0;
+        *r.cap() = 0;
+        p
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn kode_list_push_wide(p: *mut Header, value: i64, flag: i64) {
+    Raw(p).with_vec(|v| {
+        v.push(value as u64);
+        v.push(flag as u64);
+    });
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn kode_list_get_wide_value(p: *mut Header, idx: i64, line: i64) -> i64 {
+    let r = Raw(p);
+    let len = *r.len() as usize;
+    if idx < 0 || idx as usize >= len {
+        fatal(&format!("index {idx} out of range at line {line}"));
+    }
+    let base = *r.ptr();
+    *base.add((idx as usize) * 2) as i64
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn kode_list_get_wide_flag(p: *mut Header, idx: i64, line: i64) -> i64 {
+    let r = Raw(p);
+    let len = *r.len() as usize;
+    if idx < 0 || idx as usize >= len {
+        fatal(&format!("index {idx} out of range at line {line}"));
+    }
+    let base = *r.ptr();
+    *base.add((idx as usize) * 2 + 1) as i64
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn kode_list_set_wide(
+    p: *mut Header,
+    idx: i64,
+    value: i64,
+    flag: i64,
+    line: i64,
+) {
+    let r = Raw(p);
+    let len = *r.len() as usize;
+    if idx < 0 || idx as usize >= len {
+        fatal(&format!("index {idx} out of range at line {line}"));
+    }
+    let base = *r.ptr();
+    *base.add((idx as usize) * 2) = value as u64;
+    *base.add((idx as usize) * 2 + 1) = flag as u64;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn kode_list_slice_wide(p: *mut Header, start: i64, end: i64) -> *mut Header {
+    let r = Raw(p);
+    let len = *r.len();
+    let (s, e) = (start.clamp(0, len), end.clamp(0, len));
+    let out = kode_list_new_wide();
+    if s < e {
+        let base = *r.ptr();
+        for i in s as usize..e as usize {
+            kode_list_push_wide(out, *base.add(i * 2) as i64, *base.add(i * 2 + 1) as i64);
         }
     }
     out
