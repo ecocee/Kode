@@ -989,7 +989,9 @@ impl<'a> Lowerer<'a> {
             .collect();
         let n_inits = inits.len();
         self.blocks[0].insts.splice(0..0, inits);
-                self.blocks[0].lines.splice(0..0, std::iter::repeat_n(0, n_inits));
+        self.blocks[0]
+            .lines
+            .splice(0..0, std::iter::repeat_n(0, n_inits));
         // Block 0 flows into the first real block.
         MirFunc {
             name,
