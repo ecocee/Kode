@@ -352,11 +352,10 @@ impl Checker {
         }
         // Choose a representative non-NoneT item type so that lists like
         // `[none, 4, none]` unify to the element's optional type.
-        let mut types: Vec<Option<Type>> = Vec::with_capacity(items.len());
-        for x in items {
-            types.push(self.expr(x));
+        let types: Vec<Option<Type>> = items.iter().map(|x| self.expr(x)).collect();
+        if types[0].is_none() {
+            return None;
         }
-        let mut ok = types.iter().all(|t| t.is_some());
         let base = types
             .iter()
             .filter_map(|t| t.as_ref())
@@ -373,30 +372,29 @@ impl Checker {
                 return None;
             }
         };
-        for (i, x) in items.iter().enumerate().skip(1) {
-            if let Some(t) = &types[i] {
-                let allowed = self.assignable(t, &base)
-                    || (matches!(t, Type::NoneT)
-                        && matches!(base, Type::Int | Type::Float | Type::Bool));
-                if !allowed {
-                    self.errors.push(Diagnostic::error(
-                        "E0213",
-                        format!(
-                            "list items must all have the same type: expected {}, found {}",
-                            base.article(),
-                            t.article()
-                        ),
-                        x.span,
-                    ));
-                    ok = false;
-                }
+        let mutable = matches!(base, Type::Int | Type::Float | Type::Bool);
+        let mut ok = true;
+        for (i, x) in items.iter().enumerate() {
+            let Some(t) = &types[i] else {
+                ok = false;
+                continue;
+            };
+            let allowed = self.assignable(t, &base) || (matches!(t, Type::NoneT) && mutable);
+            if !allowed {
+                self.errors.push(Diagnostic::error(
+                    "E0213",
+                    format!(
+                        "list items must all have the same type: expected {}, found {}",
+                        base.article(),
+                        t.article()
+                    ),
+                    x.span,
+                ));
+                ok = false;
             }
         }
-        if !self.assignable(&types[0].clone().unwrap(), &base) {
-            // already checked above? ensure first
-        }
         let has_none = types.iter().any(|t| matches!(t, Some(Type::NoneT)));
-        let el = if has_none && matches!(base, Type::Int | Type::Float | Type::Bool) {
+        let el = if has_none && mutable {
             Type::Opt(Box::new(base))
         } else {
             base
