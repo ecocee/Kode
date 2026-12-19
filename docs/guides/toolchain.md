@@ -195,6 +195,53 @@ not produced for `x86_64-w64-windows-gnu` in this build, so the networking archi
 cannot be linked. A pack that can only cover non-network programs is a partial pack;
 label it explicitly and do not gate the whole release on it.
 
+## Debug builds and backtraces
+
+Default builds carry no debug information. Pass `-g` or `--debug-info` (or
+`--debug`, which also skips the MIR optimizer) to emit DWARF line tables:
+
+```
+kode build --debug app.kode -o app
+./app
+```
+
+A runtime error in a debug build prints a `backtrace:` with source file and
+line frames. Line tables embed source paths, so treat debug binaries as
+debug artifacts. `-g` keeps the normal optimisation level; `--debug` matches
+the old flag and skips MIR optimisation while clang still runs at `-O2`.
+
+Platform notes (ADR 0063):
+
+- **macOS:** the linker keeps DWARF in `<output>.dSYM`; the debug link runs
+  `dsymutil` and the runtime resolves frames with `atos -i`. Keep the `.dSYM`
+  next to the executable when you move it.
+- **Linux:** `addr2line` resolves frames from the executable. If it is not
+  installed, the trace prints raw addresses.
+- **Windows:** line metadata is emitted, but the runtime has no PDB reader
+  and prints raw return addresses. File:line backtraces are supported on
+  macOS and Linux only in this slice.
+
+Imported files currently share the main file's debug file entry; line
+numbers are still recorded. Coverage and per-file debug locations are not
+part of this feature.
+
+## Linking C libraries (`extern fn`)
+
+`extern fn` declarations call C symbols (ADR 0062). The supported surface is
+`int`, `float`, `bool` and unit; strings, pointers and callbacks are rejected
+with E0427. Link a named library and give its folder when it is not on the
+system search path:
+
+```
+kode build app.kode --link-search ./libs --link-lib fixture
+kode run app.kode --link-lib m
+```
+
+Both flags are repeatable and passed to the linker as `-L<dir>` and `-l<name>`.
+The target's own system libraries are still linked, so libc symbols such as
+`llabs` need no flag. A wrong C signature is an unsafe boundary: Kode checks
+only the declared scalar types.
+
 ## Packs and target management
 
 ```sh

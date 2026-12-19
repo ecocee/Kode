@@ -143,6 +143,20 @@ pub fn emit(program: &MirProgram) -> Result<String, String> {
 /// Every target-dependent fact comes from the spec; nothing here inspects the
 /// host, so a cross build emits exactly what a native build on that target would.
 pub fn emit_for(program: &MirProgram, target: &kode_target::TargetSpec) -> Result<String, String> {
+    emit_with_debug(program, target, false, "", "")
+}
+
+/// Emit IR with optional DWARF line-table metadata (ADR 0063).
+///
+/// `filename` and `directory` name the source file in the line table. With
+/// `debug` false the output is byte-for-byte the same as [`emit_for`].
+pub fn emit_with_debug(
+    program: &MirProgram,
+    target: &kode_target::TargetSpec,
+    debug: bool,
+    filename: &str,
+    directory: &str,
+) -> Result<String, String> {
     if program.funcs.is_empty() {
         return Err("the program has no functions to compile".into());
     }
@@ -152,6 +166,12 @@ pub fn emit_for(program: &MirProgram, target: &kode_target::TargetSpec) -> Resul
         n: 0,
         f: &program.funcs[0],
         target,
+        debug,
+        filename: filename.to_string(),
+        directory: directory.to_string(),
+        next_md: 4,
+        debug_funcs: Vec::new(),
+        debug_locs: Vec::new(),
     };
     e.module()?;
     Ok(e.out)
@@ -163,6 +183,14 @@ struct Emitter<'a> {
     n: usize,
     f: &'a MirFunc,
     target: &'a kode_target::TargetSpec,
+    debug: bool,
+    filename: String,
+    directory: String,
+    next_md: usize,
+    /// (metadata id, symbol, declaration line)
+    debug_funcs: Vec<(usize, String, u32)>,
+    /// (metadata id, line, subprogram id)
+    debug_locs: Vec<(usize, u32, usize)>,
 }
 
 impl<'a> Emitter<'a> {
@@ -213,14 +241,115 @@ impl<'a> Emitter<'a> {
         }
 
         let entry = self.sym_func(self.p.entry);
-        let _ = writeln!(self.out, "define i32 @main() {{");
+        let main_scope = if self.debug {
+            let id = self.meta();
+            self.debug_funcs.push((id, "main".to_string(), 1));
+            Some(id)
+        } else {
+            None
+        };
+        let dbg = main_scope
+            .map(|id| format!(" !dbg !{id}"))
+            .unwrap_or_default();
+        let debug_attr = if self.debug { " #0" } else { "" };
+        let _ = writeln!(self.out, "define i32 @main(){debug_attr}{dbg} {{");
         let _ = writeln!(self.out, "entry:");
         let _ = writeln!(self.out, "  call void @kode_rt_init()");
-        let _ = writeln!(self.out, "  call void @{}()", entry);
+        if self.debug {
+            let _ = writeln!(self.out, "  call void @kode_debug_enable()");
+        }
+        if let Some(scope) = main_scope {
+            let loc = self.meta();
+            self.debug_locs.push((loc, 1, scope));
+            let _ = writeln!(self.out, "  call void @{entry}(), !dbg !{loc}");
+        } else {
+            let _ = writeln!(self.out, "  call void @{entry}()");
+        }
         let _ = writeln!(self.out, "  call void @kode_rt_finish()");
         let _ = writeln!(self.out, "  ret i32 0");
         let _ = writeln!(self.out, "}}");
+        if self.debug {
+            self.debug_metadata();
+        }
         Ok(())
+    }
+
+    fn meta(&mut self) -> usize {
+        let id = self.next_md;
+        self.next_md += 1;
+        id
+    }
+
+    /// Append `, !dbg !N` to every instruction line emitted since `start`.
+    fn attach_dbg(&mut self, start: usize, line: u32, scope: usize) {
+        if !self.debug || line == 0 {
+            return;
+        }
+        let id = self.meta();
+        self.debug_locs.push((id, line, scope));
+        let chunk = self.out[start..].to_string();
+        let mut out = String::with_capacity(chunk.len() + 32);
+        for l in chunk.lines() {
+            out.push_str(l);
+            if l.starts_with("  ") && !l.trim_end().ends_with(':') {
+                let _ = write!(out, ", !dbg !{id}");
+            }
+            out.push('\n');
+        }
+        self.out.truncate(start);
+        self.out.push_str(&out);
+    }
+
+    fn debug_metadata(&mut self) {
+        let flags = self.next_md;
+        self.next_md += 3;
+        let _ = writeln!(
+            self.out,
+            "attributes #0 = {{ \"frame-pointer\"=\"all\" uwtable }}"
+        );
+        let _ = writeln!(self.out, "!llvm.dbg.cu = !{{!0}}");
+        let _ = writeln!(
+            self.out,
+            "!llvm.module.flags = !{{!{flags}, !{}, !{}}}",
+            flags + 1,
+            flags + 2
+        );
+        let _ = writeln!(
+            self.out,
+            "!0 = distinct !DICompileUnit(language: DW_LANG_C99, file: !1, producer: \"kode\", isOptimized: false, runtimeVersion: 0, emissionKind: FullDebug)"
+        );
+        let _ = writeln!(
+            self.out,
+            "!1 = !DIFile(filename: \"{}\", directory: \"{}\")",
+            escape_md(&self.filename),
+            escape_md(&self.directory)
+        );
+        let _ = writeln!(self.out, "!2 = !{{null}}");
+        let _ = writeln!(self.out, "!3 = !DISubroutineType(types: !2)");
+        for (id, name, line) in &self.debug_funcs {
+            let _ = writeln!(
+                self.out,
+                "!{id} = distinct !DISubprogram(name: \"{}\", scope: !1, file: !1, line: {line}, type: !3, scopeLine: {line}, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !{{}})",
+                escape_md(name)
+            );
+        }
+        for (id, line, scope) in &self.debug_locs {
+            let _ = writeln!(
+                self.out,
+                "!{id} = !DILocation(line: {line}, column: 1, scope: !{scope})"
+            );
+        }
+        let _ = writeln!(self.out, "!{flags} = !{{i32 7, !\"Dwarf Version\", i32 4}}");
+        let _ = writeln!(
+            self.out,
+            "!{} = !{{i32 2, !\"Debug Info Version\", i32 3}}",
+            flags + 1
+        );
+        let _ = writeln!(
+            self.out,
+            "!{} = !{{i32 4, !\"wchar_size\", i32 4}}",
+            flags + 2
+        );
     }
 
     /// Static string literals: `[refcount = -1][kind = string][length][bytes]`,
@@ -273,6 +402,9 @@ impl<'a> Emitter<'a> {
             };
             let _ = writeln!(self.out, "declare {ret} @{name}({args})");
         }
+        if self.debug {
+            let _ = writeln!(self.out, "declare void @kode_debug_enable()");
+        }
         for name in [
             "kode_int_add_checked",
             "kode_int_sub_checked",
@@ -310,6 +442,18 @@ impl<'a> Emitter<'a> {
             };
             let _ = writeln!(self.out, "declare {r} @{}({})", s.name, ps.join(", "));
         }
+        for e in &self.p.externs {
+            if !seen.insert(e.name.as_str()) {
+                continue;
+            }
+            let ps: Vec<String> = e.params.iter().map(|t| ty(*t).to_string()).collect();
+            let r = if e.ret == Ty::Unit {
+                "void".to_string()
+            } else {
+                ty(e.ret).to_string()
+            };
+            let _ = writeln!(self.out, "declare {r} @{}({})", e.name, ps.join(", "));
+        }
         let _ = writeln!(self.out);
     }
 
@@ -334,9 +478,25 @@ impl<'a> Emitter<'a> {
         } else {
             ty(f.ret).to_string()
         };
+        let dbg_scope = if self.debug {
+            let id = self.meta();
+            let line = f
+                .blocks
+                .first()
+                .and_then(|b| b.lines.iter().copied().find(|l| *l > 0))
+                .unwrap_or(1);
+            self.debug_funcs.push((id, sym.to_string(), line));
+            Some(id)
+        } else {
+            None
+        };
+        let dbg = dbg_scope
+            .map(|id| format!(" !dbg !{id}"))
+            .unwrap_or_default();
+        let debug_attr = if self.debug { " #0" } else { "" };
         let _ = writeln!(
             self.out,
-            "define {ret} @\"{sym}\"({}) {{",
+            "define {ret} @\"{sym}\"({}){debug_attr}{dbg} {{",
             params.join(", ")
         );
         let _ = writeln!(self.out, "entry:");
@@ -351,10 +511,19 @@ impl<'a> Emitter<'a> {
 
         for (bi, block) in f.blocks.iter().enumerate() {
             let _ = writeln!(self.out, "bb{bi}:");
-            for inst in &block.insts {
+            for (ii, inst) in block.insts.iter().enumerate() {
+                let start = self.out.len();
                 self.inst(inst)?;
+                if let Some(scope) = dbg_scope {
+                    let line = block.lines.get(ii).copied().unwrap_or(0);
+                    self.attach_dbg(start, line, scope);
+                }
             }
+            let start = self.out.len();
             self.term(&block.term);
+            if let Some(scope) = dbg_scope {
+                self.attach_dbg(start, block.term_line, scope);
+            }
         }
         let _ = writeln!(self.out, "}}\n");
         let _ = writeln!(self.out);
@@ -775,6 +944,15 @@ impl<'a> Emitter<'a> {
                 self.p.std_sigs[*i].name.to_string(),
                 self.p.std_sigs[*i].ret,
             ),
+            Callee::Extern(name) => {
+                let sig = self
+                    .p
+                    .externs
+                    .iter()
+                    .find(|e| &e.name == name)
+                    .ok_or_else(|| format!("unknown extern function `{name}`"))?;
+                (name.clone(), sig.ret)
+            }
         };
         let mut vals: Vec<(String, Ty)> = Vec::new();
         for a in args {
@@ -782,7 +960,7 @@ impl<'a> Emitter<'a> {
             let wants_i64_bool = match callee {
                 Callee::Std(_) => t == Ty::Bool,
                 Callee::Rt(r) => t == Ty::Bool && matches!(r, RtFn::PrintBool | RtFn::BoolToStr),
-                Callee::User(_) => false,
+                Callee::User(_) | Callee::Extern(_) => false,
             };
             if wants_i64_bool {
                 let wide = self.zext_bool(&v);
@@ -817,7 +995,7 @@ impl<'a> Emitter<'a> {
             let to_bool = match callee {
                 Callee::Rt(r) => returns_bool(*r),
                 Callee::Std(i) => self.p.std_sigs[*i].ret == Ty::Bool,
-                Callee::User(_) => false,
+                Callee::User(_) | Callee::Extern(_) => false,
             };
             if to_bool {
                 let cmp = self.tmp();
@@ -1135,6 +1313,20 @@ impl<'a> Emitter<'a> {
             }
         }
     }
+}
+
+/// Escape a string for a quoted LLVM metadata operand.
+fn escape_md(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\22"),
+            '\n' => out.push_str("\\0A"),
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 fn zip_args(tys: &[String], vals: &[String]) -> String {

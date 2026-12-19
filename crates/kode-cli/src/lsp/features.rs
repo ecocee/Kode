@@ -196,6 +196,7 @@ pub fn completion(program: Option<&Program>, text: &str, at: usize) -> Json {
             for item in &program.items {
                 match item {
                     Item::Fn(d) => push(&d.name, 3, "fn", &mut seen),
+                    Item::ExternFn(e) => push(&e.name, 3, "extern fn", &mut seen),
                     Item::Class(c) => push(&c.name, 7, "class", &mut seen),
                     Item::Interface(i) => push(&i.name, 8, "interface", &mut seen),
                     Item::Enum(e) => push(&e.name, 13, "enum", &mut seen),
@@ -329,6 +330,7 @@ pub fn symbols(text: &str) -> Json {
     for item in &program.items {
         match item {
             Item::Fn(d) => out.push(symbol(&d.name, 12, d.name_span, text, Vec::new())),
+            Item::ExternFn(e) => out.push(symbol(&e.name, 12, e.name_span, text, Vec::new())),
             Item::Test(t) => out.push(symbol(
                 &format!("test \"{}\"", t.name),
                 12,

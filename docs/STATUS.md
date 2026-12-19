@@ -17,13 +17,13 @@ describes.
 | Measure | Value |
 | --- | --- |
 | Version | 0.3.13 |
-| Rust | 150 files, 43753 lines |
-| Kode in the port | 64 files, 13522 lines |
-| Kode in the port, examples and tests | 17841 lines |
-| Run-pass / compile-fail programs | 72 / 127 |
-| Run-pass programs the self-hosted walk lowers end to end | 7 / 72 (65 recorded as out of scope) |
-| Error codes | 100, the same set in the compiler and in `docs/reference/errors/index.md` |
-| Architecture decisions | 57 |
+| Rust | 153 files, 44974 lines |
+| Kode in the port | 64 files, 13655 lines |
+| Kode in the port, examples and tests | 17992 lines |
+| Run-pass / compile-fail programs | 73 / 131 |
+| Run-pass programs the self-hosted walk lowers end to end | 7 / 73 (66 recorded as out of scope) |
+| Error codes | 102, the same set in the compiler and in `docs/reference/errors/index.md` |
+| Architecture decisions | 59 |
 | Spec chapters | 13 |
 <!-- generated:facts:end -->
 
@@ -66,11 +66,15 @@ Each one is enforced by the compiler or the runtime and covered by a test.
   rejected as a list item (`E0219`).
 - **Package dependencies are paths.** `kode.lock` is written and checked, but
   there is no registry, git source or offline content-addressed cache.
-- **No debug information.** Runtime errors carry a line number; there is no
-  DWARF emission or backtrace decoder and no coverage tooling. Compiler fuzz
-  targets exist in `fuzz/` (`./scripts/fuzz-smoke.sh`), and CI runs ASan, UBSan
-  and TSan conformance matrices.
-- **No C FFI.** There is no `extern fn`.
+- **Debug information is opt-in and partial.** `kode build -g`/`--debug` emits
+  DWARF line tables and a runtime backtrace (ADR 0063). macOS uses `.dSYM` +
+  `atos`, Linux uses `addr2line`, Windows prints raw addresses; imported files
+  share the main file's debug entry. There is no coverage tooling. Compiler
+  fuzz targets exist in `fuzz/` (`./scripts/fuzz-smoke.sh`), and CI runs ASan,
+  UBSan and TSan conformance matrices.
+- **C FFI is scalar-only.** `extern fn` calls `int`, `float`, `bool` and unit
+  C symbols (ADR 0062); strings, pointers, buffers, callbacks and ownership
+  transfer are not available (E0427).
 - **Generic constraints and explicit type arguments** are not implemented;
   generic functions and classes are monomorphised from inferred arguments.
 - **Self-hosting is a front end only.** `selfhost/` implements the lexer, parser,

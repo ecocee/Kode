@@ -1,0 +1,3 @@
+extern fn kode_foo(x: int) -> int
+
+print(1)

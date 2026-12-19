@@ -35,7 +35,8 @@ OPTIONS:
     --format=json     print diagnostics as JSON (for editors and AI agents)
     --strict          treat warnings as errors
     --release         strip symbols from the built binary
-    --debug           skip MIR optimization (clang still runs -O2; faster to build)
+    --debug           skip MIR optimization and emit line-table debug info (clang -O2)
+    -g, --debug-info  emit DWARF line tables and a runtime backtrace; default off
     --opt=none        turn off optimisation in the MIR and in clang (for measurements)
     --backend=llvm    accepted for compatibility; LLVM is the only backend
     --target <name>   build for another platform (see `kode doctor` for this host's)
@@ -44,6 +45,8 @@ OPTIONS:
                       with `install`: do not write kode.lock, exit 1 if it is stale
     --path <folder>   with `add`: the dependency's folder
                       with `target add`: the pack's folder
+    --link-lib <name> link a C library for `extern fn` symbols (repeatable)
+    --link-search <dir> add a library search folder for `extern fn` (repeatable)
     --force           with `target add`: replace an installed pack
     -o <file>         output file for `build`
     -h, --help        show this help
@@ -59,11 +62,14 @@ pub struct Options {
     pub strict: bool,
     pub release: bool,
     pub debug: bool,
+    pub debug_info: bool,
     pub opt_none: bool,
     pub check: bool,
     pub force: bool,
     pub simple: bool,
     pub path: Option<String>,
+    pub link_libs: Vec<String>,
+    pub link_search: Vec<String>,
     pub target: Option<String>,
     pub program_args: Vec<String>,
     pub apply: bool,
@@ -103,6 +109,7 @@ where
             "--strict" => opts.strict = true,
             "--release" => opts.release = true,
             "--debug" => opts.debug = true,
+            "-g" | "--debug-info" => opts.debug_info = true,
             "--opt=none" => opts.opt_none = true,
             "--simple" => opts.simple = true,
             "--" => {
@@ -115,6 +122,12 @@ where
             "--stdio" => {}
             "-o" => opts.output = Some(args.next().ok_or("`-o` needs a file name")?),
             "--path" => opts.path = Some(args.next().ok_or("`--path` needs a folder")?),
+            "--link-lib" => opts
+                .link_libs
+                .push(args.next().ok_or("`--link-lib` needs a library name")?),
+            "--link-search" => opts
+                .link_search
+                .push(args.next().ok_or("`--link-search` needs a folder")?),
             "--target" => opts.target = Some(args.next().ok_or("`--target` needs a target name")?),
             other if other.starts_with("--target=") => {
                 opts.target = Some(other["--target=".len()..].to_string())

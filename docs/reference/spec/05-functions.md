@@ -56,6 +56,21 @@ print(apply(|x: int| x * x, 7))   # 49
 - ADR 0028 records the representation: one heap object holding the code address
   and the captures.
 
+## C functions (`extern fn`)
+
+```
+extern fn llabs(x: int) -> int
+
+print(llabs(-5))              # 5
+```
+
+- `extern fn` declares a C symbol with no body (ADR 0062). `extern` is a keyword only before `fn`.
+- Parameters and the return type are `int`, `float` or `bool`; a declaration without `->` returns nothing (E0427 otherwise).
+- Calls use the C ABI. Strings, lists, maps, classes, optionals, pointers and callbacks are not available yet (E0427).
+- Link library symbols with `--link-lib <name>` and add search folders with `--link-search <dir>` on `run` and `build`. libc symbols such as `llabs` need no extra flag.
+- A name starting with `kode_`, a duplicate, or a clash with another declaration is E0428.
+- This is an unsafe boundary: match the real C signature; Kode's ownership rules do not apply inside C.
+
 ## Generic functions
 
 ```

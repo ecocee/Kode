@@ -41,6 +41,10 @@ pub fn throw_msg(msg: &str) {
 pub fn fatal(msg: &str) -> ! {
     flush();
     let _ = writeln!(std::io::stderr(), "kode: runtime error: {msg}");
+    if crate::core::backtrace::enabled() {
+        let _ = writeln!(std::io::stderr(), "backtrace:");
+        crate::core::backtrace::print_backtrace();
+    }
     std::process::exit(1);
 }
 
@@ -81,6 +85,10 @@ pub extern "C" fn kode_uncaught() -> ! {
         } else {
             let _ = writeln!(std::io::stderr(), "kode: error: {msg}");
         }
+    }
+    if crate::core::backtrace::enabled() {
+        let _ = writeln!(std::io::stderr(), "backtrace:");
+        crate::core::backtrace::print_backtrace();
     }
     std::process::exit(1);
 }

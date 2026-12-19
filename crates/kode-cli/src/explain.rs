@@ -60,6 +60,8 @@ const DETAILS: &[(&str, &str, &str, &str)] = &[
         "print(a == b)",
         "match a {\n    Shape.Circle => print(\"circle\")\n    Shape.Empty => print(\"empty\")\n}",
     ),
+    ("E0427", "An `extern fn` in this slice takes and returns int, float, bool or nothing. Strings, lists, classes and optionals have no C ABI mapping yet.", "extern fn strlen(text: string) -> int", "extern fn llabs(x: int) -> int"),
+    ("E0428", "An `extern fn` name must be unique, must not hide another declaration, and must not start with `kode_`, which belongs to the runtime.", "extern fn kode_foo(x: int) -> int", "extern fn fixture_add(x: int) -> int"),
     (
         "E0303",
         "A type name is unknown. Kode has int (64-bit), float (64-bit), bool, string, classes, interfaces and enums, lists [T], maps {string: T}, optionals T?, Task<T>, Channel<T> and function types fn(T) -> U. Fixed-width numbers such as u8 or i32 are planned, not available.",

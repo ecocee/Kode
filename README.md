@@ -172,7 +172,7 @@ with evidence and owners is in [docs/planning/PRODUCTION_READINESS.md](docs/plan
   `float`, `bool`, `string`, or a channel of those (E0243); encode structured
   data as JSON text.
 - **Integer overflow wraps** on `+`, `-`, `*` by default.
-- **No C FFI ownership boundary** and no DWARF debug info or backtraces.
+- **Scalar-only C FFI** (`extern fn`) and opt-in debug info/backtraces; pointers, callbacks and foreign ownership are not supported yet.
 - **Self-hosted compiler is front-end only** (lexer through MIR); no code
   generator yet.
 - **Windows is a preview target.** The Windows job is not always green; check
