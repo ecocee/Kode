@@ -4,7 +4,7 @@ use kode_syntax::ast::{Arg, Expr, ExprKind, Stmt};
 
 use kode_sema::Type;
 
-use super::{mir_ty, Lowerer, V};
+use super::{default_operand, mir_ty, Lowerer, V};
 use crate::ir::*;
 
 fn strip_opt(t: &Type) -> &Type {
@@ -19,18 +19,31 @@ pub(crate) fn packed(el: &Type) -> bool {
     *el == Type::Bool
 }
 
+/// Lists of optional scalars are stored with two u64 slots per item.
+pub(crate) fn wide_opt(el: &Type) -> bool {
+    matches!(el, Type::Opt(i) if matches!(**i, Type::Int | Type::Float | Type::Bool))
+}
+
 /// The runtime function for a list operation, depending on the item type.
 pub(crate) fn list_rt(el: &Type, base: RtFn) -> RtFn {
-    if !packed(el) {
-        return base;
+    if packed(el) {
+        return match base {
+            RtFn::ListPush => RtFn::ListPush8,
+            RtFn::ListGet => RtFn::ListGet8,
+            RtFn::ListSet => RtFn::ListSet8,
+            RtFn::ListSlice => RtFn::ListSlice8,
+            other => other,
+        };
     }
-    match base {
-        RtFn::ListPush => RtFn::ListPush8,
-        RtFn::ListGet => RtFn::ListGet8,
-        RtFn::ListSet => RtFn::ListSet8,
-        RtFn::ListSlice => RtFn::ListSlice8,
-        other => other,
+    if wide_opt(el) {
+        return match base {
+            RtFn::ListPush => RtFn::ListPushWide,
+            RtFn::ListSet => RtFn::ListSetWide,
+            RtFn::ListSlice => RtFn::ListSliceWide,
+            other => other,
+        };
     }
+    base
 }
 
 impl<'a> Lowerer<'a> {
@@ -123,14 +136,17 @@ impl<'a> Lowerer<'a> {
         };
         let el: &Type = el;
         let t = self.new_temp(Ty::Ref);
+        let is_wide = wide_opt(el);
         self.emit(Inst::Call {
             dst: Some(t),
             callee: Callee::Rt(if packed(el) {
                 RtFn::ListNewPacked
+            } else if is_wide {
+                RtFn::ListNewWide
             } else {
                 RtFn::ListNew
             }),
-            args: if packed(el) {
+            args: if packed(el) || is_wide {
                 vec![]
             } else {
                 vec![Operand::Int(
@@ -141,6 +157,28 @@ impl<'a> Lowerer<'a> {
         let lv = self.owned(Operand::Local(t));
         for x in items {
             let v = self.expr(x);
+            if is_wide {
+                let Type::Opt(inner) = el else { unreachable!() };
+                let scalar_ty = self.mty(inner);
+                // Convert item (which may be `none`) into a (value, flag) pair.
+                let flag = match v.present.clone() {
+                    Some(f) => f,
+                    None => Operand::Bool(!matches!(v.op, Operand::NullRef)),
+                };
+                let value = if matches!(v.op, Operand::NullRef) {
+                    default_operand(scalar_ty)
+                } else {
+                    v.op.clone()
+                };
+                let value = self.raw_value(value, inner);
+                self.emit(Inst::Call {
+                    dst: None,
+                    callee: Callee::Rt(RtFn::ListPushWide),
+                    args: vec![Operand::Local(t), value, flag],
+                });
+                self.release_if_owned(v);
+                continue;
+            }
             let op = if self.mty(el) == Ty::Ref {
                 self.own(v)
             } else {
@@ -266,14 +304,17 @@ impl<'a> Lowerer<'a> {
         });
 
         let out = self.new_temp(Ty::Ref);
+        let out_wide = wide_opt(&out_el);
         self.emit(Inst::Call {
             dst: Some(out),
             callee: Callee::Rt(if packed(&out_el) {
                 RtFn::ListNewPacked
+            } else if out_wide {
+                RtFn::ListNewWide
             } else {
                 RtFn::ListNew
             }),
-            args: if packed(&out_el) {
+            args: if packed(&out_el) || out_wide {
                 vec![]
             } else {
                 vec![Operand::Int(
@@ -408,6 +449,30 @@ impl<'a> Lowerer<'a> {
             self.error_check();
             self.release_if_owned(iv);
             return self.borrow_result(ov, Operand::Local(t), res_ty);
+        }
+        if let Type::List(el) = ot {
+            if wide_opt(el) {
+                let scalar = match el.as_ref() {
+                    Type::Opt(i) => i.as_ref().clone(),
+                    _ => unreachable!(),
+                };
+                let line2 = line.clone();
+                let val_raw = self.call_raw(
+                    RtFn::ListGetWideVal,
+                    vec![ov.op.clone(), iv.op.clone(), line.clone()],
+                    &scalar,
+                );
+                let flag_raw = self.call_raw(
+                    RtFn::ListGetWideFlag,
+                    vec![ov.op.clone(), iv.op.clone(), line2],
+                    &Type::Bool,
+                );
+                self.release_if_owned(iv);
+                if ov.owned {
+                    self.release_if_owned(ov);
+                }
+                return V::opt(val_raw, flag_raw);
+            }
         }
         let rt = match ot {
             Type::Map(_) => RtFn::MapGet,
@@ -765,20 +830,47 @@ impl<'a> Lowerer<'a> {
                 V::val(Operand::Local(t))
             }
             (Type::List(el), "add") => {
-                let v = self.expr(&args[0].value);
-                let op = if self.mty(el) == Ty::Ref {
-                    self.own(v)
+                if wide_opt(el) {
+                    let inner = match el.as_ref() {
+                        Type::Opt(b) => b.as_ref(),
+                        _ => unreachable!(),
+                    };
+                    let v = self.expr(&args[0].value);
+                    let scalar_ty = self.mty(inner);
+                    let flag = match v.present.clone() {
+                        Some(f) => f,
+                        None => Operand::Bool(!matches!(v.op, Operand::NullRef)),
+                    };
+                    let value = if matches!(v.op, Operand::NullRef) {
+                        default_operand(scalar_ty)
+                    } else {
+                        v.op.clone()
+                    };
+                    let value = self.raw_value(value, inner);
+                    self.emit(Inst::Call {
+                        dst: None,
+                        callee: Callee::Rt(RtFn::ListPushWide),
+                        args: vec![ov.op.clone(), value, flag],
+                    });
+                    self.release_if_owned(v);
+                    self.release_if_owned(ov);
+                    V::unit()
                 } else {
-                    v.op
-                };
-                let raw = self.raw_value(op, el);
-                self.emit(Inst::Call {
-                    dst: None,
-                    callee: Callee::Rt(list_rt(el, RtFn::ListPush)),
-                    args: vec![ov.op.clone(), raw],
-                });
-                self.release_if_owned(ov);
-                V::unit()
+                    let v = self.expr(&args[0].value);
+                    let op = if self.mty(el) == Ty::Ref {
+                        self.own(v)
+                    } else {
+                        v.op
+                    };
+                    let raw = self.raw_value(op, el);
+                    self.emit(Inst::Call {
+                        dst: None,
+                        callee: Callee::Rt(list_rt(el, RtFn::ListPush)),
+                        args: vec![ov.op.clone(), raw],
+                    });
+                    self.release_if_owned(ov);
+                    V::unit()
+                }
             }
             (Type::Map(_), "has") => {
                 let k = self.expr(&args[0].value);

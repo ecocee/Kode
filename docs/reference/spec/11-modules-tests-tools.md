@@ -37,6 +37,8 @@ kode = "0.3"
 
 [dependencies]
 utils = { path = "../utils" }
+shared = { git = "https://example.com/shared.git", rev = "<40-hex commit>" }
+pricing = { registry = "https://packages.example.com", version = "0.1.0" }
 ```
 
 - A bare import is relative to `root`: `import "models/user"` reads
@@ -44,8 +46,14 @@ utils = { path = "../utils" }
 - A `./` or `../` import stays relative to the file.
 - `import "utils/util"` resolves inside the dependency named `utils` when the
   package has that dependency.
-- `kode.lock` records the resolved paths and should be committed. `kode install`
-  rewrites it; `kode install --check` reports a stale lock.
+- A dependency has exactly one source: `path`, `git` + `rev`, or `registry` +
+  `version`. The Git `rev` is a full commit id; branches and tags are rejected.
+  Git checkouts use the package cache and are verified against the pinned clean
+  commit. Registry archives are verified against the metadata `sha256` and
+  extracted into the same cache.
+- `kode.lock` records the resolved paths, or `source = "git+..."` and `rev`, or
+  `source = "registry+..."` and `checksum`, and should be committed. `kode
+  install` rewrites it; `kode install --check` reports a stale lock.
 
 The full package rules and limits are in [packages.md](../../guides/packages.md).
 

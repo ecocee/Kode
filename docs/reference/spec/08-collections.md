@@ -21,6 +21,8 @@ for i, x in xs { print(i, x) }     # index and item
 ```
 
 - Item types are `int`, `float`, `bool`, `string`, classes, and other lists and maps.
+  A list may also hold `int?`, `float?` or `bool?` (each item is a 16-byte
+  value-and-flag pair; ADR 0058). A map of an optional scalar is still E0219.
   All items must have the same type (E0213).
 - Index out of range, and a missing map key, stop the program with an error that names the line.
 - Lists and maps are reference counted like strings; `b = a` shares the same list.
@@ -75,5 +77,6 @@ print(xs.len())             # 5: a slice is a copy, not a view
   Indexing is still strict, because an index mistake is usually a bug.
 - Only a list can be sliced (E0211), and the bounds must be ints (E0212).
 - Items are retained when copied, so a slice of strings owns its references. A
-  slice of `[bool]` stays packed, one byte per item.
+  slice of `[bool]` stays packed, one byte per item, and a slice of `[int?]`,
+  `[float?]` or `[bool?]` stays wide, two slots per item.
 - ADR 0027 records the decision and the rejected view and negative-index designs.

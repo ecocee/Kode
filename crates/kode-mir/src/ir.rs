@@ -125,6 +125,13 @@ pub enum RtFn {
     ListSlice,
     /// The same for a packed list of bools.
     ListSlice8,
+    /// Lists of optional scalars use two u64 slots per item.
+    ListNewWide,
+    ListPushWide,
+    ListGetWideVal,
+    ListGetWideFlag,
+    ListSetWide,
+    ListSliceWide,
     MapNew,
     MapSet,
     MapGet,
@@ -302,6 +309,7 @@ impl RtFn {
             | Self::ErrSep
             | Self::ErrNl
             | Self::ListNewPacked
+            | Self::ListNewWide
             | Self::BufferNew
             | Self::ErrPending
             | Self::ErrTake
@@ -346,13 +354,18 @@ impl RtFn {
             | Self::WeakGet => 2,
             Self::ListGet
             | Self::ListGet8
+            | Self::ListGetWideVal
+            | Self::ListGetWideFlag
             | Self::ListSlice
             | Self::ListSlice8
+            | Self::ListSliceWide
+            | Self::ListPushWide
             | Self::MapSet
             | Self::MapGet
             | Self::ListOob
             | Self::ChanSend
             | Self::WeakSet => 3,
+            Self::ListSetWide => 5,
             Self::ListSet | Self::BytesSet | Self::ListSet8 | Self::ObjNewClass => 4,
         }
     }
@@ -376,7 +389,9 @@ impl RtFn {
                 | Self::BytesSet
                 | Self::BufferPush
                 | Self::ListPush8
+                | Self::ListPushWide
                 | Self::ListSet8
+                | Self::ListSetWide
                 | Self::MapSet
                 | Self::ErrThrow
                 | Self::Uncaught

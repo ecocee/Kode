@@ -1,0 +1,3 @@
+const fn boom(n: int) -> int => boom(n + 1)
+
+const A = boom(1)

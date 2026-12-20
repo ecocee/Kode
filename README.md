@@ -19,11 +19,11 @@ one command compiles it, and you get an executable with no VM, no garbage
 collector and no runtime to install beside it.
 
 <p align="center">
-  <a href="https://github.com/ecocee/Kode/releases/download/v0.3.13/kode-v0.3.13-macos-arm64.tar.gz"><img alt="Download Kode for macOS arm64" src="https://img.shields.io/badge/macOS-arm64-111827?style=for-the-badge&logo=apple&logoColor=white"></a>
-  <a href="https://github.com/ecocee/Kode/releases/download/v0.3.13/kode-v0.3.13-linux-x86_64.tar.gz"><img alt="Download Kode for Linux x86-64" src="https://img.shields.io/badge/Linux-x86__64-111827?style=for-the-badge&logo=linux&logoColor=white"></a>
+  <a href="https://github.com/ecocee/Kode/releases/latest"><img alt="Download Kode for macOS arm64" src="https://img.shields.io/badge/macOS-arm64-111827?style=for-the-badge&logo=apple&logoColor=white"></a>
+  <a href="https://github.com/ecocee/Kode/releases/latest"><img alt="Download Kode for Linux x86-64" src="https://img.shields.io/badge/Linux-x86__64-111827?style=for-the-badge&logo=linux&logoColor=white"></a>
   <a href="https://github.com/ecocee/Kode/releases/latest/download/Kode-Setup.exe"><img alt="Download Kode-Setup.exe for Windows" src="https://img.shields.io/badge/Windows-Kode--Setup.exe-2563eb?style=for-the-badge&logo=windows&logoColor=white"></a>
 </p>
-<p align="center"><sub>Click to download a build, or use the one-line setup below. Linux also ships a <a href="https://github.com/ecocee/Kode/releases/download/v0.3.13/kode-v0.3.13-linux-x86_64.deb">.deb</a>. The Windows button always points at the latest release; the others carry this version in the file name. Windows is a preview target and the installer is unsigned, so SmartScreen will warn the first time.</sub></p>
+<p align="center"><sub>Click to open the latest release page and pick your platform, or use the one-line setup below. Linux also ships a <code>.deb</code>. Windows is a preview target and the installer is unsigned, so SmartScreen will warn the first time.</sub></p>
 
 ## Install
 
@@ -47,11 +47,11 @@ Check that it worked:
 
 ```console
 $ kode --version
-kode 0.3.13
+kode 0.3.14
 ```
 
 Already have clang and a C linker? Then `install.sh` (or `install.ps1` on
-Windows) installs just the compiler. Add `--version 0.3.13` to install a
+Windows) installs just the compiler. Add `--version <version>` to install a
 specific release, `--update` to upgrade and `--uninstall` to remove it.
 Paths, checksums, offline installs and supported platforms are in
 [docs/guides/install.md](docs/guides/install.md).
@@ -59,18 +59,19 @@ Paths, checksums, offline installs and supported platforms are in
 Every version, with its checksums and the Windows installer, is on the
 [releases page](https://github.com/ecocee/Kode/releases).
 
-## What's new in 0.3.13
+## What's new in 0.3.14
 
-- **A non-UTF-8 argument is reported, not a crash.** `kode check` now refuses an
-  argument that is not UTF-8 with a usage error (exit 2) instead of panicking
-  (exit 101). A compiled program that receives one through `args()` gets U+FFFD
-  in place of each invalid sequence, the same rule `read_dir` uses, instead of
-  aborting.
-- **An oversized string or buffer request is a catchable error.** An
-  `s.repeat(n)` or `bytes(n)` that overflows or cannot be allocated now prints
-  `kode: runtime error: ...` and exits 1, instead of aborting the process.
-- **Documentation examples compile again.** Two examples the compiler rejects
-  were corrected, and the platform notes now match what CI actually ran.
+- **Checked integer arithmetic.** `+`, `-`, `*` and unary `-` trap on overflow
+  (E0315). Use `wrapping_*`, `saturating_*` or `checked_*` for defined behavior.
+- **Optional scalars in lists.** `[int?]`, `[float?]` and `[bool?]` compile and
+  run; maps of optional scalars remain E0219.
+- **Channel payloads must be sendable.** Classes, lists, maps and functions are
+  rejected with E0243, so two tasks cannot share mutable data by accident.
+- **Memory and task fixes.** Weak self-links and nested weak drops no longer
+  crash; large `spawn` argument blocks and closures no longer panic.
+- **One version source and clearer docs.** `[workspace.metadata.kode]` in
+  `Cargo.toml` is validated by `scripts/version.py`, and the active docs were
+  corrected to match the compiler.
 
 ## Hello, Kode
 
@@ -147,10 +148,13 @@ You need Rust 1.91 or newer, plus `clang` 15+ and a C linker (`cc` on macOS,
 | I want to… | Start here |
 | --- | --- |
 | get running from an empty machine | [Getting started](docs/guides/getting-started.md) |
+| install or pin a release | [Installation](docs/INSTALLATION.md) |
+| understand version numbers and ABI | [Versioning](docs/VERSIONING.md) |
 | learn the language quickly | [Cheat sheet](docs/reference/cheatsheet.md) |
 | read the exact rules | [Language specification](docs/reference/spec) |
 | see working programs | [Examples](examples/README.md) |
-| know what works today | [Status](docs/STATUS.md) |
+| know what works today and the feature-support matrix | [Status](docs/STATUS.md) |
+| get help or report a problem | [Support](SUPPORT.md) |
 | use my editor | [Editors and the LSP](docs/guides/editors.md) |
 | see performance numbers | [Benchmarks](benchmarks/report.md) |
 | understand the design | [Architecture](docs/architecture/compiler.md) |
@@ -171,20 +175,28 @@ with evidence and owners is in [docs/planning/PRODUCTION_READINESS.md](docs/plan
 - **Channels carry plain values only.** A `Channel<T>` payload must be `int`,
   `float`, `bool`, `string`, or a channel of those (E0243); encode structured
   data as JSON text.
-- **Integer overflow wraps** on `+`, `-`, `*` by default.
+- **Maps of optional scalars are not supported yet.** Lists of `int?`, `float?`
+  and `bool?` work (each item is a 16-byte value-and-flag pair, ADR 0058); a
+  `{string: int?}` map is still E0219.
+- **Checked integer arithmetic by default.** `+`, `-`, `*` and unary `-` trap
+  on overflow; use `wrapping_*` or `saturating_*` for defined behavior.
 - **No C FFI ownership boundary** and no DWARF debug info or backtraces.
 - **Self-hosted compiler is front-end only** (lexer through MIR); no code
   generator yet.
-- **Windows is a preview target.** The Windows job is not always green; check
-  the release notes before relying on it.
-- **Database support (PostgreSQL) ships as an official package design**, not as
-  a built-in runtime module (see [docs/database.md](docs/database.md)).
+- **Windows is a preview target.** CI builds and smoke-tests it, but released
+  binaries are still mostly not run by hand on Windows.
+- **PostgreSQL is built in today.** Moving it to an official package is a
+  documented design target, not done yet; see [docs/database.md](docs/database.md).
+- **TLS servers are thread-per-connection.** Plaintext servers use the event
+  loop; TLS throughput is bounded by connection count (ADR 0034, 0037).
 
 ## Contributing
 
 Small, tested pull requests are the fastest to review — read
-[CONTRIBUTING.md](CONTRIBUTING.md) first. A language change needs a test, a new
-design needs an ADR, and every commit needs a DCO sign-off (`git commit -s`).
+[CONTRIBUTING.md](CONTRIBUTING.md) first. Development setup and local checks are
+in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [docs/TESTING.md](docs/TESTING.md).
+A language change needs a test, a new design needs an ADR, and every commit needs
+a DCO sign-off (`git commit -s`).
 
 ## Spread the word
 
@@ -205,4 +217,4 @@ third-party code, so ship
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) with them. "Kode" and "Ecocee"
 are trademarks; see [TRADEMARKS.md](TRADEMARKS.md).
 
-<p align="center"><sub>Kode 0.3.13 · runtime ABI 0006 · made by <a href="https://github.com/ecocee">Ecocee</a></sub></p>
+<p align="center"><sub>Kode 0.3.14 · runtime ABI 0006 · made by <a href="https://github.com/ecocee">Ecocee</a></sub></p>

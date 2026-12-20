@@ -48,8 +48,9 @@ if score != none {
 - `?.` reads a field only when the object is not none.
 - `int?`, `float?` and `bool?` work as **local variables**, **class fields**,
   **parameters** and **returns** and are stored as a
-  value plus a `present` flag, with no boxing. As a parameter, return type, field
-  or list item they are still E0219.
+  value plus a `present` flag, with no boxing. They also work as **list items**
+  (each item is a 16-byte value-and-flag pair; ADR 0058); a **map** item is
+  still E0219.
 - Narrowing holds inside `if x != none { }`, inside `while x != none { }`, and in
   the code after `if x == none { return }`. An assignment ends it.
 
@@ -218,6 +219,8 @@ kode doctor                  # version, target, linker, runtime ABI
 kode init [name]             # make the current folder a package
 kode new <name>              # make a package in a new folder
 kode add <name> --path <dir> # add a path dependency, then install
+kode add <name> --git <url> --rev <commit>  # add a pinned Git dependency
+kode add <name> --registry <url> --version <ver>  # add a registry dependency
 kode remove <name>           # remove a dependency, then install
 kode install [--check]       # resolve dependencies and write kode.lock
 ```
@@ -309,7 +312,7 @@ pg.close(db)
 ## Project layout
 
 ```
-kode.toml                    # [package] and [dependencies] with path
+kode.toml                    # [package] and [dependencies] with path, git+rev or registry+version
 src/main.kode                # the program
 import "lib/util"            # another file in this package
 import "utils/strings" as u  # a dependency

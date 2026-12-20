@@ -180,10 +180,8 @@ verify() {
         echo "| --- | --- |"
         echo "| \`cargo test --workspace\` | $suite — $passed passed, $failed failed |"
         echo "| \`cargo clippy --workspace --all-targets -- -D warnings\` | $lints |"
-        # Not a CI gate: CI formats Kode with `kode fmt`, and several existing
-        # test files were never rustfmt'd. Recording it beats hiding it, but the
-        # row says so, so a red cell here does not read as a broken build.
-        echo "| \`cargo fmt --all --check\` (not a CI gate) | $fmt |"
+        # CI runs both formatters; the row records the result of each.
+        echo "| \`cargo fmt --all --check\` | $fmt |"
         echo "| \`kode fmt examples tests/run-pass --check\` | $kfmt |"
         echo "| \`./scripts/selfhost.sh readiness\` | $gates |"
     } >"$dir/runs"

@@ -19,9 +19,11 @@
 // per file: every file's names are collected before any of them is walked.
 
 from "./annotations" import resolve_ann
-from "./ast" import Ast, is_type_node
+from "./ast" import Ast, has_type_param, is_type_node
 from "./binding" import bind_target
 from "./builtins" import Builtins
+from "./const_body" import cb_check_const_body, cb_program_const_names
+from "./const_eval" import ce_evaluate_program
 from "./containers" import check_callback, check_condition, check_container, check_index_target, open_for_in
 from "./diag" import Diag, diag, diag_help
 from "./functions" import call_fails, check_call, check_expr_body, check_method_call, check_paths, check_return
@@ -74,6 +76,8 @@ pub class Sema {
     loops: int = 0
     /// Every name an assignment declared, for `W0001` (`unused.kode`).
     unused: [UnusedVar] = []
+    /// The usable `const fn` names of the program (`const_eval.kode`).
+    const_fns: [string] = []
 
     /// Check a loaded program; the caller prints `diags`.
     fn run() {
@@ -86,6 +90,10 @@ pub class Sema {
         collect_signatures(asts, names, sigs)
         collect_members(asts, names, members)
         check_implements(asts, names, members, diags)
+        // Constant initialisers are evaluated before any body is walked, as the
+        // oracle's `collect_consts` does.
+        const_fns = cb_program_const_names(asts)
+        ce_evaluate_program(asts, diags)
         // An alias is a program-wide name, so its rules run once every file's
         // declarations exist (`namespace.kode`).
         for d in alias_diags(aliases, names.decls) {
@@ -135,17 +143,8 @@ pub class Sema {
         kind = ast.nodes[id].kind
         if kind == "Fn" {
             check_fn(id, ast.attr_text(id, "name"))
-        } else if kind == "ExternFn" {
-            for kid in ast.nodes[id].kids {
-                if ast.nodes[kid].kind == "Param" {
-                    for ty in ast.nodes[kid].kids {
-                        if is_type_node(ast.nodes[ty].kind) {
-                            resolve_ann(ast, names, diags, ty)
-                        }
-                    }
-                } else if is_type_node(ast.nodes[kid].kind) {
-                    resolve_ann(ast, names, diags, kid)
-                }
+            if ast.attr_raw(id, "const") == "true" and not has_type_param(ast, id) {
+                cb_check_const_body(ast, id, const_fns, diags)
             }
         } else if kind == "Class" {
             check_class(id)

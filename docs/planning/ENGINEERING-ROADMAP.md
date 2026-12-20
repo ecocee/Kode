@@ -24,11 +24,11 @@ Verified against the repository and ADRs, not assumed from earlier roadmaps.
 | --- | --- | --- |
 | Compiler fuzzing and sanitizers | Implemented in the working tree: `cargo-fuzz` targets for lexer, parser, sema, MIR lowerer and MIR verifier in `fuzz/`; CI matrix for ASan, UBSan and TSan with negative checks; per-PR and weekly fuzz smoke workflows; local verification done, remote CI pending | `fuzz/`, `scripts/fuzz-smoke.sh`, `scripts/sanitize-negative.sh`, `.github/workflows/ci.yml`, `.github/workflows/fuzz.yml`, `docs/architecture/memory/sanitizers.md` |
 | LSP code actions | Partial in the working tree: quick fixes for unused variables and "did you mean" suggestions with an LSP integration test; missing-import quick fix remains | `crates/kode-cli/src/lsp/actions.rs`, `crates/kode-cli/tests/lsp.rs`, `docs/guides/editors.md` |
-| Checked arithmetic | Missing; `+ - *` wrap; no `wrapping_*`/`saturating_*` builtins | `docs/adr/0009-strict-numbers.md`, `docs/STATUS.md` |
+| Checked arithmetic | Implemented (ADR 0009): `+ - *` and unary `-` trap on overflow; `wrapping_*`, `saturating_*` and `checked_*` builtins cover defined behavior | `docs/adr/0009-strict-numbers.md`, `docs/STATUS.md`, `tests/run-pass/` |
 | DWARF and backtraces | Missing; runtime errors carry file and line only; no `-g` mode | `docs/STATUS.md`, `crates/kode-llvm/README.md` |
-| HTTP TLS event-loop concurrency | Partial; Linux epoll for plaintext, thread-per-connection for TLS and other platforms; `503` above cap missing; ADR 0037 still proposed | `crates/kode-rt/src/net/http_wire.rs`, `docs/adr/0037-http-io-model.md` |
+| HTTP TLS event-loop concurrency | Linux epoll for plaintext; bounded thread-per-connection for TLS and other platforms; plaintext over-cap returns `503` with `Connection: close`; ADR 0037 accepted; TLS event loop deferred by the measured 1,024-connection contract | `crates/kode-rt/src/net/http_wire.rs`, `docs/adr/0037-http-io-model.md`, `docs/reference/platforms.md` |
 | Weak references and cycle collection | **Weak references are implemented** under ABI 0006 (ADR 0038 accepted, stabilization 1.2/1.2a). Strong cycles still leak; no cycle collector | `docs/adr/0038-weak-references.md`, `crates/kode-rt/src/core/object.rs`, `benchmarks/leaks/` |
-| Package registry and Git dependencies | Missing; path dependencies, `kode.lock`, `add`/`remove`/`install` exist | `crates/kode-cli/src/manifest.rs`, `resolve.rs`, `packages.rs` |
+| Package registry and Git dependencies | **Git and registry dependencies implemented** (ADR 0059, ADR 0060): pin a full commit with `git` + `rev` or a registry version with `registry` + `version`, verify checksums, cache checkouts for offline reuse, record `source`/`rev`/`checksum` in `kode.lock`; publishing remains | `crates/kode-cli/src/git_dep.rs`, `registry.rs`, `manifest.rs`, `resolve.rs`, `packages.rs`, `tests/packages.rs` |
 | C FFI (`extern fn`) | Missing; `extern fn` is not parsed; only runtime `extern "C"` ABI exists | `docs/STATUS.md`, `docs/architecture/memory/safety-audit.md` (M6) |
 | Stage 2 self-hosting codegen | Missing code generator; front end only; 9 of 70 run-pass programs lower end to end | `docs/planning/SELF_HOSTING_ROADMAP.md`, `selfhost/` |
 | WebAssembly target | Missing; target table and runtime are native-only | `crates/kode-target/src/lib.rs`, `crates/kode-rt/` |
@@ -45,9 +45,10 @@ Verified against the repository and ADRs, not assumed from earlier roadmaps.
   quick-fix code actions in the working tree.
 - Sanitizer CI previously covered ASan only; #59 adds the UBSan and TSan CI
   matrix and the compiler fuzz targets.
-- HTTP already has a Linux plaintext epoll loop; the gap is the TLS path,
-  non-Linux platforms, honest `503` shedding, and the proposed status of ADR
-  0037.
+- HTTP has a Linux plaintext epoll loop, honest `503` shedding above the cap,
+  and an accepted ADR 0037. TLS and non-Linux platforms remain on the bounded
+  thread-per-connection path for v1.0; a TLS event loop is deferred until a
+  measured workload needs more than 1,024 connections.
 - The self-hosting corpus is 9 of 70 run-pass programs (verified 2026-12-16 with
   `./scripts/selfhost.sh corpus`).
 
@@ -118,19 +119,13 @@ for this roadmap.
 ### 3. Checked arithmetic — #61
 
 - Milestone: Phase 1.
-- Status: wrapping `+ - *`; no `wrapping_*`/`saturating_*`; ADR 0009 says
-  checked is planned; PLAN-v1 item 9.10. A proposed ADR 0009 amendment (not
-  accepted, no behavior change) resolves defaults, overflow, catchability,
-  E0315, explicit builtins, compatibility and self-host parity.
-- Why now: silent overflow is a correctness and security defect; it is the next
-  language-semantics change.
-- Approach: ADR decision first; then builtins/MIR/LLVM/runtime and spec updates;
-  keep selfhost parity.
-- Open decision: whether `+ - *` themselves become checked or stay wrapping with
-  explicit checked operations added; the proposed amendment recommends checked
-  by default with explicit `wrapping_*`, `saturating_*` and `checked_*` builtins.
-- Done when: the ADR is accepted and boundary behavior is tested on all
-  platforms.
+- Status: implemented in ADR 0009: `+ - *` and unary `-` trap on overflow with
+  E0315; `wrapping_*`, `saturating_*` and `checked_*` (returning `int?`) are
+  available for defined behavior. The old 0.3.12 audit statement that `+ - *`
+  wrap is superseded by `docs/STATUS.md`.
+- Why: silent overflow was a correctness and security defect.
+- Done when: ADR accepted, all boundary cases covered by regression tests and
+  self-host parity kept green (now recorded in `docs/STATUS.md`).
 
 ### 4. DWARF debug information and backtraces — #62
 
@@ -145,8 +140,8 @@ for this roadmap.
 ### 5. HTTP TLS event-loop concurrency — #63
 
 - Milestone: Phase 2.
-- Status: Linux plaintext epoll; TLS thread-per-connection; over-cap close;
-  ADR 0037 proposed.
+- Status: done. Linux plaintext epoll; bounded thread-per-connection for TLS
+  and other platforms; plaintext over-cap returns `503`; ADR 0037 accepted.
 - Why now: HTTPS capacity is the weakest server path; honest shedding is needed.
 - Approach: ship `503` above cap first; accept/revise ADR 0037; then investigate
   a TLS event loop or record a measured bound; benchmark with `oha` and `wrk`.
@@ -168,7 +163,9 @@ for this roadmap.
 ### 7. Package registry and Git-based dependencies — #65
 
 - Milestone: Phase 3.
-- Status: path-only dependencies.
+- Status: path dependencies, Git dependencies pinned to a full commit
+  (ADR 0059) and registry dependencies with checksums (ADR 0060), with a local
+  cache and lockfile records; publishing remains.
 - Why: reusable libraries and ecosystem growth.
 - Approach: new ADR for sources, lockfile, checksums and offline cache; Git
   dependencies first, then registry; local fixtures in tests; no live network.
@@ -266,15 +263,13 @@ Notes:
 
 ## Unresolved decisions
 
-- Checked arithmetic: whether `+ - *` become checked by default; error code and
-  message for overflow.
 - ADR 0037: acceptance of decision 4 (503 shedding) and decision 6 (TLS event
   loop / revisit conditions), plus configurable connection cap.
 - Cycle collection: whether to add a collector after v1.0 or keep weak
   references plus arenas as the policy.
 - C FFI: syntax, pointer model, ownership annotations and unsafe boundary.
-- Package registry: source syntax, trust model, lockfile format and whether
-  third-party crates are allowed.
+- Package publishing: `kode publish` and registry authentication. Git and
+  registry download sources are settled in ADR 0059 and ADR 0060.
 - WebAssembly: target triple, runtime model, stdlib subset and ABI relationship.
 - `const fn`: syntax, allowed operations and evaluation limits.
 

@@ -3,10 +3,7 @@ use std::collections::HashSet;
 use kode_diagnostics::Diagnostic;
 use kode_syntax::ast::*;
 
-use super::{
-    Checker, ClassInfo, ConstVal, EnumInfo, ExternFnInfo, FieldInfo, FnSig, IfaceMethod,
-    InterfaceInfo,
-};
+use super::{Checker, ClassInfo, EnumInfo, FieldInfo, FnSig, IfaceMethod, InterfaceInfo};
 use crate::builtins;
 use crate::types::Type;
 
@@ -89,19 +86,8 @@ impl Checker {
             }
             TypeAnnKind::List(inner) => {
                 let t = self.resolve_type(inner)?;
-                if crate::types::is_opt_scalar(&t).is_some() {
-                    self.errors.push(
-                        Diagnostic::error(
-                            "E0219",
-                            format!("a list of `{}` is not supported yet", t.name()),
-                            ann.span,
-                        )
-                        .with_help(
-                            "keep the value and a `bool` in a class or two separate lists for now",
-                        ),
-                    );
-                    return None;
-                }
+                // Optional scalars are now allowed in lists (ADR 0041 follow-up):
+                // they are stored as a 16-byte value+flag pair.
                 Some(Type::List(Box::new(t)))
             }
             TypeAnnKind::Map(inner) => {
@@ -493,44 +479,41 @@ impl Checker {
     }
 
     fn collect_consts(&mut self, program: &Program) {
+        // `const fn` declarations first: a constant initialiser may call one.
+        // Methods and generic declarations cannot be const in this slice, so
+        // only free functions with no type parameters enter the table.
+        let mut const_fns: std::collections::HashMap<String, super::const_eval::ConstFnInfo> =
+            std::collections::HashMap::new();
         for item in &program.items {
-            let Item::Const(c) = item else { continue };
-            let mut overflow_const = false;
-            let value = match &c.value.kind {
-                ExprKind::Int(v) => Some((Type::Int, ConstVal::Int(*v))),
-                ExprKind::Float(v) => Some((Type::Float, ConstVal::Float(*v))),
-                ExprKind::Bool(v) => Some((Type::Bool, ConstVal::Bool(*v))),
-                ExprKind::Str(s) => Some((Type::Str, ConstVal::Str(s.clone()))),
-                ExprKind::Unary {
-                    op: UnOp::Neg,
-                    expr,
-                } => match expr.kind {
-                    ExprKind::Int(v) if v == i64::MIN => {
-                        self.errors.push(
-                            Diagnostic::error("E0315", "integer overflow", c.value.span)
-                                .with_help("use wrapping_neg or saturating_neg"),
-                        );
-                        overflow_const = true;
-                        None
-                    }
-                    ExprKind::Int(v) => Some((Type::Int, ConstVal::Int(v.wrapping_neg()))),
-                    ExprKind::Float(v) => Some((Type::Float, ConstVal::Float(-v))),
-                    _ => None,
-                },
-                _ => None,
-            };
-            let Some((ty, val)) = value else {
-                if !overflow_const {
-                    self.errors.push(
-                        Diagnostic::error(
-                            "E0307",
-                            "a constant must be a plain value",
-                            c.value.span,
-                        )
-                        .with_help("use a number, true, false or a string without `${}`"),
+            let Item::Fn(f) = item else { continue };
+            if !f.is_const || !f.type_params.is_empty() {
+                continue;
+            }
+            match super::const_eval::check_const_signature(f) {
+                Ok((params, ret)) => {
+                    const_fns.insert(
+                        f.name.clone(),
+                        super::const_eval::ConstFnInfo {
+                            decl: f,
+                            params,
+                            ret,
+                        },
                     );
                 }
-                continue;
+                Err(d) => self.errors.push(d),
+            }
+        }
+        for item in &program.items {
+            let Item::Const(c) = item else { continue };
+            let (ty, val) = {
+                let mut ev = super::const_eval::ConstEval::new(&const_fns, &self.consts);
+                match ev.eval_const(&c.value) {
+                    Ok(v) => v,
+                    Err(d) => {
+                        self.errors.push(d);
+                        continue;
+                    }
+                }
             };
             if let Some(ann) = &c.ty {
                 if let Some(want) = self.resolve_type(ann) {
@@ -755,6 +738,7 @@ impl Checker {
                 ret,
                 class: cls.map(|c| c.name.clone()),
                 type_params: Vec::new(),
+                is_const: f.is_const,
             });
             self.bodies.push(f.clone());
             self.direct_throw.push(false);
@@ -765,6 +749,17 @@ impl Checker {
     /// A generic declaration is not a function yet: it is checked once per set of
     /// concrete type arguments (ADR 0030).
     fn collect_generic(&mut self, cls: Option<&ClassDecl>, f: &FnDecl) {
+        if f.is_const {
+            self.errors.push(
+                Diagnostic::error(
+                    "E0426",
+                    format!("the const function `{}` cannot have type parameters yet", f.name),
+                    f.name_span,
+                )
+                .with_help("remove the type parameters; const functions work on int, float, bool and string"),
+            );
+            return;
+        }
         // A method may declare its own type parameters; one instance is compiled
         // per set of arguments, with `this` first (ADR 0040 slice 1c).
         if let Some(c) = cls {

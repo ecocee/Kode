@@ -110,6 +110,9 @@ fn fn_decl(kind: &'static str, f: &FnDecl) -> Node {
                 .span("span", *span)
         }))
         .kids(f.params.iter().map(param));
+    // `const` is written only when it is there, so every dump from before the
+    // keyword existed stays byte-for-byte the same.
+    let n = if f.is_const { n.flag("const", true) } else { n };
     let n = match &f.ret {
         Some(t) => n.child(type_ann(t)),
         None => n,

@@ -34,9 +34,9 @@ const DETAILS: &[(&str, &str, &str, &str)] = &[
     ("E0217", "A class has no field or method with this name.", "a.y", "a.x"),
     (
         "E0219",
-        "An optional number works as a local, a class field, a parameter and a return type, but not yet as a list or map item: those hold one slot per element.",
-        "xs: [int?] = []",
-        "xs: [int] = []\n// or keep the values and a `bool` beside them",
+        "An optional number works as a local, a class field, a parameter, a return type and a list item, but not yet as a map item: a map value holds one slot.",
+        "xs: {string: int?} = {}",
+        "xs: {string: int} = {}\n// or keep the value and a `bool` in a class",
     ),
     ("E0220", "A value that may be none cannot be used directly.", "fn f(a: A?) -> int {\n    return a.x\n}", "return a!.x\n// or: a?.name ?? \"?\""),
     ("E0222", "An empty list or map has no type until you declare one.", "xs = []", "xs: [int] = []"),
@@ -68,9 +68,13 @@ const DETAILS: &[(&str, &str, &str, &str)] = &[
         "x: u8 = 1",
         "x: int = 1",
     ),
+    ("E0424", "A `const fn` may use scalars, if, while, return and calls to other `const fn`s only. I/O, allocation and ordinary functions are not available at compile time.", "const fn f() -> int {\n    print(\"x\")\n    return 1\n}", "const fn f() -> int => 1"),
+    ("E0425", "Constant evaluation stopped: the step or call-depth limit was reached, or an integer division had a zero divisor.", "const fn boom(n: int) -> int => boom(n + 1)\nconst A = boom(1)", "const fn count(n: int) -> int {\n    if n <= 0 { return 0 }\n    return count(n - 1) + 1\n}"),
+    ("E0426", "A `const fn` cannot have type parameters yet. Mark a concrete scalar helper const instead.", "const fn identity<T>(x: T) -> T => x", "const fn identity(x: int) -> int => x"),
     ("E0301", "A function, class or enum name is used twice (also across imported files).", "fn f() {\n}\nfn f() {\n}", "fn f() {\n}\nfn g() {\n}"),
     ("E0305", "A function that returns a value must return on every path.", "fn f(a: int) -> int {\n    if a > 0 {\n        return 1\n    }\n}", "fn f(a: int) -> int {\n    if a > 0 {\n        return 1\n    }\n    return 0\n}"),
     ("E0401", "An imported file was not found. The path is relative to the importing file; `.kode` is added for you.", "import \"./missing\"", "import \"./util\""),
+    ("E0418", "A Git or registry dependency must be fetched at one exact commit or version and match its checksum. Check the URL, revision or version, and that the cached checkout was not edited.", "utils = { git = \"https://example.com/utils.git\", rev = \"main\" }", "utils = { git = \"https://example.com/utils.git\", rev = \"<40-hex commit>\" }"),
     ("W0001", "A variable is assigned but never read. This often means a typo in a name.", "totl = 5\nprint(\"hi\")", "total = 5\nprint(total)"),
 ];
 

@@ -1,6 +1,6 @@
 # Architecture
 
-How the compiler and runtime are built.
+How the compiler and runtime are built. The short overview is [../ARCHITECTURE.md](../ARCHITECTURE.md).
 
 - [Compiler](compiler.md) — the pipeline from source to a native binary.
 - [MIR](mir.md) — the intermediate representation and its rules.

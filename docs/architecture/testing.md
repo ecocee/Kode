@@ -66,10 +66,20 @@ failing, then restored. The checks done during this remediation:
 This is a checklist, not `cargo-mutants`: the project avoids adding dependencies,
 and these four cover the places where a silent pass was the actual risk.
 
+## Fuzzing and sanitizers
+
+`fuzz/` holds cargo-fuzz targets for the lexer, parser, semantic checker, MIR
+lowerer and MIR verifier. `scripts/fuzz-smoke.sh` reseeds them from the existing
+Kode tests and runs each target with a fixed seed; `.github/workflows/fuzz.yml`
+runs a short smoke on pull requests and a larger scheduled run. Crash artifacts
+are kept and converted into regression tests. The sanitizer matrix is described
+in [memory/sanitizers.md](memory/sanitizers.md).
+
 ## What is not covered
 
-- No fuzzing target. `arbitrary_bytes_never_abort` is a 20-case smoke test, not a
-  fuzzer.
+- Fuzzing covers the compiler front end and MIR, not the LLVM backend or the
+  runtime's network parsers; `arbitrary_bytes_never_abort` is a fixed
+  compiler-input smoke test, not a fuzzer for compiled programs.
 - No coverage measurement and no performance gate in CI; the benchmark report is
   evidence, not a threshold.
 - The self-hosted port's code generator does not exist yet, so nothing compares

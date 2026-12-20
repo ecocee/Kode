@@ -6,6 +6,7 @@ use kode_syntax::ast::*;
 use crate::scope::Scopes;
 use crate::types::Type;
 
+mod const_eval;
 mod expr;
 mod instantiate;
 mod item;
@@ -21,6 +22,8 @@ pub struct FnSig {
     pub class: Option<String>,
     /// Non-empty only for a generic declaration; an instantiation has none.
     pub type_params: Vec<String>,
+    /// `const fn`: the body may be evaluated at compile time (ADR 0061).
+    pub is_const: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -590,6 +593,20 @@ impl Checker {
             let body = self.bodies[index].clone();
             let class = self.fns[index].class.clone();
             self.check_fn(&body, index, class.as_deref());
+            if body.is_const {
+                let diags = const_eval::check_const_body(&body, &self.fns, &self.fn_index);
+                for d in diags {
+                    // The evaluator also stops at the same construct when a
+                    // constant calls this function; report it once.
+                    if !self
+                        .errors
+                        .iter()
+                        .any(|e| e.code == d.code && e.span == d.span)
+                    {
+                        self.errors.push(d);
+                    }
+                }
+            }
             self.checked_bodies += 1;
         }
     }

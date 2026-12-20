@@ -77,12 +77,26 @@ def limits(text):
         line = line.strip()
         if not line.startswith("- **"):
             continue
-        title = line[3:].split("**", 1)[0]
+        parts = line.split("**", 2)
+        title = parts[1] if len(parts) >= 3 else line[3:]
         out.append(title.strip().rstrip("."))
     return out
 
 
+def self_test():
+    sample = "## Limits\n\n- **One integer type.** text\n- **No debug information.** text\n\n## Next\n"
+    parsed = limits(sample)
+    expected = ["One integer type", "No debug information"]
+    if parsed != expected:
+        print(f"site: self-test failed: parsed {parsed!r}, expected {expected!r}", file=sys.stderr)
+        return 1
+    print("site: self-test passed.")
+    return 0
+
+
 def main():
+    if "--self-test" in sys.argv[1:]:
+        return self_test()
     status_text = STATUS.read_text(encoding="utf-8")
     platforms_text = PLATFORMS.read_text(encoding="utf-8")
 

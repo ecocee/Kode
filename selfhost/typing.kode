@@ -377,15 +377,34 @@ fn binary_type(ast: Ast, frames: [[Local]], names: Names, id: int) -> Type {
 }
 
 fn list_type(ast: Ast, frames: [[Local]], names: Names, id: int) -> Type {
-    element = type_any()
-    first = true
+    types: [Type] = []
+    has_none = false
+    base = type_any()
+    found = false
     for kid in ast.nodes[id].kids {
         t = expr_type(ast, frames, names, kid)
-        if first {
-            element = t
-            first = false
-        } else {
-            element = type_common(element, t)
+        types.add(t)
+        if t.kind == "none" {
+            has_none = true
+        } else if not found and t.kind != "unit" {
+            base = t
+            found = true
+        }
+    }
+    if not found or type_is_any(base) {
+        return type_of("list", type_any())
+    }
+    mutable = base.kind == "int" or base.kind == "float" or base.kind == "bool"
+    element = base
+    if has_none and mutable {
+        element = type_of("opt", base)
+    }
+    for t in types {
+        if type_is_any(t) or (t.kind == "none" and mutable) {
+            continue
+        }
+        if not type_assignable(t, base) {
+            return type_of("list", type_any())
         }
     }
     return type_of("list", element)

@@ -30,7 +30,18 @@ BLOCK = re.compile(r"^```kode\b([^\n]*)\n(.*?)^```", re.MULTILINE | re.DOTALL)
 
 def tracked_markdown() -> list[Path]:
     out = subprocess.run(
-        ["git", "ls-files", "-z", "*.md"], check=True, capture_output=True
+        [
+            "git",
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "--",
+            "*.md",
+        ],
+        check=True,
+        capture_output=True,
     ).stdout
     return [Path(p) for p in out.decode().split("\0") if p]
 
