@@ -102,6 +102,12 @@ fn serve_registry(routes: Vec<(String, Vec<u8>)>) -> RegistryServer {
         while !stop_thread.load(Ordering::Relaxed) {
             match listener.accept() {
                 Ok((mut stream, _)) => {
+                    // On Windows, a TcpStream accepted from a non-blocking
+                    // TcpListener inherits non-blocking mode, causing read/write
+                    // to fail with WouldBlock before the request arrives.
+                    let _ = stream.set_nonblocking(false);
+                    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
                     // Read the whole request head before answering. Closing a
                     // socket with unread bytes makes Windows send a reset,
                     // which curl reports as "Connection was aborted".
