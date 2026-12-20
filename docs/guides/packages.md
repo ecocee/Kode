@@ -19,14 +19,23 @@ kode = "0.3"
 The entry point is the file you pass to `kode run` or `kode build`; a package can
 hold several programs next to its modules.
 
-## Dependencies are folders
+## Dependencies are folders, Git commits or registry versions
 
-There is no registry yet. A dependency is another package, added by path:
+A dependency is another package, added by path, by Git at an exact commit, or
+from a registry at an exact version:
 
 ```console
 $ kode add utils --path ../utils
 added `utils` from ../utils
 resolved 1 package(s) -> /home/you/shop/kode.lock
+
+$ kode add shared --git https://example.com/shared.git --rev <40-hex commit>
+added `shared` from https://example.com/shared.git at <40-hex commit>
+resolved 2 package(s) -> /home/you/shop/kode.lock
+
+$ kode add pricing --registry https://packages.example.com --version 0.1.0
+added `pricing` from https://packages.example.com version 0.1.0
+resolved 3 package(s) -> /home/you/shop/kode.lock
 ```
 
 That writes two files. `kode.toml` gains the dependency:
@@ -34,7 +43,13 @@ That writes two files. `kode.toml` gains the dependency:
 ```toml
 [dependencies]
 utils = { path = "../utils" }
+shared = { git = "https://example.com/shared.git", rev = "<40-hex commit>" }
+pricing = { registry = "https://packages.example.com", version = "0.1.0" }
 ```
+
+The Git `rev` must be a full 40-character SHA-1 or 64-character SHA-256 commit
+id. A branch or tag is refused so the manifest cannot move on its own. A
+registry dependency needs an exact `version`.
 
 `kode.lock` records what was resolved and is meant to be committed:
 
@@ -43,10 +58,35 @@ utils = { path = "../utils" }
 version = 1
 
 [[package]]
+name = "pricing"
+version = "0.1.0"
+source = "registry+https://packages.example.com"
+checksum = "<64-hex archive digest>"
+
+[[package]]
+name = "shared"
+version = "0.1.0"
+source = "git+https://example.com/shared.git"
+rev = "<40-hex commit>"
+
+[[package]]
 name = "utils"
 version = "0.1.0"
 path = "../utils"
 ```
+
+Git and registry checkouts are kept in `KODE_PACKAGE_CACHE`, or in the platform
+cache folder (`~/.cache/kode/packages` on Linux,
+`LOCALAPPDATA/kode/packages` on Windows, `XDG_CACHE_HOME/kode/packages` when
+set). A cached checkout at the pinned clean commit or verified checksum is
+reused without network access. A fetch failure, a missing revision, a checksum
+mismatch or a modified cache is E0418 with a hint. `kode doctor` can show the
+package state; `kode install --check` reports a stale lockfile.
+
+A registry serves `<base>/<name>/<version>.toml` with `name`, `version`,
+`archive` and `sha256`; the archive is `<base>/<name>/<archive>`. The compiler
+uses `curl` to download and `tar` to extract it. See ADR 0060 for the exact
+metadata contract.
 
 `kode install` re-resolves and rewrites the lock; `kode install --check` reports
 whether it is current. `kode doctor` fails when `kode.toml` is newer than
@@ -91,11 +131,19 @@ disk for you to delete.
 
 ## Limits
 
-- **No registry, no git sources, no offline cache.** A path is the only way to
-  depend on code you did not copy.
-- **A version is a compatibility check, not a resolution rule.** Writing
+- **No publishing command yet.** Registry download and checksum verification
+  work; `kode publish` and registry authentication are a follow-up.
+- **A version is a compatibility check for path and Git sources.** Writing
   `utils = { path = "../utils", version = "0.2.0" }` requires that folder's own
-  manifest to say `0.2.0`; it does not fetch anything.
+  manifest to say `0.2.0`; it does not fetch anything. The same check applies to
+  `{ git = "...", rev = "...", version = "0.2.0" }`. A registry source uses
+  `version` to choose the metadata and archive.
+- **Registry and Git URLs are public in the manifest and lockfile.** Do not put
+  a token or password in them; use a credential helper that Git can call.
+- **Git submodules are not fetched.** The pinned commit must contain the files
+  it needs directly.
+- **Registry archives must be plain `.tar.gz` files.** Entries with absolute
+  paths, `..`, backslashes or symbolic links are rejected.
 - **One root per package.** Modules live under `root`; `./` and `../` imports
   still work and stay relative to the file that writes them.
 
