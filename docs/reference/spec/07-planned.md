@@ -19,15 +19,17 @@ Still missing, in the order the plan takes them:
   `E0303`, and there is no binary encode/decode. (`bytes(n)` and `StringBuilder`
   exist — ADR 0043 and ADR 0044.)
 - **Integer map keys.** Maps are string-keyed by decision (ADR 0014).
-- **Optional scalars inside a container.** `int?`/`float?`/`bool?` work as locals,
-  class fields, parameters and returns (ADR 0024, ADR 0041), but a list or map of
-  an optional number is `E0219`.
+- **Optional scalars in maps.** `int?`/`float?`/`bool?` work as locals, class
+  fields, parameters, returns and list items (ADR 0024, ADR 0041, ADR 0058), but
+  a map of an optional number is still `E0219`.
 - **Generic constraints, explicit type arguments, generic interfaces.** Generic
   functions, classes and methods work (ADR 0040); `first::<int>(...)`,
   `Box<int>(...)` and constraints are still rejected.
 - **Checked arithmetic.** Done: `+ - *` and unary `-` trap on overflow;
   `wrapping_*`, `saturating_*` and `checked_*` are available (ADR 0009, `E0315`).
-- **A package registry.** Dependencies are `path` only; `kode.lock` pins them.
+- **Package publishing.** Dependencies are `path`, pinned `git` + `rev`, or
+  `registry` + `version` (ADR 0059, ADR 0060); `kode.lock` pins them. A `kode
+  publish` command and registry authentication are still planned.
 - **A verified Windows release.** The build path and CI job exist; a real Windows
   run must pass before a download is offered.
 - **Bounded channels** (`channel(16)`), `shared` classes, and a task thread pool

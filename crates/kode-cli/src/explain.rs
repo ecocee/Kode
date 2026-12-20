@@ -34,9 +34,9 @@ const DETAILS: &[(&str, &str, &str, &str)] = &[
     ("E0217", "A class has no field or method with this name.", "a.y", "a.x"),
     (
         "E0219",
-        "An optional number works as a local, a class field, a parameter and a return type, but not yet as a list or map item: those hold one slot per element.",
-        "xs: [int?] = []",
-        "xs: [int] = []\n// or keep the values and a `bool` beside them",
+        "An optional number works as a local, a class field, a parameter, a return type and a list item, but not yet as a map item: a map value holds one slot.",
+        "xs: {string: int?} = {}",
+        "xs: {string: int} = {}\n// or keep the value and a `bool` in a class",
     ),
     ("E0220", "A value that may be none cannot be used directly.", "fn f(a: A?) -> int {\n    return a.x\n}", "return a!.x\n// or: a?.name ?? \"?\""),
     ("E0222", "An empty list or map has no type until you declare one.", "xs = []", "xs: [int] = []"),
@@ -72,6 +72,7 @@ const DETAILS: &[(&str, &str, &str, &str)] = &[
     ("E0301", "A function, class or enum name is used twice (also across imported files).", "fn f() {\n}\nfn f() {\n}", "fn f() {\n}\nfn g() {\n}"),
     ("E0305", "A function that returns a value must return on every path.", "fn f(a: int) -> int {\n    if a > 0 {\n        return 1\n    }\n}", "fn f(a: int) -> int {\n    if a > 0 {\n        return 1\n    }\n    return 0\n}"),
     ("E0401", "An imported file was not found. The path is relative to the importing file; `.kode` is added for you.", "import \"./missing\"", "import \"./util\""),
+    ("E0418", "A Git or registry dependency must be fetched at one exact commit or version and match its checksum. Check the URL, revision or version, and that the cached checkout was not edited.", "utils = { git = \"https://example.com/utils.git\", rev = \"main\" }", "utils = { git = \"https://example.com/utils.git\", rev = \"<40-hex commit>\" }"),
     ("W0001", "A variable is assigned but never read. This often means a typo in a name.", "totl = 5\nprint(\"hi\")", "total = 5\nprint(total)"),
 ];
 

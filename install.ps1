@@ -1,7 +1,7 @@
 # Install the Kode compiler on Windows from GitHub Releases.
 #
 #   irm https://raw.githubusercontent.com/ecocee/Kode/main/install.ps1 | iex
-#   .\install.ps1 -Version 0.3.6
+#   .\install.ps1 -Version <version>
 #   .\install.ps1 -Update
 #   .\install.ps1 -Uninstall
 #

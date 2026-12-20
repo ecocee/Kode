@@ -12,14 +12,18 @@ Start with the [project README](../README.md) and the
 | Audits | dated evidence snapshots | [audits/](audits/README.md) |
 | Planning | roadmaps, plans and proposals | [planning/](planning/README.md) |
 | Operations | releasing, CI, sanitizers | [operations/](operations/README.md) |
-| Status | what is implemented today | [STATUS.md](STATUS.md) |
+| Status | what is implemented today, support matrix and limits | [STATUS.md](STATUS.md) |
+| Project pages | architecture overview, install/dev/test/release entry points, versioning, support | [ARCHITECTURE.md](ARCHITECTURE.md), [INSTALLATION.md](INSTALLATION.md), [DEVELOPMENT.md](DEVELOPMENT.md), [TESTING.md](TESTING.md), [RELEASING.md](RELEASING.md), [VERSIONING.md](VERSIONING.md), [SUPPORT.md](../SUPPORT.md) |
 
 ## Common tasks
 
 | I want to… | Read |
 | --- | --- |
 | go from an empty machine to a running program | [guides/getting-started.md](guides/getting-started.md) |
-| install, pin a version, upgrade, uninstall | [guides/install.md](guides/install.md) |
+| install, pin a version, upgrade, uninstall | [INSTALLATION.md](INSTALLATION.md) / [guides/install.md](guides/install.md) |
+| understand version numbers, ABI and compatibility | [VERSIONING.md](VERSIONING.md) |
+| set up a development checkout | [DEVELOPMENT.md](DEVELOPMENT.md) |
+| run tests, fuzzing and self-host gates | [TESTING.md](TESTING.md) |
 | add a dependency, or understand `kode.toml` | [guides/packages.md](guides/packages.md) |
 | learn the language in one page | [reference/cheatsheet.md](reference/cheatsheet.md) |
 | read the exact syntax and semantics | [reference/spec/](reference/spec/) |
@@ -30,8 +34,9 @@ Start with the [project README](../README.md) and the
 | understand the Windows situation | [reference/windows.md](reference/windows.md) |
 | build from source and pick a toolchain | [guides/toolchain.md](guides/toolchain.md) |
 | look up an error or warning code | [reference/errors/index.md](reference/errors/index.md) |
-| cut a release | [operations/releasing.md](operations/releasing.md) |
-| understand how the compiler and runtime fit together | [architecture/compiler.md](architecture/compiler.md) |
+| cut a release | [RELEASING.md](RELEASING.md) / [operations/releasing.md](operations/releasing.md) |
+| understand how the compiler and runtime fit together | [ARCHITECTURE.md](ARCHITECTURE.md) / [architecture/compiler.md](architecture/compiler.md) |
+| get help or report a problem | [SUPPORT.md](../SUPPORT.md) |
 
 ## Design and history
 

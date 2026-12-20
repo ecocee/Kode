@@ -513,7 +513,7 @@ pub static STD: &[StdFn] = &[
     f!("len", Json, [], T::Int, true, "kode_json_len"),
     f!("has", Json, [T::Str], T::Bool, true, "kode_json_has"),
     f!("encode", Json, [], T::Str, true, "kode_json_encode"),
-    // HTTP client (plain HTTP; TLS is not implemented yet)
+    // HTTP client (HTTP and HTTPS; TLS lives in the runtime, ADR 0034)
     f!("http_get", Free, [T::Str], T::Resp, true, "kode_http_get"),
     f!(
         "http_post",
@@ -531,7 +531,7 @@ pub static STD: &[StdFn] = &[
         true,
         "kode_http_request"
     ),
-    // PostgreSQL (plain TCP; TLS is not implemented yet)
+    // PostgreSQL (opportunistic TLS; ADR 0033)
     f!(
         "pg_connect",
         Free,

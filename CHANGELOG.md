@@ -5,16 +5,40 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ## Unreleased
 
+No unreleased changes.
+
+## 0.3.14 — 2026-12-19
+
 ### Added
 
 - **Compile-time evaluation (`const fn`).** A free function marked `const fn` is evaluated at compile time for scalar parameters, arithmetic, `if`, `while`, `return` and calls to other `const fn`s (ADR 0061). `const` initialisers now accept arithmetic and `const fn` calls; a step limit and a call-depth limit stop runaway evaluation. New diagnostics `E0424`, `E0425` and `E0426`.
 - **`kode explain E0243`** describes why a channel payload must be sendable.
+- **Git and registry package dependencies.** `kode.toml` accepts
+  `utils = { git = "...", rev = "<40-hex commit>" }` or
+  `utils = { registry = "...", version = "0.1.0" }`; `kode add` writes either
+  form. `kode.lock` records `source`, `rev` or `checksum`. Checkouts are cached
+  under `KODE_PACKAGE_CACHE` for offline reuse, and a bad URL, missing revision,
+  checksum mismatch or modified cache is E0418 (ADR 0059, ADR 0060). Publishing
+  is still deferred.
 - **Checked integer arithmetic.** `+ - *` and unary `-` on `int` now trap on
   overflow (E0315); `wrapping_*`, `saturating_*` and `checked_*` (returning
   `int?`) are available for defined behavior (ADR 0009).
+- **Optional scalars in lists.** `[int?]`, `[float?]` and `[bool?]` now compile,
+  run and print, with each item stored as a 16-byte value-and-flag pair in a
+  wide list (ADR 0058). Maps of optional scalars are still E0219.
 
 ### Changed
 
+- **One version source.** The root `Cargo.toml` now holds the workspace version
+  and `[workspace.metadata.kode]` contracts for language/spec version, runtime
+  ABI/layout, release channel, latest stable, development target and compiler
+  compatibility. `python3 scripts/version.py --check` validates active crates,
+  docs, banners and installers in CI. See `docs/VERSIONING.md`.
+- **Active documentation corrected.** The README, status page, compiler ABI
+  example, testing/fuzzing guide, self-hosting baseline, Windows note and
+  roadmap now describe the current tree; canonical top-level entry pages were
+  added for architecture, installation, development, testing, releasing,
+  versioning and support.
 - **Channel payloads must be sendable.** A `Channel<T>` payload can be `int`,
   `float`, `bool`, `string`, or a channel of those; classes, lists, maps and
   function values are rejected with the new diagnostic E0243 (ADR 0057). Before,
@@ -24,6 +48,10 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ### Fixed
 
+- **Generated site status no longer leaks Markdown markers.**
+  `scripts/site_status.py` stripped the bold markers from limit names
+  incorrectly, so the website snapshot contained entries like `*One integer
+  type`; it now parses the bullet title directly.
 - **Weak self-links and nested weak drops no longer crash.** The last strong
   release now marks the object as dropping and holds a weak credit until its
   fields are gone, so a weak field that points to itself or a child dropping a

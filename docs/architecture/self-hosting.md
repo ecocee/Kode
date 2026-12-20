@@ -9,14 +9,16 @@ tests are in [PLAN-self-hosting.md](../planning/PLAN-self-hosting.md).
 
 ## Verified baseline
 
+The current counts are generated in [STATUS.md](../STATUS.md); do not copy them
+here, because a copied table goes stale. The contracts below do not change with
+the counts:
+
 | Item | Value |
 |---|---|
-| Rust compiler | 148 files, 42,951 lines (see [STATUS.md](../STATUS.md)) |
-| `tests/run-pass` | 70 programs, each with a `.out` file |
-| `tests/compile-fail` | 125 programs, each with an `.err` code |
-| Conformance run | `cargo test --workspace`, all green, leak checking on |
-| Runtime ABI marker | `kode_rt_abi_0006` |
+| Conformance run | `cargo test --workspace`, leak checking on |
+| Runtime ABI marker | `kode_rt_abi_0006` (from `[workspace.metadata.kode]`) |
 | Native output | LLVM object file from `clang`, linked with the system `cc` |
+| Self-host parity gates | `./scripts/selfhost.sh all`; see `docs/STATUS.md` and the corpus ledger |
 
 ## Language capabilities
 
@@ -64,8 +66,8 @@ tests are in [PLAN-self-hosting.md](../planning/PLAN-self-hosting.md).
   families, no binary encode/decode. Byte buffers (`bytes(n)`, ADR 0043) and
   `StringBuilder` (ADR 0044) are done.
 - **Integer map keys.** Maps are string-keyed by decision (ADR 0014).
-- **Optional list items.** `T?` works for locals, fields, parameters and returns;
-  `int?` as a list item is rejected (`E0219`).
+- **Optional list items.** `T?` works for locals, fields, parameters, returns and
+  list items (ADR 0058); a map item is still rejected (`E0219`).
 - **Strong-cycle memory management.** Weak references are implemented (ADR 0038)
   so cycles can be avoided with non-owning back-edges; strong cycles still leak
   and there is no cycle collector.

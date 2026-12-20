@@ -55,6 +55,7 @@ const RT: &[(RtFn, &str, &[&str], Option<&str>)] = &[
     (RtFn::ListSet, "kode_list_set", &[I64, I64, I64, I64], None),
     (RtFn::ListLen, "kode_list_len", &[I64], Some(I64)),
     (RtFn::ListNewPacked, "kode_list_new_packed", &[], Some(I64)),
+    (RtFn::ListNewWide, "kode_list_new_wide", &[], Some(I64)),
     (RtFn::BytesNew, "kode_bytes_new", &[I64], Some(I64)),
     (
         RtFn::BytesSet,
@@ -67,8 +68,26 @@ const RT: &[(RtFn, &str, &[&str], Option<&str>)] = &[
     (RtFn::BufferBuild, "kode_buffer_build", &[I64], Some(I64)),
     (RtFn::ListPush8, "kode_list_push8", &[I64, I64], None),
     (
+        RtFn::ListPushWide,
+        "kode_list_push_wide",
+        &[I64, I64, I64],
+        None,
+    ),
+    (
         RtFn::ListGet8,
         "kode_list_get8",
+        &[I64, I64, I64],
+        Some(I64),
+    ),
+    (
+        RtFn::ListGetWideVal,
+        "kode_list_get_wide_value",
+        &[I64, I64, I64],
+        Some(I64),
+    ),
+    (
+        RtFn::ListGetWideFlag,
+        "kode_list_get_wide_flag",
         &[I64, I64, I64],
         Some(I64),
     ),
@@ -76,6 +95,12 @@ const RT: &[(RtFn, &str, &[&str], Option<&str>)] = &[
         RtFn::ListSet8,
         "kode_list_set8",
         &[I64, I64, I64, I64],
+        None,
+    ),
+    (
+        RtFn::ListSetWide,
+        "kode_list_set_wide",
+        &[I64, I64, I64, I64, I64],
         None,
     ),
     (
@@ -87,6 +112,12 @@ const RT: &[(RtFn, &str, &[&str], Option<&str>)] = &[
     (
         RtFn::ListSlice8,
         "kode_list_slice8",
+        &[I64, I64, I64],
+        Some(I64),
+    ),
+    (
+        RtFn::ListSliceWide,
+        "kode_list_slice_wide",
         &[I64, I64, I64],
         Some(I64),
     ),

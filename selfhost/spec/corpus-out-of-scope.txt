@@ -263,6 +263,12 @@ optional_params.kode	a `Acc` whose fields need arguments
 optional_params.kode	a statement that is not a call
 optional_params.kode	a read of `maybe`, which this slice cannot bind
 optional_params.kode	a call to `pick`, which this slice cannot lower
+optional_scalar_lists.kode	a list whose elements this slice cannot type
+optional_scalar_lists.kode	an index on a value this slice cannot type
+optional_scalar_lists.kode	a statement that is not a call
+optional_scalar_lists.kode	a `for` over a value this slice cannot type
+optional_scalar_lists.kode	an assignment to something other than a name
+optional_scalar_lists.kode	an expression of kind `Slice`
 optional_scalar_print.kode	an expression of kind `None`
 optionals.kode	a parameter of type `[User]`
 optionals.kode	a `for` over a value this slice cannot type

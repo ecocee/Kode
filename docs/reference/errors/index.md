@@ -57,7 +57,7 @@ test in `tests/compile-fail/`, which is the source of truth for the exact messag
 | E0216 | missing argument |
 | E0217 | unknown field or method |
 | E0218 | this value has no fields |
-| E0219 | optional type not supported here (an optional number cannot be a list or map item yet) |
+| E0219 | optional type not supported here (an optional scalar cannot be a map item yet) |
 | E0220 | value may be none and cannot be used directly |
 | E0221 | `?.` or `??` used on something that is not an optional |
 | E0222 | an empty list or map needs a declared type |
@@ -126,6 +126,7 @@ test in `tests/compile-fail/`, which is the source of truth for the exact messag
 | E0422 | a generic class constructor cannot infer a type argument |
 | E0423 | a generic class needs type arguments, `Box<int>` |
 | E0417 | a payload variant used as a value, without its fields |
+| E0418 | a Git or registry dependency cannot be fetched, its checksum does not match, or its cached checkout was modified |
 | E0419 | a field read on an enum variant without narrowing |
 | E0420 | `==` on an enum with payloads (ADR 0039) |
 | E0424 | operation not allowed in a `const fn` |
