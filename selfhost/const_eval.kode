@@ -1,0 +1,986 @@
+// Compile-time evaluation of `const fn` and constant initialisers (S3, ADR 0061).
+//
+// This is the self-hosted port of `crates/kode-sema/src/check/const_eval.rs`.
+// A `const fn` works on scalars, checked integer arithmetic, `if`, `while`,
+// `return` and calls to other const functions. Every construct outside that
+// surface is reported, never silently given a wrong value.
+
+from "./ast" import Ast, has_type_param, is_type_node
+from "./diag" import Diag
+from "./literals" import parse_int
+
+/// One scalar value produced by constant evaluation.
+pub class EvalValue {
+    kind: string
+    ce_int_value: int = 0
+    ce_float_value: float = 0.0
+    ce_bool_value: bool = false
+    ce_str_value: string = ""
+}
+
+/// A parameter of a `const fn`.
+pub class EvalParam {
+    name: string
+    kind: string
+}
+
+/// A checked, non-generic `const fn` declaration.
+pub class EvalFn {
+    name: string
+    ast: Ast = Ast()
+    params: [EvalParam] = []
+    ret: string = ""
+    body: int = -1
+    is_expr_body: bool = false
+    name_start: int = 0
+    name_end: int = 0
+}
+
+/// One name and its constant value, in an environment or the program table.
+pub class EvalBinding {
+    name: string
+    val: EvalValue
+}
+
+/// The result of one block: normal completion, `return`, `break` or `continue`.
+pub class EvalResult {
+    flow: string = "normal"
+    value: EvalValue = EvalValue(kind: "")
+    has_value: bool = false
+}
+
+pub class ConstEval {
+    fns: [EvalFn] = []
+    consts: [EvalBinding] = []
+    diags: [Diag] = []
+    ast: Ast = Ast()
+    failed: bool = false
+    steps: int = 0
+    depth: int = 0
+    top: bool = true
+}
+
+/// Evaluate every `const` in program order and return the names that produced a
+/// value. Signature and evaluation diagnostics go to `diags`.
+pub fn ce_evaluate_program(asts: [Ast], diags: [Diag]) -> [EvalBinding] {
+    fns = ce_collect_fns(asts, diags)
+    ev = ConstEval(fns: fns, diags: diags)
+    for ast in asts {
+        if ast.nodes.len() == 0 {
+            continue
+        }
+        for id in ast.nodes[0].kids {
+            if ast.nodes[id].kind != "Const" {
+                continue
+            }
+            ce_eval_const(ev, ast, id)
+        }
+    }
+    return ev.consts
+}
+
+/// Evaluate one `Const` declaration and add its value to the table.
+fn ce_eval_const(ev: ConstEval, ast: Ast, id: int) -> EvalValue {
+    name = ast.attr_text(id, "name")
+    value_node = ce_const_value(ast, id)
+    if value_node < 0 {
+        return ce_empty_value()
+    }
+    ev.top = true
+    ev.failed = false
+    ev.steps = 0
+    ev.depth = 0
+    ev.ast = ast
+    env: [EvalBinding] = []
+    val = ce_eval_expr(ev, value_node, env)
+    if ev.failed {
+        ev.failed = false
+        return ce_empty_value()
+    }
+    ann = ce_const_type_node(ast, id)
+    if ann >= 0 {
+        want = ce_scalar_kind(ast, ann)
+        if want != "" and want != val.kind {
+            ce_err_node(ev, ast, "E0202", "`${name}` is declared ${ce_article(want)} but its value is ${ce_article(val.kind)}", value_node, "")
+            ev.failed = false
+            return ce_empty_value()
+        }
+    }
+    for one in ev.consts {
+        if one.name == name {
+            return val
+        }
+    }
+    ev.consts.add(EvalBinding(name: name, val: val))
+    return val
+}
+
+/// The expression of a `Const`: its first kid that is not a type annotation.
+fn ce_const_value(ast: Ast, id: int) -> int {
+    for kid in ast.nodes[id].kids {
+        if not is_type_node(ast.nodes[kid].kind) {
+            return kid
+        }
+    }
+    return -1
+}
+
+fn ce_const_type_node(ast: Ast, id: int) -> int {
+    for kid in ast.nodes[id].kids {
+        if is_type_node(ast.nodes[kid].kind) {
+            return kid
+        }
+    }
+    return -1
+}
+
+/// `int`, `float`, `bool` or `string` for a scalar annotation, else "".
+fn ce_scalar_kind(ast: Ast, ann: int) -> string {
+    if ast.nodes[ann].kind != "TypeName" {
+        return ""
+    }
+    name = ast.attr_text(ann, "name")
+    if name == "int" or name == "float" or name == "bool" or name == "string" {
+        return name
+    }
+    return ""
+}
+
+fn ce_article(kind: string) -> string {
+    if kind == "int" {
+        return "an int"
+    }
+    if kind == "float" {
+        return "a float"
+    }
+    if kind == "bool" {
+        return "a bool"
+    }
+    if kind == "string" {
+        return "a string"
+    }
+    return "`${kind}`"
+}
+
+fn ce_is_const_fn(ast: Ast, id: int) -> bool {
+    if ast.nodes[id].kind != "Fn" {
+        return false
+    }
+    return ast.attr_raw(id, "const") == "true"
+}
+
+/// Check every `const fn` signature and collect the usable ones. A generic
+/// `const fn` is refused earlier (`E0426`), so it is skipped here.
+fn ce_collect_fns(asts: [Ast], diags: [Diag]) -> [EvalFn] {
+    out: [EvalFn] = []
+    for ast in asts {
+        if ast.nodes.len() == 0 {
+            continue
+        }
+        for id in ast.nodes[0].kids {
+            if not ce_is_const_fn(ast, id) or has_type_param(ast, id) {
+                continue
+            }
+            fn_def = ce_check_signature(ast, id, diags)
+            if fn_def.name != "" {
+                out.add(fn_def)
+            }
+        }
+    }
+    return out
+}
+
+fn ce_check_signature(ast: Ast, id: int, diags: [Diag]) -> EvalFn {
+    name = ast.attr_text(id, "name")
+    params: [EvalParam] = []
+    for kid in ast.nodes[id].kids {
+        if ast.nodes[kid].kind != "Param" {
+            continue
+        }
+        pname = ast.attr_text(kid, "name")
+        ty = ce_param_type_node(ast, kid)
+        kind = ""
+        if ty >= 0 {
+            kind = ce_scalar_kind(ast, ty)
+        }
+        if kind == "" {
+            at = ty
+            if at < 0 {
+                at = kid
+            }
+            ce_push_node(diags, ast, "E0424", "the parameter `${pname}` of a const function must be int, float, bool or string", at, "use a scalar type; classes, lists and maps are not available at compile time")
+            return EvalFn(name: "")
+        }
+        params.add(EvalParam(name: pname, kind: kind))
+    }
+    ret_node = -1
+    for kid in ast.nodes[id].kids {
+        if is_type_node(ast.nodes[kid].kind) {
+            ret_node = kid
+        }
+    }
+    ret = "int"
+    if ret_node < 0 {
+        ce_push_named(diags, ast, "E0424", "the const function `${name}` must return a value", id, "name_span", "add `-> int`, `-> float`, `-> bool` or `-> string`")
+        return EvalFn(name: "")
+    }
+    ret = ce_scalar_kind(ast, ret_node)
+    if ret == "" {
+        ce_push_node(diags, ast, "E0424", "a const function must return int, float, bool or string", ret_node, "give it a scalar return type")
+        return EvalFn(name: "")
+    }
+    body = -1
+    is_expr = false
+    for kid in ast.nodes[id].kids {
+        kind = ast.nodes[kid].kind
+        if kind == "ExprBody" {
+            body = kid
+            is_expr = true
+        } else if kind == "Block" {
+            body = kid
+        }
+    }
+    ns = ast.attr_span_named(id, "name_span")
+    start = 0
+    end = 0
+    if ns.len() == 2 {
+        start = ns[0]
+        end = ns[1]
+    }
+    return EvalFn(name: name, ast: ast, params: params, ret: ret, body: body, is_expr_body: is_expr, name_start: start, name_end: end)
+}
+
+fn ce_param_type_node(ast: Ast, param: int) -> int {
+    for kid in ast.nodes[param].kids {
+        if is_type_node(ast.nodes[kid].kind) {
+            return kid
+        }
+    }
+    return -1
+}
+
+fn ce_push_node(diags: [Diag], ast: Ast, code: string, message: string, id: int, help: string) {
+    start = 0
+    end = 0
+    span = ast.attr_span(id)
+    if span.len() == 2 {
+        start = span[0]
+        end = span[1]
+    }
+    ce_push(diags, ast, code, message, start, end, help)
+}
+
+fn ce_push_named(diags: [Diag], ast: Ast, code: string, message: string, id: int, key: string, help: string) {
+    start = 0
+    end = 0
+    span = ast.attr_span_named(id, key)
+    if span.len() == 2 {
+        start = span[0]
+        end = span[1]
+    }
+    ce_push(diags, ast, code, message, start, end, help)
+}
+
+fn ce_push(diags: [Diag], ast: Ast, code: string, message: string, start: int, end: int, help: string) {
+    diags.add(Diag(file: ast.file, code: code, message: message, start: start, end: end, help: help))
+}
+
+fn ce_err_span(ev: ConstEval, ast: Ast, code: string, message: string, start: int, end: int, help: string) {
+    ce_push(ev.diags, ast, code, message, start, end, help)
+    ev.failed = true
+}
+
+fn ce_err_node(ev: ConstEval, ast: Ast, code: string, message: string, id: int, help: string) {
+    start = 0
+    end = 0
+    span = ast.attr_span(id)
+    if span.len() == 2 {
+        start = span[0]
+        end = span[1]
+    }
+    ce_err_span(ev, ast, code, message, start, end, help)
+}
+
+fn ce_err_callee(ev: ConstEval, ast: Ast, code: string, message: string, id: int, help: string) {
+    start = 0
+    end = 0
+    span = ast.attr_span_named(id, "callee_span")
+    if span.len() == 2 {
+        start = span[0]
+        end = span[1]
+    }
+    ce_err_span(ev, ast, code, message, start, end, help)
+}
+
+fn ce_empty_value() -> EvalValue {
+    return EvalValue(kind: "")
+}
+
+fn ce_int_value(v: int) -> EvalValue {
+    return EvalValue(kind: "int", ce_int_value: v)
+}
+
+fn ce_float_value(v: float) -> EvalValue {
+    return EvalValue(kind: "float", ce_float_value: v)
+}
+
+fn ce_bool_value(v: bool) -> EvalValue {
+    return EvalValue(kind: "bool", ce_bool_value: v)
+}
+
+fn ce_str_value(v: string) -> EvalValue {
+    return EvalValue(kind: "string", ce_str_value: v)
+}
+
+fn ce_tick(ev: ConstEval, ast: Ast, id: int) -> bool {
+    ev.steps += 1
+    if ev.steps > 100000 {
+        ce_err_node(ev, ast, "E0425", "constant evaluation ran past its step limit", id, "shorten the loop or split the work into smaller constants")
+        return false
+    }
+    return true
+}
+
+fn ce_not_const(ev: ConstEval, ast: Ast, id: int, what: string) {
+    if ev.top {
+        ce_err_node(ev, ast, "E0307", "a constant must be a plain value or a const fn call", id, "${what} is not available at compile time; use a number, true, false, a string, or a const fn")
+    } else {
+        ce_err_node(ev, ast, "E0424", "${what} is not allowed in a const function", id, "const functions use scalars, if, while, return and calls to other const functions")
+    }
+}
+
+/// Evaluate one expression. A failure sets `ev.failed` and returns an empty value.
+fn ce_eval_expr(ev: ConstEval, node: int, env: [EvalBinding]) -> EvalValue {
+    if ev.failed {
+        return ce_empty_value()
+    }
+    ast = ev.ast
+    if not ce_tick(ev, ast, node) {
+        return ce_empty_value()
+    }
+    kind = ast.nodes[node].kind
+    if kind == "Int" {
+        return ce_int_value(parse_int(ast.attr_raw(node, "value")))
+    }
+    if kind == "Float" {
+        text = ast.attr_text(node, "value")
+        return ce_float_value(text.to_float() catch e {
+            0.0
+        })
+    }
+    if kind == "Bool" {
+        return ce_bool_value(ast.attr_raw(node, "value") == "true")
+    }
+    if kind == "Str" {
+        return ce_str_value(ast.attr_text(node, "value"))
+    }
+    if kind == "Ident" {
+        name = ast.attr_text(node, "name")
+        for one in env {
+            if one.name == name {
+                return one.val
+            }
+        }
+        for one in ev.consts {
+            if one.name == name {
+                return one.val
+            }
+        }
+        ce_err_node(ev, ast, "E0201", "unknown name `${name}`", node, "only constants, parameters and local variables are available at compile time")
+        return ce_empty_value()
+    }
+    if kind == "Unary" {
+        return ce_eval_unary(ev, node, env)
+    }
+    if kind == "Binary" {
+        return ce_eval_binary(ev, node, env)
+    }
+    if kind == "Call" {
+        return ce_eval_call(ev, node, env)
+    }
+    ce_not_const(ev, ast, node, "this expression")
+    return ce_empty_value()
+}
+
+fn ce_eval_unary(ev: ConstEval, node: int, env: [EvalBinding]) -> EvalValue {
+    ast = ev.ast
+    kids = ast.nodes[node].kids
+    if kids.len() != 1 {
+        ce_not_const(ev, ast, node, "this expression")
+        return ce_empty_value()
+    }
+    v = ce_eval_expr(ev, kids[0], env)
+    if ev.failed {
+        return ce_empty_value()
+    }
+    op = ast.attr_raw(node, "op")
+    if op == "-" and v.kind == "int" {
+        r = wrapping_neg(v.ce_int_value)
+        if r != saturating_neg(v.ce_int_value) {
+            ce_err_node(ev, ast, "E0315", "integer overflow in unary `-`", node, "the smallest int cannot be negated")
+            return ce_empty_value()
+        }
+        return ce_int_value(r)
+    }
+    if op == "-" and v.kind == "float" {
+        return ce_float_value(0.0 - v.ce_float_value)
+    }
+    if op == "not" and v.kind == "bool" {
+        return ce_bool_value(not v.ce_bool_value)
+    }
+    if op == "~" and v.kind == "int" {
+        return ce_int_value(wrapping_sub(wrapping_neg(1), v.ce_int_value))
+    }
+    ce_err_node(ev, ast, "E0203", "this unary operator cannot be used on that constant", node, "")
+    return ce_empty_value()
+}
+
+fn ce_eval_binary(ev: ConstEval, node: int, env: [EvalBinding]) -> EvalValue {
+    ast = ev.ast
+    kids = ast.nodes[node].kids
+    if kids.len() != 2 {
+        ce_not_const(ev, ast, node, "this expression")
+        return ce_empty_value()
+    }
+    op = ast.attr_raw(node, "op")
+    if op == "and" or op == "or" {
+        l = ce_eval_expr(ev, kids[0], env)
+        if ev.failed {
+            return ce_empty_value()
+        }
+        if l.kind != "bool" {
+            ce_err_node(ev, ast, "E0203", "`and` and `or` need two bools", node, "")
+            return ce_empty_value()
+        }
+        if (op == "and" and not l.ce_bool_value) or (op == "or" and l.ce_bool_value) {
+            return l
+        }
+        r = ce_eval_expr(ev, kids[1], env)
+        if ev.failed {
+            return ce_empty_value()
+        }
+        if r.kind != "bool" {
+            ce_err_node(ev, ast, "E0203", "`and` and `or` need two bools", node, "")
+            return ce_empty_value()
+        }
+        return r
+    }
+    l = ce_eval_expr(ev, kids[0], env)
+    if ev.failed {
+        return ce_empty_value()
+    }
+    r = ce_eval_expr(ev, kids[1], env)
+    if ev.failed {
+        return ce_empty_value()
+    }
+    return ce_binary_value(ev, ast, node, op, l, r)
+}
+
+fn ce_int_overflow(ev: ConstEval, ast: Ast, node: int, op: string) {
+    ce_err_node(ev, ast, "E0315", "integer overflow in `${op}` during constant evaluation", node, "constant evaluation uses checked int arithmetic")
+}
+
+fn ce_binary_value(ev: ConstEval, ast: Ast, node: int, op: string, l: EvalValue, r: EvalValue) -> EvalValue {
+    if l.kind == "int" and r.kind == "int" {
+        a = l.ce_int_value
+        b = r.ce_int_value
+        if op == "==" {
+            return ce_bool_value(a == b)
+        }
+        if op == "!=" {
+            return ce_bool_value(a != b)
+        }
+        if op == "<" {
+            return ce_bool_value(a < b)
+        }
+        if op == "<=" {
+            return ce_bool_value(a <= b)
+        }
+        if op == ">" {
+            return ce_bool_value(a > b)
+        }
+        if op == ">=" {
+            return ce_bool_value(a >= b)
+        }
+        if op == "+" {
+            out = wrapping_add(a, b)
+            if out != saturating_add(a, b) {
+                ce_int_overflow(ev, ast, node, op)
+                return ce_empty_value()
+            }
+            return ce_int_value(out)
+        }
+        if op == "-" {
+            out = wrapping_sub(a, b)
+            if out != saturating_sub(a, b) {
+                ce_int_overflow(ev, ast, node, op)
+                return ce_empty_value()
+            }
+            return ce_int_value(out)
+        }
+        if op == "*" {
+            out = wrapping_mul(a, b)
+            if out != saturating_mul(a, b) {
+                ce_int_overflow(ev, ast, node, op)
+                return ce_empty_value()
+            }
+            return ce_int_value(out)
+        }
+        if op == "/" or op == "%" {
+            if b == 0 {
+                ce_err_node(ev, ast, "E0425", "division by zero in constant evaluation", node, "check the divisor before dividing")
+                return ce_empty_value()
+            }
+            if a == wrapping_neg(wrapping_add(9223372036854775807, 1)) and b == -1 {
+                ce_int_overflow(ev, ast, node, op)
+                return ce_empty_value()
+            }
+            if op == "/" {
+                return ce_int_value(a / b)
+            }
+            return ce_int_value(a % b)
+        }
+        if op == "&" {
+            return ce_int_value(a & b)
+        }
+        if op == "|" {
+            return ce_int_value(a | b)
+        }
+        if op == "^" {
+            return ce_int_value(a ^ b)
+        }
+        if op == "<<" {
+            if b < 0 or b >= 64 {
+                return ce_int_value(0)
+            }
+            return ce_int_value(a << b)
+        }
+        if op == ">>" {
+            if b < 0 or b >= 64 {
+                return ce_int_value(0)
+            }
+            return ce_int_value(a >> b)
+        }
+        ce_mismatch(ev, ast, node, op, l, r)
+        return ce_empty_value()
+    }
+    if l.kind == "float" and r.kind == "float" {
+        a = l.ce_float_value
+        b = r.ce_float_value
+        if op == "+" {
+            return ce_float_value(a + b)
+        }
+        if op == "-" {
+            return ce_float_value(a - b)
+        }
+        if op == "*" {
+            return ce_float_value(a * b)
+        }
+        if op == "/" {
+            return ce_float_value(a / b)
+        }
+        if op == "==" {
+            return ce_bool_value(a == b)
+        }
+        if op == "!=" {
+            return ce_bool_value(a != b)
+        }
+        if op == "<" {
+            return ce_bool_value(a < b)
+        }
+        if op == "<=" {
+            return ce_bool_value(a <= b)
+        }
+        if op == ">" {
+            return ce_bool_value(a > b)
+        }
+        if op == ">=" {
+            return ce_bool_value(a >= b)
+        }
+        ce_mismatch(ev, ast, node, op, l, r)
+        return ce_empty_value()
+    }
+    if l.kind == "bool" and r.kind == "bool" {
+        if op == "==" {
+            return ce_bool_value(l.ce_bool_value == r.ce_bool_value)
+        }
+        if op == "!=" {
+            return ce_bool_value(l.ce_bool_value != r.ce_bool_value)
+        }
+        ce_mismatch(ev, ast, node, op, l, r)
+        return ce_empty_value()
+    }
+    if l.kind == "string" and r.kind == "string" {
+        if op == "+" {
+            return ce_str_value(l.ce_str_value + r.ce_str_value)
+        }
+        if op == "==" {
+            return ce_bool_value(l.ce_str_value == r.ce_str_value)
+        }
+        if op == "!=" {
+            return ce_bool_value(l.ce_str_value != r.ce_str_value)
+        }
+        ce_mismatch(ev, ast, node, op, l, r)
+        return ce_empty_value()
+    }
+    ce_mismatch(ev, ast, node, op, l, r)
+    return ce_empty_value()
+}
+
+fn ce_mismatch(ev: ConstEval, ast: Ast, node: int, op: string, l: EvalValue, r: EvalValue) {
+    ce_err_node(ev, ast, "E0203", "`${op}` cannot be used on ${ce_article(l.kind)} and ${ce_article(r.kind)}", node, "")
+}
+
+fn ce_find_fn(fns: [EvalFn], name: string) -> EvalFn {
+    for one in fns {
+        if one.name == name {
+            return one
+        }
+    }
+    return EvalFn(name: "", ast: Ast())
+}
+
+fn ce_eval_call(ev: ConstEval, node: int, env: [EvalBinding]) -> EvalValue {
+    ast = ev.ast
+    callee = ast.attr_text(node, "callee")
+    def = ce_find_fn(ev.fns, callee)
+    if def.name == "" {
+        if ev.top {
+            ce_err_callee(ev, ast, "E0307", "`${callee}` is not a const function", node, "mark it `const fn` if it only uses scalars, if, while and return")
+        } else {
+            ce_err_callee(ev, ast, "E0424", "`${callee}` is not a const function", node, "a const function may call only other const functions")
+        }
+        return ce_empty_value()
+    }
+    args = ce_call_args(ev, ast, node, def, env)
+    if ev.failed {
+        return ce_empty_value()
+    }
+    return ce_call_fn(ev, def, args, ast, node)
+}
+
+fn ce_arg_value(ast: Ast, arg: int) -> int {
+    for kid in ast.nodes[arg].kids {
+        return kid
+    }
+    return -1
+}
+
+fn ce_call_args(ev: ConstEval, ast: Ast, node: int, def: EvalFn, env: [EvalBinding]) -> [EvalValue] {
+    slots: [EvalValue] = []
+    for p in def.params {
+        slots.add(ce_empty_value())
+    }
+    positional = 0
+    for arg in ast.nodes[node].kids {
+        if ast.nodes[arg].kind != "Arg" {
+            continue
+        }
+        name = ast.attr_text(arg, "name")
+        idx = -1
+        if name != "" {
+            i = 0
+            while i < def.params.len() {
+                if def.params[i].name == name {
+                    idx = i
+                }
+                i += 1
+            }
+            if idx < 0 {
+                ce_push_named(ev.diags, ast, "E0217", "`${def.name}` has no parameter `${name}`", arg, "name_span", "")
+                ev.failed = false
+                return []
+            }
+        } else {
+            idx = positional
+            positional += 1
+            if idx >= def.params.len() {
+                noun = "arguments"
+                if def.params.len() == 1 {
+                    noun = "argument"
+                }
+                ce_err_node(ev, ast, "E0207", "`${def.name}` takes ${def.params.len()} ${noun}, found more", node, "")
+                return []
+            }
+        }
+        if slots[idx].kind != "" {
+            ce_err_node(ev, ast, "E0207", "the argument `${def.params[idx].name}` is given twice", ce_arg_value(ast, arg), "")
+            return []
+        }
+        val = ce_eval_expr(ev, ce_arg_value(ast, arg), env)
+        if ev.failed {
+            return []
+        }
+        want = def.params[idx].kind
+        if val.kind != want {
+            ce_err_node(ev, ast, "E0208", "argument `${def.params[idx].name}` of `${def.name}` should be ${ce_article(want)}, found ${ce_article(val.kind)}", ce_arg_value(ast, arg), "")
+            return []
+        }
+        slots[idx] = val
+    }
+    out: [EvalValue] = []
+    i = 0
+    while i < slots.len() {
+        if slots[i].kind == "" {
+            ce_err_node(ev, ast, "E0207", "`${def.name}` needs an argument for `${def.params[i].name}`", node, "")
+            return []
+        }
+        out.add(slots[i])
+        i += 1
+    }
+    return out
+}
+
+fn ce_call_fn(ev: ConstEval, def: EvalFn, args: [EvalValue], caller_ast: Ast, node: int) -> EvalValue {
+    ev.depth += 1
+    if ev.depth > 64 {
+        ev.depth -= 1
+        ce_err_node(ev, caller_ast, "E0425", "const evaluation of `${def.name}` is nested more than 64 calls deep", node, "remove the recursion or add a base case that returns before the next call")
+        return ce_empty_value()
+    }
+    env: [EvalBinding] = []
+    i = 0
+    while i < def.params.len() {
+        env.add(EvalBinding(name: def.params[i].name, val: args[i]))
+        i += 1
+    }
+    prev_ast = ev.ast
+    top = ev.top
+    ev.ast = def.ast
+    ev.top = false
+    val = ce_empty_value()
+    if def.is_expr_body {
+        kids = def.ast.nodes[def.body].kids
+        if kids.len() > 0 {
+            val = ce_eval_expr(ev, kids[0], env)
+        }
+    } else {
+        out = ce_eval_stmts(ev, def.ast, def.body, env)
+        if not ev.failed {
+            if out.flow == "return" {
+                val = out.value
+            } else if out.flow == "normal" {
+                if out.has_value {
+                    val = out.value
+                } else {
+                    ce_err_span(ev, def.ast, "E0425", "the const function `${def.name}` ended without a value", def.name_start, def.name_end, "add `return` or end the block with an expression")
+                }
+            } else {
+                ce_err_node(ev, caller_ast, "E0424", "`break` or `continue` is outside a loop", node, "")
+            }
+        }
+    }
+    ev.ast = prev_ast
+    ev.top = top
+    ev.depth -= 1
+    if ev.failed {
+        return ce_empty_value()
+    }
+    if val.kind != def.ret {
+        ce_err_node(ev, caller_ast, "E0208", "the const function `${def.name}` should return ${ce_article(def.ret)}, found ${ce_article(val.kind)}", node, "")
+        return ce_empty_value()
+    }
+    return val
+}
+
+fn ce_stmt_anchor(ast: Ast, node: int) -> int {
+    kind = ast.nodes[node].kind
+    if kind == "ExprStmt" {
+        for kid in ast.nodes[node].kids {
+            return kid
+        }
+    }
+    if kind == "If" or kind == "While" {
+        for kid in ast.nodes[node].kids {
+            return kid
+        }
+    }
+    return node
+}
+
+fn ce_stmt_span(ast: Ast, node: int) -> [int] {
+    anchor = ce_stmt_anchor(ast, node)
+    span = ast.attr_span(anchor)
+    if span.len() == 2 {
+        return span
+    }
+    return [0, 0]
+}
+
+fn ce_eval_stmts(ev: ConstEval, ast: Ast, block: int, env: [EvalBinding]) -> EvalResult {
+    last = ce_empty_value()
+    have_last = false
+    for s in ast.nodes[block].kids {
+        if ev.failed {
+            return EvalResult()
+        }
+        span = ce_stmt_span(ast, s)
+        if not ce_tick_span(ev, ast, span) {
+            return EvalResult()
+        }
+        kind = ast.nodes[s].kind
+        if kind == "Assign" {
+            kids = ast.nodes[s].kids
+            if kids.len() == 0 {
+                continue
+            }
+            target = kids[0]
+            if ast.nodes[target].kind != "TargetVar" {
+                ce_not_const_span(ev, ast, span, "this assignment target")
+                return EvalResult()
+            }
+            value_node = kids[kids.len() - 1]
+            val = ce_eval_expr(ev, value_node, env)
+            if ev.failed {
+                return EvalResult()
+            }
+            name = ast.attr_text(target, "name")
+            found = false
+            for b in env {
+                if b.name == name {
+                    b.val = val
+                    found = true
+                }
+            }
+            if not found {
+                env.add(EvalBinding(name: name, val: val))
+            }
+            last = ce_empty_value()
+            have_last = false
+        } else if kind == "ExprStmt" {
+            value_node = ce_stmt_anchor(ast, s)
+            last = ce_eval_expr(ev, value_node, env)
+            have_last = true
+        } else if kind == "If" {
+            out = ce_eval_if(ev, ast, s, env)
+            if ev.failed {
+                return EvalResult()
+            }
+            if out.flow != "normal" {
+                return out
+            }
+            if out.has_value {
+                last = out.value
+                have_last = true
+            }
+        } else if kind == "While" {
+            out = ce_eval_while(ev, ast, s, env)
+            if ev.failed {
+                return EvalResult()
+            }
+            if out.flow != "normal" {
+                return out
+            }
+        } else if kind == "Return" {
+            kids = ast.nodes[s].kids
+            if kids.len() == 0 {
+                ce_err_span(ev, ast, "E0424", "a const function must return a value", span[0], span[1], "")
+                return EvalResult()
+            }
+            val = ce_eval_expr(ev, kids[0], env)
+            if ev.failed {
+                return EvalResult()
+            }
+            return EvalResult(flow: "return", value: val, has_value: true)
+        } else if kind == "Break" {
+            return EvalResult(flow: "break")
+        } else if kind == "Continue" {
+            return EvalResult(flow: "continue")
+        } else {
+            ce_not_const_span(ev, ast, span, "this statement")
+            return EvalResult()
+        }
+    }
+    return EvalResult(flow: "normal", value: last, has_value: have_last)
+}
+
+fn ce_tick_span(ev: ConstEval, ast: Ast, span: [int]) -> bool {
+    ev.steps += 1
+    if ev.steps > 100000 {
+        ce_err_span(ev, ast, "E0425", "constant evaluation ran past its step limit", span[0], span[1], "shorten the loop or split the work into smaller constants")
+        return false
+    }
+    return true
+}
+
+fn ce_not_const_span(ev: ConstEval, ast: Ast, span: [int], what: string) {
+    if ev.top {
+        ce_err_span(ev, ast, "E0307", "a constant must be a plain value or a const fn call", span[0], span[1], "${what} is not available at compile time; use a number, true, false, a string, or a const fn")
+    } else {
+        ce_err_span(ev, ast, "E0424", "${what} is not allowed in a const function", span[0], span[1], "const functions use scalars, if, while, return and calls to other const functions")
+    }
+}
+
+fn ce_eval_if(ev: ConstEval, ast: Ast, node: int, env: [EvalBinding]) -> EvalResult {
+    kids = ast.nodes[node].kids
+    cond = kids[0]
+    c = ce_eval_expr(ev, cond, env)
+    if ev.failed {
+        return EvalResult()
+    }
+    if c.kind != "bool" {
+        ce_err_node(ev, ast, "E0209", "the condition of `if` must be a bool", cond, "")
+        return EvalResult()
+    }
+    if c.ce_bool_value {
+        for kid in kids {
+            if ast.nodes[kid].kind == "Then" {
+                for b in ast.nodes[kid].kids {
+                    return ce_eval_stmts(ev, ast, b, env)
+                }
+            }
+        }
+        return EvalResult()
+    }
+    for kid in kids {
+        if ast.nodes[kid].kind == "Else" {
+            for b in ast.nodes[kid].kids {
+                return ce_eval_stmts(ev, ast, b, env)
+            }
+        }
+    }
+    return EvalResult()
+}
+
+fn ce_eval_while(ev: ConstEval, ast: Ast, node: int, env: [EvalBinding]) -> EvalResult {
+    kids = ast.nodes[node].kids
+    cond = kids[0]
+    body = -1
+    for kid in kids {
+        if ast.nodes[kid].kind == "Block" {
+            body = kid
+        }
+    }
+    while true {
+        if ev.failed {
+            return EvalResult()
+        }
+        if not ce_tick(ev, ast, cond) {
+            return EvalResult()
+        }
+        c = ce_eval_expr(ev, cond, env)
+        if ev.failed {
+            return EvalResult()
+        }
+        if c.kind != "bool" {
+            ce_err_node(ev, ast, "E0209", "the condition of `while` must be a bool", cond, "")
+            return EvalResult()
+        }
+        if not c.ce_bool_value {
+            return EvalResult()
+        }
+        if body >= 0 {
+            out = ce_eval_stmts(ev, ast, body, env)
+            if ev.failed {
+                return EvalResult()
+            }
+            if out.flow == "return" {
+                return out
+            }
+            if out.flow == "break" {
+                return EvalResult()
+            }
+        }
+    }
+    return EvalResult()
+}

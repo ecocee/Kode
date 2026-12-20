@@ -1,0 +1,30 @@
+const fn double(x: int) -> int => x * 2
+
+const fn fact(n: int) -> int {
+    if n <= 1 {
+        return 1
+    }
+    return n * fact(n - 1)
+}
+
+const fn add(a: int, b: int) -> int {
+    while a > 0 {
+        b += 1
+        a -= 1
+    }
+    return b
+}
+
+const fn greet(name: string) -> string => "hi, " + name
+
+const A = double(21)
+const B = fact(6)
+const C = add(3, 4)
+const D = greet("kode")
+const E = 1 + 2 * 3
+
+print(A)
+print(B)
+print(C)
+print(D)
+print(E)

@@ -129,6 +129,9 @@ test in `tests/compile-fail/`, which is the source of truth for the exact messag
 | E0418 | a Git or registry dependency cannot be fetched, its checksum does not match, or its cached checkout was modified |
 | E0419 | a field read on an enum variant without narrowing |
 | E0420 | `==` on an enum with payloads (ADR 0039) |
+| E0424 | operation not allowed in a `const fn` |
+| E0425 | constant evaluation failed: step limit, depth limit or division by zero |
+| E0426 | a `const fn` with type parameters |
 
 ## Warnings
 

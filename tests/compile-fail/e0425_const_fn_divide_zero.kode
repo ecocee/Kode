@@ -1,0 +1,3 @@
+const fn half(x: int) -> int => 1 / x
+
+const A = half(0)

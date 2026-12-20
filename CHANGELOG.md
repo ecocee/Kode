@@ -11,6 +11,7 @@ No unreleased changes.
 
 ### Added
 
+- **Compile-time evaluation (`const fn`).** A free function marked `const fn` is evaluated at compile time for scalar parameters, arithmetic, `if`, `while`, `return` and calls to other `const fn`s (ADR 0061). `const` initialisers now accept arithmetic and `const fn` calls; a step limit and a call-depth limit stop runaway evaluation. New diagnostics `E0424`, `E0425` and `E0426`.
 - **`kode explain E0243`** describes why a channel payload must be sendable.
 - **Git and registry package dependencies.** `kode.toml` accepts
   `utils = { git = "...", rev = "<40-hex commit>" }` or

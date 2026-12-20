@@ -54,6 +54,14 @@ pub class Decls {
         if kind == TokenKind.Interface {
             return shapes().interface_decl(is_pub)
         }
+        if kind == TokenKind.Const and c.peek_at(1) == TokenKind.Fn {
+            c.advance()
+            id = fn_decl(c.at, is_pub, "Fn")
+            if id >= 0 {
+                ast.flag(id, "const", true)
+            }
+            return id
+        }
         if kind == TokenKind.Const {
             return const_decl(is_pub)
         }

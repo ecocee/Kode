@@ -1,0 +1,6 @@
+const fn f() -> int {
+    print("x")
+    return 1
+}
+
+const A = f()
