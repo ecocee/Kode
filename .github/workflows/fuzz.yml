@@ -1,7 +1,14 @@
 name: fuzz
 
 on:
+  push:
+    branches: [main]
   pull_request:
+    paths:
+      - "crates/kode-syntax/**"
+      - "fuzz/**"
+      - "scripts/fuzz-smoke.sh"
+      - ".github/workflows/fuzz.yml"
   # Weekly smoke run. Pull requests get a short budget; scheduled and manual
   # runs use the larger one. Normal PR CI stays fast because this is a separate
   # workflow and only runs the seeded smoke.

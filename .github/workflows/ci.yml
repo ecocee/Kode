@@ -98,11 +98,22 @@ jobs:
     timeout-minutes: 2
     outputs:
       tests: ${{ steps.pick.outputs.tests }}
+      code: ${{ steps.pick.outputs.code }}
+      selfhost: ${{ steps.pick.outputs.selfhost }}
+      installer: ${{ steps.pick.outputs.installer }}
+      heavy: ${{ steps.pick.outputs.heavy }}
     steps:
+      - name: Checkout for PR path detection
+        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full-ci')
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
+        with:
+          fetch-depth: 0
+
       - id: pick
         shell: bash
         env:
           FULL: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
           set -euo pipefail
           linux='{"name":"linux-x86_64","os":"ubuntu-24.04","arch":"x86_64"}'
@@ -112,8 +123,38 @@ jobs:
           macos='{"name":"macos-aarch64","os":"macos-15","arch":"arm64"}'
           if [ "$FULL" = "true" ]; then
             echo "tests=[$linux,$linux_arm,$macos,$windows]" >> "$GITHUB_OUTPUT"
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "selfhost=true" >> "$GITHUB_OUTPUT"
+            echo "installer=true" >> "$GITHUB_OUTPUT"
+            echo "heavy=true" >> "$GITHUB_OUTPUT"
           else
             echo "tests=[$linux,$windows]" >> "$GITHUB_OUTPUT"
+            echo "heavy=false" >> "$GITHUB_OUTPUT"
+            git fetch --no-tags --depth=1 origin "$BASE_REF" || true
+            changed=$(git diff --name-only "origin/${BASE_REF}...HEAD" 2>/dev/null || git diff --name-only HEAD~1..HEAD 2>/dev/null || echo "ALL")
+            code=false
+            selfhost=false
+            installer=false
+            if [ "$changed" = "ALL" ]; then
+              code=true; selfhost=true; installer=true
+            else
+              while IFS= read -r f; do
+                [ -z "$f" ] && continue
+                case "$f" in
+                  *.md|docs/*|LICENSE|TRADEMARKS.md|CODE_OF_CONDUCT.md|SECURITY.md) ;;
+                  *) code=true ;;
+                esac
+                case "$f" in
+                  crates/*|selfhost/*|Cargo.*|scripts/selfhost.sh|.github/workflows/ci.yml) selfhost=true ;;
+                esac
+                case "$f" in
+                  install.*|setup.*|tools/installer/*|.github/workflows/ci.yml) installer=true ;;
+                esac
+              done <<< "$changed"
+            fi
+            echo "code=$code" >> "$GITHUB_OUTPUT"
+            echo "selfhost=$selfhost" >> "$GITHUB_OUTPUT"
+            echo "installer=$installer" >> "$GITHUB_OUTPUT"
           fi
 
   # Build and test only. The release binary, the archive split and the HTTP
@@ -123,6 +164,7 @@ jobs:
   test:
     name: test (${{ matrix.name }})
     needs: platforms
+    if: needs.platforms.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
     # A hang in the compiler must fail the job instead of holding a runner for
     # six hours.
@@ -261,6 +303,8 @@ jobs:
   # must, and a HTTP request against a server that linked only the core half.
   release:
     name: release binary and ELF link checks (linux-x86_64)
+    needs: platforms
+    if: needs.platforms.outputs.heavy == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -383,6 +427,8 @@ jobs:
   # a parity regression the moment it lands, not to test four architectures of it.
   selfhost:
     name: selfhost (stage0 -> stage1 -> parse -> check -> mir -> run -> report -> corpus)
+    needs: platforms
+    if: needs.platforms.outputs.selfhost == 'true'
     runs-on: ubuntu-24.04
     # The port can hang on a program it mis-lowers, so the job has a ceiling
     # rather than the runner's six hours.
@@ -480,6 +526,8 @@ jobs:
   # publishes for that same platform.
   installer:
     name: installer (${{ matrix.platform }})
+    needs: platforms
+    if: needs.platforms.outputs.installer == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 5
     strategy:
@@ -507,6 +555,8 @@ jobs:
   # Covers install, dry run, offline --from/--sums, checksum failure and uninstall.
   installer-unix:
     name: installer (Unix end-to-end, ${{ matrix.platform }})
+    needs: platforms
+    if: needs.platforms.outputs.installer == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     strategy:
@@ -663,6 +713,8 @@ jobs:
   # a custom prefix, the user PATH write, checksum failure, and uninstall.
   installer-powershell:
     name: installer (Windows PowerShell run)
+    needs: platforms
+    if: needs.platforms.outputs.installer == 'true'
     runs-on: windows-latest
     timeout-minutes: 15
     env:
@@ -849,6 +901,8 @@ jobs:
   # parallel so the job adds no serial wall time.
   sanitize:
     name: sanitizer (linux-x86_64, ${{ matrix.sanitizer }})
+    needs: platforms
+    if: needs.platforms.outputs.heavy == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
