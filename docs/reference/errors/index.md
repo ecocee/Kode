@@ -132,6 +132,8 @@ test in `tests/compile-fail/`, which is the source of truth for the exact messag
 | E0424 | operation not allowed in a `const fn` |
 | E0425 | constant evaluation failed: step limit, depth limit or division by zero |
 | E0426 | a `const fn` with type parameters |
+| E0427 | `extern fn` parameter or return type is not int, float or bool |
+| E0428 | `extern fn` name is reserved, duplicated or already used |
 
 ## Warnings
 

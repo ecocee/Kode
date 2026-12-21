@@ -3,7 +3,9 @@ use std::collections::HashSet;
 use kode_diagnostics::Diagnostic;
 use kode_syntax::ast::*;
 
-use super::{Checker, ClassInfo, EnumInfo, FieldInfo, FnSig, IfaceMethod, InterfaceInfo};
+use super::{
+    Checker, ClassInfo, EnumInfo, ExternFnInfo, FieldInfo, FnSig, IfaceMethod, InterfaceInfo,
+};
 use crate::builtins;
 use crate::types::Type;
 
