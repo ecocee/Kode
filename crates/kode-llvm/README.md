@@ -70,6 +70,7 @@ work.
 
 ## Known limits
 
-- Debug info, `-g`, LTO and cross-compilation are not attempted.
+- Debug info is opt-in: `emit_with_debug` adds DWARF line tables (ADR 0063).
+  LTO and inliner tuning are not attempted.
 - The IR is unoptimised before clang; `-O2` does the work.
 - A missing clang is an error with no fallback; the compiler needs LLVM 15+.

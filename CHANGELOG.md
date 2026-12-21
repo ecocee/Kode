@@ -7,6 +7,7 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ### Added
 
+- **Debug info and runtime backtraces (#62).** `kode build`/`kode run` accept `-g`/`--debug-info` (line tables, optimizations kept) and `--debug` (line tables plus skipping MIR optimization). Debug builds print a `backtrace:` with Kode file:line frames on runtime errors; default builds emit the same IR, create no debug sections and keep the short error output. See ADR 0063 and `docs/guides/toolchain.md` for platform notes (macOS uses `.dSYM` + `atos`; Linux uses `addr2line`; Windows prints raw addresses).
 - **C FFI (`extern fn`).** A free declaration `extern fn name(a: int) -> int` calls a C symbol through the C ABI (ADR 0062). The first slice supports `int`, `float`, `bool` and unit; strings, pointers, callbacks and ownership transfer are rejected with E0427. Link libraries with `--link-lib` and `--link-search` on `run` and `build`. New diagnostic E0428 for reserved or duplicate names.
 - **WebAssembly target (preview).** `kode build --target wasm32-wasi prog.kode -o prog.wasm`
   emits a WASI preview 1 command module using the embedded C runtime shim

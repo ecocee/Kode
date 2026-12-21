@@ -180,7 +180,7 @@ with evidence and owners is in [docs/planning/PRODUCTION_READINESS.md](docs/plan
   `{string: int?}` map is still E0219.
 - **Checked integer arithmetic by default.** `+`, `-`, `*` and unary `-` trap
   on overflow; use `wrapping_*` or `saturating_*` for defined behavior.
-- **No C FFI ownership boundary** and no DWARF debug info or backtraces.
+- **Scalar-only C FFI** (`extern fn`) and opt-in debug info/backtraces; pointers, callbacks and foreign ownership are not supported yet.
 - **Self-hosted compiler is front-end only** (lexer through MIR); no code
   generator yet.
 - **Windows is a preview target.** CI builds and smoke-tests it, but released
