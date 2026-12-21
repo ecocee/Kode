@@ -8,13 +8,13 @@ fails CI when active code, docs or installation instructions disagree with it.
 
 | Contract | Source | Current value |
 | --- | --- | --- |
-| Compiler, CLI, standard library and docs | `[workspace.package].version` | `0.3.14` |
+| Compiler, CLI, standard library and docs | `[workspace.package].version` | `0.3.15` |
 | Language version | `[workspace.metadata.kode].language-version` | `0.3` |
 | Language specification | `spec-version` | `0.3` |
 | Runtime ABI | `runtime-abi` | `0006` |
 | Runtime layout tag | `layout-tag-rev` and `layout-tag` | revision `3`, full tag string |
 | Release channel | `release-channel` | `stable` |
-| Latest stable release | `latest-stable` | `0.3.14` |
+| Latest stable release | `latest-stable` | `0.3.15` |
 | Next development target | `development-target` | `0.4.0-alpha` |
 | Minimum package compiler | `minimum-compiler` | `0.3.0` |
 | Tested compiler line | `compatible-range` | `0.3.x` |
@@ -48,11 +48,11 @@ numbers in isolation.
 
 ### Current stable vs development tree
 
-`0.3.14` is the latest stable release and the version in the workspace manifest.
+`0.3.15` is the latest stable release and the version in the workspace manifest.
 The tree also carries fixes and features under `## Unreleased` in
 `CHANGELOG.md`. The next target is `0.4.0-alpha`. A checkout between releases is
 therefore a development tree that still reports its last version; do not add
-unreleased features to the `0.3.14` changelog entry.
+unreleased features to the `0.3.15` changelog entry.
 
 ## Updating a release
 

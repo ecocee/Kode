@@ -171,14 +171,7 @@ pub static STD: &[StdFn] = &[
         false,
         "kode_list_sort_float"
     ),
-    f!(
-        "sort",
-        ListBool,
-        [],
-        T::Unit,
-        false,
-        "kode_list_sort_bool"
-    ),
+    f!("sort", ListBool, [], T::Unit, false, "kode_list_sort_bool"),
     f!("pop", ListAny, [], T::Elem, false, "kode_list_pop"),
     f!("clear", ListAny, [], T::Unit, false, "kode_list_clear"),
     f!(

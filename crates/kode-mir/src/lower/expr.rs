@@ -4,8 +4,8 @@ use kode_sema::Type;
 use kode_syntax::ast::{self, Arg, Expr, ExprKind, InterpPart};
 
 use super::{default_operand, mir_ty, pair_flag, Lowerer, V};
-use crate::lower::data::wide_opt;
 use crate::ir::*;
+use crate::lower::data::wide_opt;
 
 fn mir_binop(op: ast::BinOp) -> BinOp {
     match op {
@@ -1139,7 +1139,13 @@ impl<'a> Lowerer<'a> {
             self.emit(Inst::Call {
                 dst: None,
                 callee: Callee::Std(sig),
-                args: vec![recv_v.op.clone(), idx_v.op.clone(), value_raw, flag_raw, line],
+                args: vec![
+                    recv_v.op.clone(),
+                    idx_v.op.clone(),
+                    value_raw,
+                    flag_raw,
+                    line,
+                ],
             });
             if f.throws {
                 self.error_check();

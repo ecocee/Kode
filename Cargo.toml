@@ -6,7 +6,7 @@ members = ["crates/*"]
 # The single numeric version for the compiler, CLI, standard library and docs.
 # Language, specification, ABI and compatibility versions are separate contracts
 # and live below; see docs/VERSIONING.md and scripts/version.py.
-version = "0.3.14"
+version = "0.3.15"
 edition = "2021"
 rust-version = "1.91"
 license = "Apache-2.0"
@@ -21,7 +21,7 @@ runtime-abi = "0006"
 layout-tag-rev = "3"
 layout-tag = "kode-layout/abi=0006/layout=3/hdr=16/rc=0/kind=8/refmask=16/weakmask=24/weakrc=32/field=40/mask=bitset64/ext=16/list=list-v1/len=16/cap=24/data=32/map=map-v1/mapptr=16"
 release-channel = "stable"
-latest-stable = "0.3.14"
+latest-stable = "0.3.15"
 development-target = "0.4.0-alpha"
 minimum-compiler = "0.3.0"
 compatible-range = "0.3.x"

@@ -5,6 +5,8 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ## Unreleased
 
+## 0.3.15 — 2026-12-21
+
 ### Added
 
 - **Debug info and runtime backtraces (#62).** `kode build`/`kode run` accept `-g`/`--debug-info` (line tables, optimizations kept) and `--debug` (line tables plus skipping MIR optimization). Debug builds print a `backtrace:` with Kode file:line frames on runtime errors; default builds emit the same IR, create no debug sections and keep the short error output. See ADR 0063 and `docs/guides/toolchain.md` for platform notes (macOS uses `.dSYM` + `atos`; Linux uses `addr2line`; Windows prints raw addresses).
