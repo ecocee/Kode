@@ -102,6 +102,7 @@ jobs:
       selfhost: ${{ steps.pick.outputs.selfhost }}
       installer: ${{ steps.pick.outputs.installer }}
       heavy: ${{ steps.pick.outputs.heavy }}
+      sanitizers: ${{ steps.pick.outputs.sanitizers }}
     steps:
       - name: Checkout for PR path detection
         if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full-ci')
@@ -127,9 +128,12 @@ jobs:
             echo "selfhost=true" >> "$GITHUB_OUTPUT"
             echo "installer=true" >> "$GITHUB_OUTPUT"
             echo "heavy=true" >> "$GITHUB_OUTPUT"
+            echo 'sanitizers=["address","undefined","thread"]' >> "$GITHUB_OUTPUT"
           else
             echo "tests=[$linux,$windows]" >> "$GITHUB_OUTPUT"
             echo "heavy=false" >> "$GITHUB_OUTPUT"
+            # AddressSanitizer is a required check on every pull request.
+            echo 'sanitizers=["address"]' >> "$GITHUB_OUTPUT"
             git fetch --no-tags --depth=1 origin "$BASE_REF" || true
             changed=$(git diff --name-only "origin/${BASE_REF}...HEAD" 2>/dev/null || git diff --name-only HEAD~1..HEAD 2>/dev/null || echo "ALL")
             code=false
@@ -897,18 +901,18 @@ jobs:
 
   # Sanitizer smoke tests: build generated programs with a sanitizer and run
   # the conformance suite. Linux only; the runtime is built normally so its
-  # allocations are still tracked by the sanitizer. ASan, UBSan and TSan run in
-  # parallel so the job adds no serial wall time.
+  # allocations are still tracked by the sanitizer. ASan is a required check on
+  # every pull request. UBSan and TSan join it on `main`, manual runs and the
+  # `full-ci` label; all three run in parallel so the job adds no serial wall time.
   sanitize:
     name: sanitizer (linux-x86_64, ${{ matrix.sanitizer }})
     needs: platforms
-    if: needs.platforms.outputs.heavy == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        sanitizer: [address, undefined, thread]
+        sanitizer: ${{ fromJSON(needs.platforms.outputs.sanitizers) }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
       - name: Install Rust
