@@ -227,7 +227,7 @@ serve_tls(8443, "server.der", "server-key.der", routes)
 `serve_tls(port, certificate, private_key, handler)` is `serve` over HTTPS; the last argument is
 a handler function or a `Router`, exactly as above. Both files are **DER, not PEM**:
 
-```
+```bash
 openssl x509 -in server.crt -outform der -out server.der
 openssl pkcs8 -topk8 -nocrypt -in server.key -outform der -out server-key.der
 ```

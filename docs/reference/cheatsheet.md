@@ -204,7 +204,7 @@ v = might_fail() catch e { -1 }         // handle one expression
 
 ## Commands
 
-```
+```bash
 kode run app.kode            # compile and run
 kode check app.kode          # type check only, --format=json for editors
 kode build app.kode          # a standalone native binary
@@ -311,7 +311,7 @@ pg.close(db)
 
 ## Project layout
 
-```
+```text
 kode.toml                    # [package] and [dependencies] with path, git+rev or registry+version
 src/main.kode                # the program
 import "lib/util"            # another file in this package
