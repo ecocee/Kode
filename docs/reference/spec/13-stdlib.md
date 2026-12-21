@@ -74,7 +74,7 @@ directory, and a program calls it again for each directory it wants to enter, so
 decides where to stop. `is_file` and `is_dir` read the path without following a
 symbolic link, so a scan cannot loop on a link that points at its own parent.
 
-```
+```kode
 fn walk(dir: string) {
     for path in read_dir(dir) {
         if is_dir(path) {
@@ -93,7 +93,7 @@ binary files before it descends.
 
 The library is also reachable with Python-style names:
 
-```
+```kode skip
 data = json.parse(text)
 print(json.stringify(data))
 
@@ -129,7 +129,7 @@ value otherwise.
 Some of the library is ordinary Kode source under `std/` (ADR 0056). Import it
 with the normal path form; there is no new syntax:
 
-```
+```kode
 import "std/math"
 print(clamp(5.0, 0.0, 3.0))       // 3.0
 
@@ -176,7 +176,7 @@ a `.zip` plus a standalone `.exe` on Windows. Downloads are checksummed.
 
 ## Web server
 
-```
+```kode
 fn handle(method: string, path: string, body: string) -> string {
     if path == "/hello" { return "Hello from Kode" }
     throw Error(message: "not found", code: 404)
@@ -193,7 +193,7 @@ and `curl localhost:8080/hello`.
 
 For an API, `Router()` with `Request` and `Response` reads like Express or FastAPI:
 
-```
+```kode
 fn get_user(req: Request) -> Response {
     user = json_obj()
     user["id"] = json_int(req.params["id"].to_int())
@@ -227,7 +227,7 @@ serve_tls(8443, "server.der", "server-key.der", routes)
 `serve_tls(port, certificate, private_key, handler)` is `serve` over HTTPS; the last argument is
 a handler function or a `Router`, exactly as above. Both files are **DER, not PEM**:
 
-```
+```bash
 openssl x509 -in server.crt -outform der -out server.der
 openssl pkcs8 -topk8 -nocrypt -in server.key -outform der -out server-key.der
 ```
@@ -249,7 +249,7 @@ Try it: `kode run examples/web/api.kode -- 8080`, then `curl localhost:8080/user
 
 ## JSON
 
-```
+```kode
 doc = json_parse("{\"name\":\"Asha\",\"tags\":[\"ai\"]}")
 print(doc["name"].as_string())
 print(doc["tags"][0].as_string())
@@ -276,7 +276,7 @@ is predictable. Integers must fit in `int`; floats must be finite. Nesting is li
 
 ## HTTP client
 
-```
+```kode
 r = http_get("http://localhost:8080/hello")
 print(r.status, r.headers["content-type"], r.body)
 

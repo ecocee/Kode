@@ -13,6 +13,11 @@ Fence info strings control the mode:
     ```kode skip       not validated (snippets, proposed APIs, external deps)
 
 A block whose first non-blank line is `// skip-doc` is also skipped.
+
+Every fenced block under docs/reference/ must have an info string. Tag Kode
+examples with `kode` or `kode skip`, and non-Kode examples with their language
+(for example `bash` or `text`). An untagged block fails the check so a copied
+example cannot silently bypass validation.
 """
 
 from __future__ import annotations
@@ -26,6 +31,7 @@ from pathlib import Path
 
 FENCE = re.compile(r"^```kode\b(.*)$")
 BLOCK = re.compile(r"^```kode\b([^\n]*)\n(.*?)^```", re.MULTILINE | re.DOTALL)
+FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 
 
 def tracked_markdown() -> list[Path]:
@@ -54,6 +60,29 @@ def kode_bin() -> str:
     return str(Path("target") / "debug" / "kode")
 
 
+def untagged_reference_blocks(path: Path, text: str) -> list[int]:
+    """Line numbers of fenced blocks without an info string under docs/reference/."""
+    if path.parts[:2] != ("docs", "reference"):
+        return []
+    lines = text.splitlines()
+    found: list[int] = []
+    i = 0
+    while i < len(lines):
+        match = FENCE_OPEN.match(lines[i])
+        if not match:
+            i += 1
+            continue
+        marker = match.group(1)
+        if not match.group(2).strip():
+            found.append(i + 1)
+        close = re.compile(r"^ {0,3}" + re.escape(marker[0]) + "{" + str(len(marker)) + r",}\s*$")
+        i += 1
+        while i < len(lines) and not close.match(lines[i]):
+            i += 1
+        i += 1
+    return found
+
+
 def main() -> int:
     root = Path(__file__).resolve().parent.parent
     os.chdir(root)
@@ -63,6 +92,11 @@ def main() -> int:
     skipped = 0
     for path in tracked_markdown():
         text = path.read_text(encoding="utf-8", errors="replace")
+        for line in untagged_reference_blocks(path, text):
+            failures.append(
+                f"{path}:{line}: untagged fenced block in docs/reference/ "
+                "(tag it `kode`, `kode skip`, or the language)"
+            )
         for match in BLOCK.finditer(text):
             info = match.group(1).strip()
             code = match.group(2)

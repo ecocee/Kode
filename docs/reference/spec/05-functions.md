@@ -1,13 +1,13 @@
 # 5. Functions
 
-```
+```kode
 fn add(a: int, b: int) -> int {
     return a + b
 }
 
-fn square(x: int) -> int => x * x      # one expression
+fn square(x: int) -> int => x * x      // one expression
 
-fn log(msg: string) {                  # returns nothing: no `->`
+fn log(msg: string) {                  // returns nothing: no `->`
     print("log:", msg)
 }
 ```
@@ -27,7 +27,7 @@ fn log(msg: string) {                  # returns nothing: no `->`
 
 ## Function values and closures
 
-```
+```kode
 fn double(n: int) -> int => n * 2
 
 fn apply(f: fn(int) -> int, n: int) -> int {
@@ -35,12 +35,12 @@ fn apply(f: fn(int) -> int, n: int) -> int {
 }
 
 f = double
-print(f(21))                 # 42
-print(apply(double, 5))      # 10
+print(f(21))                 // 42
+print(apply(double, 5))      // 10
 
-add = |x: int| x + 10        # a closure
-print(add(5))                # 15
-print(apply(|x: int| x * x, 7))   # 49
+add = |x: int| x + 10        // a closure
+print(add(5))                // 15
+print(apply(|x: int| x * x, 7))   // 49
 ```
 
 - A function type is written `fn(int) -> int`; `fn()` takes no arguments.
@@ -60,10 +60,10 @@ print(apply(|x: int| x * x, 7))   # 49
 
 ## C functions (`extern fn`)
 
-```
+```kode
 extern fn llabs(x: int) -> int
 
-print(llabs(-5))              # 5
+print(llabs(-5))              // 5
 ```
 
 - `extern fn` declares a C symbol with no body (ADR 0062). `extern` is a keyword only before `fn`.
@@ -75,7 +75,7 @@ print(llabs(-5))              # 5
 
 ## Generic functions
 
-```
+```kode
 fn first<T>(xs: [T]) -> T {
     return xs[0]
 }
@@ -84,10 +84,10 @@ fn pair<T>(a: T, b: T) -> [T] => [a, b]
 
 fn apply_all<T, U>(xs: [T], f: fn(T) -> U) -> [U] => xs.map(f)
 
-print(first([10, 20, 30]))                        # 10
-print(first(["a", "b"]))                          # a
-print(pair(1, 2)[1])                              # 2
-print(apply_all([1, 2], |n: int| "n${n}")[0])     # n1
+print(first([10, 20, 30]))                        // 10
+print(first(["a", "b"]))                          // a
+print(pair(1, 2)[1])                              // 2
+print(apply_all([1, 2], |n: int| "n${n}")[0])     // n1
 ```
 
 - A function declares its type parameters after its name: `fn name<T, U>(...)`.

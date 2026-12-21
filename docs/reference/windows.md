@@ -18,7 +18,7 @@ start: a C toolchain and linker, no Visual Studio project files.
 The linker settings live in `crates/kode-link/src/link.rs`
 (`platform_args`), and the driver can be overridden:
 
-```
+```bash
 KODE_CC=C:\msys64\mingw64\bin\gcc.exe kode build hello.kode
 ```
 
@@ -60,7 +60,7 @@ remaining blocker is the Windows COFF sysroot pack for `lld-link`. See
    builds a runtime MinGW cannot link: it references MSVC-only symbols such as
    `__chkstk` and `__CxxFrameHandler3`.
 
-   ```
+   ```bash
    rustup toolchain install stable-x86_64-pc-windows-gnu
    rustup default stable-x86_64-pc-windows-gnu
    ```

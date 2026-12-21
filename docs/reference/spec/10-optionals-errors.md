@@ -2,7 +2,7 @@
 
 ## Optionals
 
-```
+```kode
 class User {
     name: string
     nickname: string? = none
@@ -10,8 +10,8 @@ class User {
 
 u: User? = none
 print(u == none)
-name = u?.name ?? "guest"       # ?. stops at none, ?? gives a default
-first = u!                       # stop with an error if it is none
+name = u?.name ?? "guest"       // ?. stops at none, ?? gives a default
+first = u!                       // stop with an error if it is none
 ```
 
 - `T?` can hold a value of type `T` or `none`. It works for `string`, lists, maps, classes,
@@ -33,21 +33,21 @@ first = u!                       # stop with an error if it is none
   optional-number field when the object itself may be none.
 - `"${x}"` and `print(x)` on an optional number write the number or `none`.
 
-```
+```kode
 n: int? = none
 n = 5
 print(n ?? 0, n == none, n! + 1)
 if n != none {
-    print(n * 2)          # narrowed to int inside the branch
+    print(n * 2)          // narrowed to int inside the branch
 }
 ```
 
 ## Errors
 
-```
+```kode
 fn parse(s: string) -> int {
     if s == "bad" {
-        throw "not a number: ${s}"                # short for Error(message: ...)
+        throw "not a number: ${s}"                // short for Error(message: ...)
     }
     if s == "neg" {
         throw Error(message: "negative", code: 7)
@@ -55,17 +55,17 @@ fn parse(s: string) -> int {
     return 42
 }
 
-v = parse("bad") catch e {          # handle one expression
+v = parse("bad") catch e {          // handle one expression
     print(e.message)
-    -1                              # the value of the catch block
+    -1                              // the value of the catch block
 }
 
-try {                               # handle a block
+try {                               // handle a block
     parse("bad")
 } catch err {
     print(err.message, err.code)
 } finally {
-    print("done")                  # runs on both paths
+    print("done")                  // runs on both paths
 }
 ```
 

@@ -2,9 +2,9 @@
 
 Strings are immutable and reference counted. There is no garbage collector and no manual freeing.
 
-```
-s = "Hello" + ", " + name           # new string
-t = "${s} (${len(s)} chars)"         # interpolation
+```kode skip
+s = "Hello" + ", " + name           // new string
+t = "${s} (${len(s)} chars)"         // interpolation
 ```
 
 - `len(s)` counts characters, not bytes.

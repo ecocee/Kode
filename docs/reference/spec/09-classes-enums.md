@@ -1,24 +1,24 @@
 # 9. Classes, enums and match
 
-```
+```kode
 class Account {
     owner: string
-    balance: int = 0                 # default value
+    balance: int = 0                 // default value
     tags: [string] = []
 
     fn deposit(amount: int) {
-        balance += amount            # fields are used by their plain name
+        balance += amount            // fields are used by their plain name
     }
 
     fn summary() -> string => "${owner}: ${balance}"
 }
 
-acct = Account(owner: "Asha")        # named arguments
-b = Account("Maya", 7)               # positional also works, in field order
+acct = Account(owner: "Asha")        // named arguments
+b = Account("Maya", 7)               // positional also works, in field order
 acct.deposit(50)
 acct.balance = 10
 print(acct.summary())
-other = acct                         # the same object, not a copy
+other = acct                         // the same object, not a copy
 ```
 
 - A class is a reference type: `other = acct` shares one object. Objects are freed when the last reference goes.
@@ -38,12 +38,12 @@ other = acct                         # the same object, not a copy
 
 ## Enums and match
 
-```
+```kode
 enum Color { Red, Green, Blue }
 
 c = Color.Green
-print(c)                     # Color.Green
-print("c is ${c}")           # c is Color.Green
+print(c)                     // Color.Green
+print("c is ${c}")           // c is Color.Green
 match c {
     Color.Red => print("red")
     Color.Green => {

@@ -1,21 +1,21 @@
 # 12. Tasks (concurrency)
 
-```
+```kode skip
 fn work(n: int) -> int {
     total = 0
     for i in 0..n { total += i }
     return total
 }
 
-t = spawn work(1000)            # starts a task on its own thread, gives a Task<int>
-print(await t)                  # waits and gives the result
+t = spawn work(1000)            // starts a task on its own thread, gives a Task<int>
+print(await t)                  // waits and gives the result
 
 tasks: [Task<int>] = []
 for i in 1..=4 { tasks.add(spawn work(i * 10)) }
 sum = 0
 for t in tasks { sum += await t }
 
-r = await spawn fails() catch e { -1 }     # an error inside a task is raised by `await`
+r = await spawn fails() catch e { -1 }     // an error inside a task is raised by `await`
 ```
 
 - `spawn f(args)` needs one of your functions. Its parameters can only be `int`, `float`, `bool`,
@@ -34,7 +34,7 @@ r = await spawn fails() catch e { -1 }     # an error inside a task is raised by
 
 ## Channels
 
-```
+```kode
 jobs: Channel<int> = channel()
 done: Channel<string> = channel()
 
@@ -49,7 +49,7 @@ t = spawn produce(jobs, done)
 
 sum = 0
 for i in 0..5 {
-    sum += recv(jobs)      # waits until a value is there
+    sum += recv(jobs)      // waits until a value is there
 }
 print(recv(done))
 await t
