@@ -60,10 +60,10 @@ print(apply(|x: int| x * x, 7))   // 49
 
 ## C functions (`extern fn`)
 
-```
+```kode
 extern fn llabs(x: int) -> int
 
-print(llabs(-5))              # 5
+print(llabs(-5))              // 5
 ```
 
 - `extern fn` declares a C symbol with no body (ADR 0062). `extern` is a keyword only before `fn`.

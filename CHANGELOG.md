@@ -18,7 +18,7 @@ language: a patch release fixes bugs, a minor release may add syntax.
 ### Fixed
 
 - **The cheat sheet and spec examples are checked.** Their code blocks are now
-  tagged `kode`, so `scripts/check-doc-examples.py` checks 49 blocks instead of
+  tagged `kode`, so `scripts/check-doc-examples.py` checks 50 blocks instead of
   17; fragments that need surrounding code are tagged `kode skip`. The `# ...`
   notes in those examples are now `//` comments, so a copied example compiles,
   and the cheat sheet no longer declares `n` twice (E0313).
