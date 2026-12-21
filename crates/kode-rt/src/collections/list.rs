@@ -436,6 +436,36 @@ pub unsafe extern "C" fn kode_list_slice_wide(p: *mut Header, start: i64, end: i
     out
 }
 
+unsafe fn box_wide_pair(value: i64, flag: i64) -> *mut Header {
+    let p = crate::core::object::kode_obj_new(2, 0);
+    *((p as *mut i64).add(5)) = value;
+    *((p as *mut u8).add(48)) = if flag != 0 { 1 } else { 0 };
+    p
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn kode_list_insert_wide(
+    p: *mut Header,
+    idx: i64,
+    value: i64,
+    flag: i64,
+    line: i64,
+) {
+    let r = Raw(p);
+    let len = *r.len();
+    if idx < 0 || idx > len {
+        crate::core::error::throw_msg(&format!(
+            "insert index {idx} is out of range (length {len}) at line {line}"
+        ));
+        return;
+    }
+    r.with_vec(|v| {
+        let pos = (idx as usize) * 2;
+        v.insert(pos, value as u64);
+        v.insert(pos + 1, flag as u64);
+    });
+}
+
 // ---- library functions for lists ----
 
 /// # Safety
@@ -468,6 +498,16 @@ pub unsafe extern "C" fn kode_list_sort_int(p: *mut Header) {
 }
 
 /// # Safety
+/// `p` must be a packed list of bools.
+#[no_mangle]
+pub unsafe extern "C" fn kode_list_sort_bool(p: *mut Header) {
+    let r = Raw(p);
+    let len = *r.len() as usize;
+    let bytes = std::slice::from_raw_parts_mut(*r.ptr() as *mut u8, len);
+    bytes.sort();
+}
+
+/// # Safety
 /// `p` must be a list of floats.
 #[no_mangle]
 pub unsafe extern "C" fn kode_list_sort_float(p: *mut Header) {
@@ -492,6 +532,32 @@ pub unsafe extern "C" fn kode_list_sort_str(p: *mut Header) {
 #[no_mangle]
 pub unsafe extern "C" fn kode_list_pop(p: *mut Header) -> i64 {
     let r = Raw(p);
+    if (*p).kind & PACKED1 != 0 {
+        if *r.len() == 0 {
+            fatal("pop from an empty list");
+        }
+        let mut v = ManuallyDrop::new(Vec::from_raw_parts(
+            *r.ptr() as *mut u8,
+            *r.len() as usize,
+            *r.cap() as usize,
+        ));
+        let b = v.pop().unwrap_or(0);
+        *r.ptr() = v.as_mut_ptr() as *mut u64;
+        *r.len() = v.len() as i64;
+        *r.cap() = v.capacity() as i64;
+        return b as i64;
+    }
+    if (*p).kind & WIDE != 0 {
+        if *r.len() == 0 {
+            fatal("pop from an empty list");
+        }
+        let (value, flag) = r.with_vec(|v| {
+            let f = v.pop().unwrap_or(0);
+            let val = v.pop().unwrap_or(0);
+            (val, f)
+        });
+        return box_wide_pair(value as i64, flag as i64) as i64;
+    }
     if *r.len() == 0 {
         fatal("pop from an empty list");
     }
@@ -503,6 +569,20 @@ pub unsafe extern "C" fn kode_list_pop(p: *mut Header) -> i64 {
 #[no_mangle]
 pub unsafe extern "C" fn kode_list_clear(p: *mut Header) {
     let r = Raw(p);
+    if (*p).kind & PACKED1 != 0 {
+        let v = Vec::from_raw_parts(*r.ptr() as *mut u8, *r.len() as usize, *r.cap() as usize);
+        drop(v);
+        let mut empty = ManuallyDrop::new(Vec::<u8>::new());
+        *r.ptr() = empty.as_mut_ptr() as *mut u64;
+        *r.len() = 0;
+        *r.cap() = 0;
+        return;
+    }
+    if (*p).kind & WIDE != 0 {
+        let old: Vec<u64> = r.with_vec(std::mem::take);
+        drop(old);
+        return;
+    }
     let refs = r.is_refs();
     let old: Vec<u64> = r.with_vec(std::mem::take);
     if refs {
@@ -577,12 +657,55 @@ pub unsafe extern "C" fn kode_list_index_str(p: *mut Header, v: *const Header) -
         .unwrap_or(-1)
 }
 
+/// # Safety
+/// `p` must be a packed list of bools.
+#[no_mangle]
+pub unsafe extern "C" fn kode_list_contains_bool(p: *mut Header, v: i64) -> i64 {
+    let r = Raw(p);
+    let len = *r.len() as usize;
+    let bytes = std::slice::from_raw_parts(*r.ptr() as *const u8, len);
+    bytes.iter().any(|b| (*b != 0) == (v != 0)) as i64
+}
+
+/// # Safety
+/// `p` must be a packed list of bools.
+#[no_mangle]
+pub unsafe extern "C" fn kode_list_index_bool(p: *mut Header, v: i64) -> i64 {
+    let r = Raw(p);
+    let len = *r.len() as usize;
+    let bytes = std::slice::from_raw_parts(*r.ptr() as *const u8, len);
+    bytes
+        .iter()
+        .position(|b| (*b != 0) == (v != 0))
+        .map(|i| i as i64)
+        .unwrap_or(-1)
+}
+
 /// Reverse in place. Ownership does not change, so nothing is retained or released.
 ///
 /// # Safety
 /// `p` must be a list that is not packed.
 #[no_mangle]
 pub unsafe extern "C" fn kode_list_reverse(p: *mut Header) {
+    let r = Raw(p);
+    if (*p).kind & PACKED1 != 0 {
+        let len = *r.len() as usize;
+        let bytes = std::slice::from_raw_parts_mut(*r.ptr() as *mut u8, len);
+        bytes.reverse();
+        return;
+    }
+    if (*p).kind & WIDE != 0 {
+        let len = *r.len() as usize;
+        r.with_vec(|v| {
+            for i in 0..len / 2 {
+                let l = i * 2;
+                let rr = (len - 1 - i) * 2;
+                v.swap(l, rr);
+                v.swap(l + 1, rr + 1);
+            }
+        });
+        return;
+    }
     items_mut(p).reverse();
 }
 
@@ -593,6 +716,29 @@ pub unsafe extern "C" fn kode_list_reverse(p: *mut Header) {
 #[no_mangle]
 pub unsafe extern "C" fn kode_list_insert(p: *mut Header, idx: i64, raw: i64, line: i64) {
     let r = Raw(p);
+    if (*p).kind & WIDE != 0 {
+        kode_list_insert_wide(p, idx, raw, 1, line);
+        return;
+    }
+    if (*p).kind & PACKED1 != 0 {
+        let len = *r.len();
+        if idx < 0 || idx > len {
+            crate::core::error::throw_msg(&format!(
+                "insert index {idx} is out of range (length {len}) at line {line}"
+            ));
+            return;
+        }
+        let mut v = ManuallyDrop::new(Vec::from_raw_parts(
+            *r.ptr() as *mut u8,
+            *r.len() as usize,
+            *r.cap() as usize,
+        ));
+        v.insert(idx as usize, raw as u8);
+        *r.ptr() = v.as_mut_ptr() as *mut u64;
+        *r.len() = v.len() as i64;
+        *r.cap() = v.capacity() as i64;
+        return;
+    }
     let len = *r.len();
     if idx < 0 || idx > len {
         crate::core::error::throw_msg(&format!(
@@ -613,6 +759,40 @@ pub unsafe extern "C" fn kode_list_insert(p: *mut Header, idx: i64, raw: i64, li
 #[no_mangle]
 pub unsafe extern "C" fn kode_list_remove_at(p: *mut Header, idx: i64, line: i64) {
     let r = Raw(p);
+    if (*p).kind & PACKED1 != 0 {
+        let len = *r.len();
+        if idx < 0 || idx >= len {
+            crate::core::error::throw_msg(&format!(
+                "remove index {idx} is out of range (length {len}) at line {line}"
+            ));
+            return;
+        }
+        let mut v = ManuallyDrop::new(Vec::from_raw_parts(
+            *r.ptr() as *mut u8,
+            *r.len() as usize,
+            *r.cap() as usize,
+        ));
+        v.remove(idx as usize);
+        *r.ptr() = v.as_mut_ptr() as *mut u64;
+        *r.len() = v.len() as i64;
+        *r.cap() = v.capacity() as i64;
+        return;
+    }
+    if (*p).kind & WIDE != 0 {
+        let len = *r.len();
+        if idx < 0 || idx >= len {
+            crate::core::error::throw_msg(&format!(
+                "remove index {idx} is out of range (length {len}) at line {line}"
+            ));
+            return;
+        }
+        r.with_vec(|v| {
+            let pos = idx as usize * 2;
+            v.remove(pos + 1);
+            v.remove(pos);
+        });
+        return;
+    }
     let len = *r.len();
     if idx < 0 || idx >= len {
         crate::core::error::throw_msg(&format!(
@@ -635,6 +815,21 @@ pub unsafe extern "C" fn kode_list_remove_at(p: *mut Header, idx: i64, line: i64
 #[no_mangle]
 pub unsafe extern "C" fn kode_list_first(p: *mut Header) -> i64 {
     let r = Raw(p);
+    if (*p).kind & PACKED1 != 0 {
+        if *r.len() == 0 {
+            crate::core::error::throw_msg("`first()` on an empty list");
+            return 0;
+        }
+        return *(*r.ptr() as *const u8) as i64;
+    }
+    if (*p).kind & WIDE != 0 {
+        if *r.len() == 0 {
+            crate::core::error::throw_msg("`first()` on an empty list");
+            return 0;
+        }
+        let base = *r.ptr();
+        return box_wide_pair(*base as i64, *base.add(1) as i64) as i64;
+    }
     if *r.len() == 0 {
         crate::core::error::throw_msg("`first()` on an empty list");
         return 0;
@@ -653,6 +848,24 @@ pub unsafe extern "C" fn kode_list_first(p: *mut Header) -> i64 {
 #[no_mangle]
 pub unsafe extern "C" fn kode_list_last(p: *mut Header) -> i64 {
     let r = Raw(p);
+    if (*p).kind & PACKED1 != 0 {
+        let len = *r.len();
+        if len == 0 {
+            crate::core::error::throw_msg("`last()` on an empty list");
+            return 0;
+        }
+        return *(*r.ptr() as *const u8).add(len as usize - 1) as i64;
+    }
+    if (*p).kind & WIDE != 0 {
+        let len = *r.len();
+        if len == 0 {
+            crate::core::error::throw_msg("`last()` on an empty list");
+            return 0;
+        }
+        let base = *r.ptr();
+        let idx = len as usize - 1;
+        return box_wide_pair(*base.add(idx * 2) as i64, *base.add(idx * 2 + 1) as i64) as i64;
+    }
     let len = *r.len();
     if len == 0 {
         crate::core::error::throw_msg("`last()` on an empty list");

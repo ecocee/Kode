@@ -83,3 +83,4 @@ the tests instead of repeating them.
 | 0061 | Compile-time functions |
 | 0062 | C FFI boundary (`extern fn`) |
 | 0064 | WebAssembly (wasm32-wasi) target |
+| 0065 | List methods on packed and wide lists |

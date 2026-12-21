@@ -12,7 +12,8 @@ pub enum Recv {
     ListStr,
     ListInt,
     ListFloat,
-    /// any list except `[bool]`
+    ListBool,
+    /// any list, including packed and wide lists
     ListAny,
     Map,
     /// the built-in dynamic JSON value
@@ -170,6 +171,7 @@ pub static STD: &[StdFn] = &[
         false,
         "kode_list_sort_float"
     ),
+    f!("sort", ListBool, [], T::Unit, false, "kode_list_sort_bool"),
     f!("pop", ListAny, [], T::Elem, false, "kode_list_pop"),
     f!("clear", ListAny, [], T::Unit, false, "kode_list_clear"),
     f!(
@@ -197,6 +199,14 @@ pub static STD: &[StdFn] = &[
         "kode_list_contains_float"
     ),
     f!(
+        "contains",
+        ListBool,
+        [T::Bool],
+        T::Bool,
+        false,
+        "kode_list_contains_bool"
+    ),
+    f!(
         "index_of",
         ListStr,
         [T::Str],
@@ -219,6 +229,14 @@ pub static STD: &[StdFn] = &[
         T::Int,
         false,
         "kode_list_index_float"
+    ),
+    f!(
+        "index_of",
+        ListBool,
+        [T::Bool],
+        T::Int,
+        false,
+        "kode_list_index_bool"
     ),
     f!("reverse", ListAny, [], T::Unit, false, "kode_list_reverse"),
     f!(
@@ -647,7 +665,7 @@ fn recvs_of(t: &Type) -> Vec<Recv> {
             Type::Str => vec![ListStr, ListAny],
             Type::Int => vec![ListInt, ListAny],
             Type::Float => vec![ListFloat, ListAny],
-            Type::Bool => vec![],
+            Type::Bool => vec![ListBool, ListAny],
             _ => vec![ListAny],
         },
         Type::Map(_) => vec![Map],

@@ -5,6 +5,7 @@ use kode_syntax::ast::{self, Arg, Expr, ExprKind, InterpPart};
 
 use super::{default_operand, mir_ty, pair_flag, Lowerer, V};
 use crate::ir::*;
+use crate::lower::data::wide_opt;
 
 fn mir_binop(op: ast::BinOp) -> BinOp {
     match op {
@@ -1111,6 +1112,49 @@ impl<'a> Lowerer<'a> {
             Some(Type::List(el)) => Some(el),
             _ => None,
         };
+        let wide_elem = matches!(recv_type, Some(Type::List(el)) if wide_opt(el));
+        if wide_elem && f.name == "insert" {
+            let recv_v = recv.map(|r| self.expr(r)).expect("insert has a receiver");
+            let idx_v = self.expr(&args[0].value);
+            let val_v = self.expr(&args[1].value);
+            let scalar = match elem {
+                Some(Type::Opt(i)) => i.as_ref().clone(),
+                _ => unreachable!("checked: a wide list insert"),
+            };
+            let scalar_ty = self.mty(&scalar);
+            let flag = pair_flag(&val_v);
+            let value = if matches!(val_v.op, Operand::NullRef) {
+                default_operand(scalar_ty)
+            } else {
+                val_v.op.clone()
+            };
+            let value_raw = self.raw_value(value, &scalar);
+            let flag_raw = self.raw_value(flag, &Type::Bool);
+            let line = Operand::Int(self.cur_line as i64);
+            let sig = self.std_sig(
+                "kode_list_insert_wide",
+                vec![Ty::Ref, Ty::Int, Ty::Int, Ty::Int, Ty::Int],
+                Ty::Unit,
+            );
+            self.emit(Inst::Call {
+                dst: None,
+                callee: Callee::Std(sig),
+                args: vec![
+                    recv_v.op.clone(),
+                    idx_v.op.clone(),
+                    value_raw,
+                    flag_raw,
+                    line,
+                ],
+            });
+            if f.throws {
+                self.error_check();
+            }
+            self.release_if_owned(recv_v);
+            self.release_if_owned(idx_v);
+            self.release_if_owned(val_v);
+            return V::unit();
+        }
         let mut vals: Vec<V> = Vec::new();
         let mut ptys: Vec<Ty> = Vec::new();
         if let Some(r) = recv {
@@ -1135,13 +1179,23 @@ impl<'a> Lowerer<'a> {
             vals.push(v);
             ptys.push(self.std_ty(*p, elem));
         }
-        let rty = self.std_ty(f.ret, elem);
+        if f.name == "insert" || f.name == "remove_at" {
+            ptys.push(Ty::Int);
+        }
+        let rty = if wide_elem && f.ret == StdTy::Elem {
+            Ty::Ref
+        } else {
+            self.std_ty(f.ret, elem)
+        };
         // a float item comes back from the runtime as raw bits
         let float_item = f.ret == StdTy::Elem && rty == Ty::Float;
         let sig_ret = if float_item { Ty::Int } else { rty };
         let sig = self.std_sig(f.sym, ptys, sig_ret);
         let dst = (sig_ret != Ty::Unit).then(|| self.new_temp(sig_ret));
-        let ops: Vec<Operand> = vals.iter().map(|v| v.op.clone()).collect();
+        let mut ops: Vec<Operand> = vals.iter().map(|v| v.op.clone()).collect();
+        if f.name == "insert" || f.name == "remove_at" {
+            ops.push(Operand::Int(self.cur_line as i64));
+        }
         self.emit(Inst::Call {
             dst,
             callee: Callee::Std(sig),
@@ -1162,6 +1216,49 @@ impl<'a> Lowerer<'a> {
                 return v;
             }
             return V::val(Operand::NullRef);
+        }
+        if wide_elem && f.ret == StdTy::Elem {
+            if let Some(d) = dst {
+                let raw_val = self.new_temp(Ty::Int);
+                self.emit(Inst::Load {
+                    dst: raw_val,
+                    base: Operand::Local(d),
+                    offset: 40,
+                    ty: Ty::Int,
+                });
+                let flag = self.new_temp(Ty::Bool);
+                self.emit(Inst::Load {
+                    dst: flag,
+                    base: Operand::Local(d),
+                    offset: 48,
+                    ty: Ty::Bool,
+                });
+                self.emit(Inst::Release(Operand::Local(d)));
+                let scalar_ty = match elem {
+                    Some(Type::Opt(i)) => self.mty(i),
+                    _ => Ty::Int,
+                };
+                let value = match scalar_ty {
+                    Ty::Bool => {
+                        let c = self.new_temp(Ty::Bool);
+                        self.emit(Inst::Assign {
+                            dst: c,
+                            rv: Rvalue::Cast(CastKind::IntToBool, Operand::Local(raw_val)),
+                        });
+                        c
+                    }
+                    Ty::Float => {
+                        let c = self.new_temp(Ty::Float);
+                        self.emit(Inst::Assign {
+                            dst: c,
+                            rv: Rvalue::Cast(CastKind::BitsToFloat, Operand::Local(raw_val)),
+                        });
+                        c
+                    }
+                    _ => raw_val,
+                };
+                return V::opt(Operand::Local(value), Operand::Local(flag));
+            }
         }
         match dst {
             Some(d) if float_item => {

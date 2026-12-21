@@ -47,7 +47,7 @@ Check that it worked:
 
 ```console
 $ kode --version
-kode 0.3.14
+kode 0.3.15
 $ kode doctor
 ```
 
@@ -78,7 +78,7 @@ If installed via `.deb`, use `sudo apt remove kode`.
 
 If installed via `Kode-Setup.exe`, uninstall **Kode** from **Windows Settings → Apps → Installed apps**.
 
-## What's new in 0.3.14
+## What's new in 0.3.15
 
 - **Checked integer arithmetic.** `+`, `-`, `*` and unary `-` trap on overflow
   (E0315). Use `wrapping_*`, `saturating_*` or `checked_*` for defined behavior.
@@ -236,4 +236,4 @@ third-party code, so ship
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) with them. "Kode" and "Ecocee"
 are trademarks; see [TRADEMARKS.md](TRADEMARKS.md).
 
-<p align="center"><sub>Kode 0.3.14 · runtime ABI 0006 · made by <a href="https://github.com/ecocee">Ecocee</a></sub></p>
+<p align="center"><sub>Kode 0.3.15 · runtime ABI 0006 · made by <a href="https://github.com/ecocee">Ecocee</a></sub></p>
