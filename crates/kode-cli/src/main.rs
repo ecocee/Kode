@@ -207,8 +207,9 @@ fn run_command(opts: &Options) -> Result<u8, String> {
         };
         let tmp = tmpdir::private_dir("build")?;
         let spec = target_for(opts)?;
-        let linked = runtime_libs(&tmp, spec)
-            .and_then(|libs| link_runtime(&object, &out, &libs, opts.release, spec));
+        let linked = runtime_libs(&tmp, spec).and_then(|libs| {
+            link_runtime(&object, &out, &libs, opts.release, spec, &link_args(opts))
+        });
         let _ = std::fs::remove_dir_all(&tmp);
         linked?;
         let on = style::on_stderr();
@@ -222,7 +223,25 @@ fn run_command(opts: &Options) -> Result<u8, String> {
         );
         return Ok(0);
     }
-    run_object(&object, "run", &opts.program_args, target_for(opts)?)
+    run_object(
+        &object,
+        "run",
+        &opts.program_args,
+        target_for(opts)?,
+        &link_args(opts),
+    )
+}
+
+/// Extra linker arguments from `--link-lib` and `--link-search`.
+fn link_args(opts: &Options) -> Vec<String> {
+    let mut args = Vec::new();
+    for dir in &opts.link_search {
+        args.push(format!("-L{dir}"));
+    }
+    for lib in &opts.link_libs {
+        args.push(format!("-l{lib}"));
+    }
+    args
 }
 
 // ---- kode test ---------------------------------------------------------
@@ -264,7 +283,13 @@ fn test_command(opts: &Options) -> Result<u8, String> {
         }
         ran += 1;
         let object = object_for(opts, &front, Mode::Test)?;
-        let code = run_object(&object, &format!("test{n}"), &[], target_for(opts)?)?;
+        let code = run_object(
+            &object,
+            &format!("test{n}"),
+            &[],
+            target_for(opts)?,
+            &link_args(opts),
+        )?;
         if code != 0 {
             failed = true;
         }

@@ -108,6 +108,7 @@ fn defined_names(items: &[Item]) -> (Vec<String>, Vec<String>) {
     for item in items {
         let entry = match item {
             Item::Fn(f) => Some((&f.name, f.is_pub)),
+            Item::ExternFn(e) => Some((&e.name, e.is_pub)),
             Item::Const(c) => Some((&c.name, c.is_pub)),
             Item::Class(c) => Some((&c.name, c.is_pub)),
             Item::Enum(e) => Some((&e.name, e.is_pub)),

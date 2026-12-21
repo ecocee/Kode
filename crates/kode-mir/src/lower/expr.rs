@@ -1033,6 +1033,25 @@ impl<'a> Lowerer<'a> {
             return self.std_call(f, None, args);
         }
         let checked = self.checked;
+        if let Some(info) = checked.extern_fns.get(callee).cloned() {
+            let n = info.params.len();
+            let vals = self.call_vals(e.id, args, None, n);
+            let ret = self.mty(&info.ret);
+            let ops: Vec<Operand> = vals.iter().map(|v| v.op.clone()).collect();
+            let dst = (ret != Ty::Unit).then(|| self.new_temp(ret));
+            self.emit(Inst::Call {
+                dst,
+                callee: Callee::Extern(info.name.clone()),
+                args: ops,
+            });
+            for v in vals {
+                self.release_if_owned(v);
+            }
+            return match dst {
+                Some(d) => V::val(Operand::Local(d)),
+                None => V::unit(),
+            };
+        }
         // A generic call resolved to one concrete instantiation.
         if let Some(&idx) = checked.generic_calls.get(&e.id) {
             let n = checked.fns[idx].params.len();

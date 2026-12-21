@@ -7,7 +7,7 @@
 
 mod link;
 
-pub use link::{cc_program, link, link_for};
+pub use link::{cc_program, link, link_for, link_for_with};
 
 /// Force `std::process` to start children through fork/exec instead of its
 /// `posix_spawn` fast path. One implementation, in `kode-toolchain`, because

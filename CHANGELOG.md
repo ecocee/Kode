@@ -5,7 +5,9 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ## Unreleased
 
-No unreleased changes.
+### Added
+
+- **C FFI (`extern fn`).** A free declaration `extern fn name(a: int) -> int` calls a C symbol through the C ABI (ADR 0062). The first slice supports `int`, `float`, `bool` and unit; strings, pointers, callbacks and ownership transfer are rejected with E0427. Link libraries with `--link-lib` and `--link-search` on `run` and `build`. New diagnostic E0428 for reserved or duplicate names.
 
 ## 0.3.14 — 2026-12-19
 

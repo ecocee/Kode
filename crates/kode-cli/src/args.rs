@@ -48,6 +48,8 @@ OPTIONS:
                       with `install`: do not write kode.lock, exit 1 if it is stale
     --path <folder>   with `add`: the dependency's folder
                       with `target add`: the pack's folder
+    --link-lib <name> link a C library for `extern fn` symbols (repeatable)
+    --link-search <dir> add a library search folder for `extern fn` (repeatable)
     --git <url>       with `add`: a Git repository URL
     --rev <commit>    with `add`: the full commit hash for a Git dependency
     --registry <url>  with `add`: a registry base URL
@@ -72,6 +74,8 @@ pub struct Options {
     pub force: bool,
     pub simple: bool,
     pub path: Option<String>,
+    pub link_libs: Vec<String>,
+    pub link_search: Vec<String>,
     pub git: Option<String>,
     pub rev: Option<String>,
     pub registry: Option<String>,
@@ -134,6 +138,12 @@ where
             "--stdio" => {}
             "-o" => opts.output = Some(args.next().ok_or("`-o` needs a file name")?),
             "--path" => opts.path = Some(args.next().ok_or("`--path` needs a folder")?),
+            "--link-lib" => opts
+                .link_libs
+                .push(args.next().ok_or("`--link-lib` needs a library name")?),
+            "--link-search" => opts
+                .link_search
+                .push(args.next().ok_or("`--link-search` needs a folder")?),
             "--git" => opts.git = Some(args.next().ok_or("`--git` needs a repository URL")?),
             "--rev" => opts.rev = Some(args.next().ok_or("`--rev` needs a commit hash")?),
             "--registry" => {

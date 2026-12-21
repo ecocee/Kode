@@ -162,13 +162,23 @@ pub enum RtFn {
     WeakDrop,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Callee {
     /// Index into `MirProgram::funcs`.
     User(usize),
     Rt(RtFn),
     /// Index into `MirProgram::std_sigs`: a runtime library function called by name.
     Std(usize),
+    /// A C symbol declared with `extern fn` (ADR 0062).
+    Extern(String),
+}
+
+/// One `extern fn` signature the program links against.
+#[derive(Clone, Debug)]
+pub struct ExternSig {
+    pub name: String,
+    pub params: Vec<Ty>,
+    pub ret: Ty,
 }
 
 /// A runtime library function used by the program.
@@ -264,6 +274,8 @@ pub struct MirProgram {
     /// Wrappers that adapt a named function to the closure calling convention.
     pub fnvals: Vec<MirFunc>,
     pub std_sigs: Vec<StdSig>,
+    /// C symbols declared with `extern fn`, sorted by name for deterministic IR.
+    pub externs: Vec<ExternSig>,
 }
 
 impl MirFunc {

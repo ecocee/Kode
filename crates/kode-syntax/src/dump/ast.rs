@@ -16,6 +16,18 @@ pub fn program(p: &Program) -> Node {
 fn item(item: &Item) -> Node {
     match item {
         Item::Fn(f) => fn_decl("Fn", f),
+        Item::ExternFn(e) => {
+            let n = Node::new("ExternFn")
+                .text("name", &e.name)
+                .span("name_span", e.name_span)
+                .flag("pub", e.is_pub)
+                .span("span", e.span)
+                .kids(e.params.iter().map(param));
+            match &e.ret {
+                Some(t) => n.child(type_ann(t)),
+                None => n,
+            }
+        }
         Item::Const(c) => {
             let n = Node::new("Const")
                 .text("name", &c.name)

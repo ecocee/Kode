@@ -81,6 +81,7 @@ pub fn dump(p: &MirProgram) -> String {
                             Callee::User(i) => p.funcs[*i].name.clone(),
                             Callee::Rt(r) => format!("rt::{r:?}"),
                             Callee::Std(i) => format!("std::{}", p.std_sigs[*i].name),
+                            Callee::Extern(name) => format!("extern::{name}"),
                         };
                         let args: Vec<String> = args.iter().map(|a| op(p, a)).collect();
                         match dst {
