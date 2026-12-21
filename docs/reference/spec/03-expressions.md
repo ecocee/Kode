@@ -41,11 +41,11 @@ statement or block, and one level per operand of a left-to-right chain, so
 `a + b + c` is two levels and 129 chained `+` operators are refused. Deeper
 input is `E0118` with a hint to split it, not a compiler crash.
 
-```
-# 129 terms in one expression: E0118
+```kode skip
+// 129 terms in one expression: E0118
 x: int = 1 + 1 + ...
 
-# the same value, accepted
+// the same value, accepted
 total = 0
 for i in 0..129 {
     total = total + 1

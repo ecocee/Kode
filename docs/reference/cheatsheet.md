@@ -5,20 +5,20 @@ for looking things up quickly.
 
 ## Values and types
 
-```
-n = 42                      # int (64-bit)
-f = 3.5                     # float (64-bit)
-ok = true                   # bool
-s = "hi ${n}"               # string, with ${} interpolation
-n: int = 0                  # a declared type, written once
-mask = 0xff                 # base 2, 8 and 16 literals: 0b1010, 0o755, 0x6b
-buf = bytes(4)              # a buffer of 4 zero bytes (ADR 0043)
-sb = StringBuilder()        # building text without quadratic `+` (ADR 0044)
+```kode
+n = 42                      // int (64-bit)
+f = 3.5                     // float (64-bit)
+ok = true                   // bool
+s = "hi ${n}"               // string, with ${} interpolation
+count: int = 0              // a declared type, written once
+mask = 0xff                 // base 2, 8 and 16 literals: 0b1010, 0o755, 0x6b
+buf = bytes(4)              // a buffer of 4 zero bytes (ADR 0043)
+sb = StringBuilder()        // building text without quadratic `+` (ADR 0044)
 sb.push("a")
 sb.push("b")
-text = sb.build()           # "ab"
-print("answer:", 42)        # stdout: `answer: 42`
-stderr("kode: warning")     # stderr, same argument rules (ADR 0045)
+text = sb.build()           // "ab"
+print("answer:", 42)        // stdout: `answer: 42`
+stderr("kode: warning")     // stderr, same argument rules (ADR 0045)
 ```
 
 - Types are `int`, `float`, `bool`, `string`, `bytes`, `[T]`, `{string: T}`, classes,
@@ -33,15 +33,15 @@ stderr("kode: warning")     # stderr, same argument rules (ADR 0045)
 
 ## Optionals
 
-```
+```kode
 name: string? = none
 score: int? = none
 score = 5
 
-print(name ?? "guest")      # a default
+print(name ?? "guest")      // a default
 print(score == none, score!)
 if score != none {
-    print(score + 1)        # narrowed to int inside the branch
+    print(score + 1)        // narrowed to int inside the branch
 }
 ```
 
@@ -56,29 +56,29 @@ if score != none {
 
 ## Lists, maps and slices
 
-```
+```kode
 xs = [1, 2, 3]
-xs.add(10)                  # append
-xs.sort()                   # [int], [float], [string]
+xs.add(10)                  // append
+xs.sort()                   // [int], [float], [string]
 print(xs[0], xs.len(), len(xs))
-print(xs.contains(2), xs.index_of(2))    # -1 when missing
+print(xs.contains(2), xs.index_of(2))    // -1 when missing
 print(xs.first(), xs.last())
 xs.insert(0, 7)
 xs.remove_at(0)
 
-part = xs[1..3]             # a copy: items 1 and 2
-head = xs[..2]              # from the start
-tail = xs[2..]              # to the end
-inc = xs[0..=2]             # includes index 2
-print(xs[10..20].len())     # 0: bounds are clamped, not an error
-part.add(99)                # the original is unchanged
+part = xs[1..3]             // a copy: items 1 and 2
+head = xs[..2]              // from the start
+tail = xs[2..]              // to the end
+inc = xs[0..=2]             // includes index 2
+print(xs[10..20].len())     // 0: bounds are clamped, not an error
+part.add(99)                // the original is unchanged
 
 doubled = xs.map(|x: int| x * 2)
 evens = xs.filter(|x: int| x % 2 == 0)
 
 ages = {"asha": 30, "ravi": 25}
 ages["ravi"] = 25
-for k, v in ages { print(k, v) }         # insertion order
+for k, v in ages { print(k, v) }         // insertion order
 for i, x in xs { print(i, x) }
 ```
 
@@ -97,12 +97,12 @@ for i, x in xs { print(i, x) }
 
 ## Enums and printing
 
-```
+```kode
 enum Color { Red, Green, Blue }
 
 c = Color.Green
-print(c)                    # Color.Green
-print("c is ${c}")          # c is Color.Green
+print(c)                    // Color.Green
+print("c is ${c}")          // c is Color.Green
 
 match c {
     Color.Red => print("red")
@@ -117,12 +117,12 @@ match c {
 
 ## Functions, classes and interfaces
 
-```
+```kode
 fn add(a: int, b: int) -> int {
     return a + b
 }
 
-fn double(n: int) -> int => n * 2      # expression body
+fn double(n: int) -> int => n * 2      // expression body
 
 class User {
     name: string
@@ -131,7 +131,7 @@ class User {
     fn greet() -> string => "hi ${name}"
 }
 
-u = User(name: "Asha")                 # named arguments
+u = User(name: "Asha")                 // named arguments
 print(u.greet())
 ```
 
@@ -140,14 +140,14 @@ print(u.greet())
 
 ## Function values and closures
 
-```
+```kode
 fn double(n: int) -> int => n * 2
 fn apply(f: fn(int) -> int, n: int) -> int => f(n)
 
-f = double                          # a named function is a value
+f = double                          // a named function is a value
 print(f(21), apply(double, 5))
 
-add = |x: int| x + 10               # a closure; parameters need types
+add = |x: int| x + 10               // a closure; parameters need types
 print(add(5))
 print(apply(|x: int| x * x, 7))
 ```
@@ -162,7 +162,7 @@ print(apply(|x: int| x * x, 7))
 
 ## Tasks and channels
 
-```
+```kode
 jobs: Channel<int> = channel()
 
 fn produce(out: Channel<int>) {
@@ -172,7 +172,7 @@ fn produce(out: Channel<int>) {
 }
 
 t = spawn produce(jobs)
-print(recv(jobs), recv(jobs), recv(jobs))   # recv waits for a value
+print(recv(jobs), recv(jobs), recv(jobs))   // recv waits for a value
 await t
 close(jobs)
 ```
@@ -184,8 +184,8 @@ close(jobs)
 
 ## Errors
 
-```
-throw "boom"                            # an Error with a message
+```kode skip
+throw "boom"                            // an Error with a message
 throw Error(message: "missing", code: 404)
 
 try {
@@ -193,10 +193,10 @@ try {
 } catch e {
     print(e.message, e.code)
 } finally {
-    print("always")                     # cleanup
+    print("always")                     // cleanup
 }
 
-v = might_fail() catch e { -1 }         # handle one expression
+v = might_fail() catch e { -1 }         // handle one expression
 ```
 
 - An uncaught error leaves the function and ends the program with a message.
@@ -234,15 +234,15 @@ Windows, and a `SHA256SUMS.txt` that the one-line installers verify.
 
 ## Generics
 
-```
+```kode
 fn first<T>(xs: [T]) -> T => xs[0]
 fn pair<T>(a: T, b: T) -> [T] => [a, b]
 fn apply_all<T, U>(xs: [T], f: fn(T) -> U) -> [U] => xs.map(f)
 
-print(first([10, 20]))              # 10: T is int here
-print(first(["a", "b"]))            # a:  T is string here
-print(pair(1, 2)[1])                # 2
-print(apply_all([1, 2], |n: int| "n${n}")[1])   # n2
+print(first([10, 20]))              // 10: T is int here
+print(first(["a", "b"]))            // a:  T is string here
+print(pair(1, 2)[1])                // 2
+print(apply_all([1, 2], |n: int| "n${n}")[1])   // n2
 ```
 
 - `fn name<T>(...)` declares type parameters; each call infers them from its
@@ -258,7 +258,7 @@ print(apply_all([1, 2], |n: int| "n${n}")[1])   # n2
 
 ## Processes
 
-```
+```kode
 r = exec("/usr/bin/cc", ["-c", "main.s", "-o", "main.o"], "")
 print(r.code, r.stdout, r.stderr)
 ```
@@ -270,7 +270,7 @@ print(r.code, r.stdout, r.stderr)
 
 ## Files and directories
 
-```
+```kode
 text = read_file("notes.txt")
 for path in read_dir("src") {
     if is_dir(path) { print(path + "/") }
@@ -288,7 +288,7 @@ for path in read_dir("src") {
 
 ## PostgreSQL
 
-```
+```kode
 db = pg.connect("postgres://user:pass@127.0.0.1:5432/app?sslmode=disable")
 pg.exec(db, "create table t (id int, name text)")
 

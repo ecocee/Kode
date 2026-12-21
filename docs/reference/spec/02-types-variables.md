@@ -22,11 +22,11 @@ text on every line.
 
 ## Variables
 
-```
-name = "Asha"          # the first assignment declares it; the type is fixed
-age: int = 30          # with an explicit type
-age = age + 1          # assigning again changes it
-age += 1               # also -=  *=  /=  %=
+```kode
+name = "Asha"          // the first assignment declares it; the type is fixed
+age: int = 30          // with an explicit type
+age = age + 1          // assigning again changes it
+age += 1               // also -=  *=  /=  %=
 ```
 
 - **Block scope.** A variable lives until the end of the block (`{ }`) where it was first assigned.
@@ -37,7 +37,7 @@ age += 1               # also -=  *=  /=  %=
 
 ## Compile-time functions
 
-```
+```kode
 const fn double(x: int) -> int => x * 2
 const fn fact(n: int) -> int {
     if n <= 1 {
@@ -58,7 +58,7 @@ const SIX = fact(3)
 
 ## Constants
 
-```
+```kode
 const LIMIT = 100
 const PI = 3.14159
 ```

@@ -1,6 +1,6 @@
 # 4. Statements
 
-```
+```kode skip
 if score >= 90 {
     grade = "A"
 } else if score >= 75 {
@@ -13,8 +13,8 @@ while n < 10 {
     n += 1
 }
 
-for i in 0..5 { print(i) }        # 0 1 2 3 4
-for i in 0..=5 { print(i) }       # 0 to 5
+for i in 0..5 { print(i) }        // 0 1 2 3 4
+for i in 0..=5 { print(i) }       // 0 to 5
 ```
 
 - `else` must be on the same line as the closing `}`.
