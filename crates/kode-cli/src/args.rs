@@ -39,7 +39,8 @@ OPTIONS:
     --format=json     print diagnostics as JSON (for editors and AI agents)
     --strict          treat warnings as errors
     --release         strip symbols from the built binary
-    --debug           skip MIR optimization (clang still runs -O2; faster to build)
+    --debug           skip MIR optimization and emit line-table debug info (clang -O2)
+    -g, --debug-info  emit DWARF line tables and a runtime backtrace; default off
     --opt=none        turn off optimisation in the MIR and in clang (for measurements)
     --backend=llvm    accepted for compatibility; LLVM is the only backend
     --target <name>   build for another platform (see `kode doctor` for this host's)
@@ -69,6 +70,7 @@ pub struct Options {
     pub strict: bool,
     pub release: bool,
     pub debug: bool,
+    pub debug_info: bool,
     pub opt_none: bool,
     pub check: bool,
     pub force: bool,
@@ -126,6 +128,7 @@ where
             "--strict" => opts.strict = true,
             "--release" => opts.release = true,
             "--debug" => opts.debug = true,
+            "-g" | "--debug-info" => opts.debug_info = true,
             "--opt=none" => opts.opt_none = true,
             "--simple" => opts.simple = true,
             "--" => {

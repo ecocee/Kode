@@ -36,7 +36,7 @@ pub fn link_for(
     strip: bool,
     target: &kode_target::TargetSpec,
 ) -> Result<(), String> {
-    link_for_with(object, output, runtime_libs, strip, target, &[])
+    link_for_with(object, output, runtime_libs, strip, target, &[], false)
 }
 
 /// Like [`link_for`], with extra linker arguments from the command line
@@ -48,7 +48,11 @@ pub fn link_for_with(
     strip: bool,
     target: &kode_target::TargetSpec,
     extra_args: &[String],
+    debug: bool,
 ) -> Result<(), String> {
+    if target.exe_format == kode_target::ExeFormat::Wasm {
+        return crate::link_wasm(object, output, target);
+    }
     let obj_path = format!("{}.kode.o", output.display());
     std::fs::write(&obj_path, object).map_err(|e| format!("cannot write {obj_path}: {e}"))?;
     // The flavour of LLD is chosen by the name it runs under, so it must be
@@ -70,6 +74,10 @@ pub fn link_for_with(
         target,
         sysroot.as_deref(),
     )?;
+    if debug && target.exe_format == kode_target::ExeFormat::MachO {
+        // Keep the debug map so dsymutil can find the object while it runs.
+        args.push("-Wl,-no_deduplicate".into());
+    }
     for arg in extra_args {
         args.push(arg.clone().into());
     }
@@ -108,13 +116,16 @@ pub fn link_for_with(
     // "undefined symbols" to the user even though the next attempt succeeds, and
     // a real failure would be buried in that noise.
     let status = cmd.output();
-    let _ = std::fs::remove_file(&obj_path);
-    match status {
+    let result = match status {
         Ok(out) if out.status.success() => {
-            if strip {
+            let mut debug_result = Ok(());
+            if debug && target.exe_format == kode_target::ExeFormat::MachO {
+                debug_result = make_dsym(output);
+            }
+            if debug_result.is_ok() && strip {
                 strip_symbols(output);
             }
-            Ok(())
+            debug_result
         }
         // Never leave a stale or half-written executable behind: a caller that
         // ignores the error must not find a binary from an earlier build here.
@@ -138,6 +149,28 @@ pub fn link_for_with(
                 tool.install_hint()
             ))
         }
+    };
+    let _ = std::fs::remove_file(&obj_path);
+    result
+}
+
+/// Bundle the executable's DWARF into `<output>.dSYM` on macOS while the
+/// object file is still present. macOS links keep DWARF out of the executable;
+/// `atos` reads it from the bundle, and the runtime looks there.
+fn make_dsym(output: &Path) -> Result<(), String> {
+    let dsym = format!("{}.dSYM", output.display());
+    let mut cmd = Command::new("dsymutil");
+    cmd.arg("-o").arg(&dsym).arg(output);
+    crate::force_fork_exec(&mut cmd);
+    match cmd.output() {
+        Ok(out) if out.status.success() => Ok(()),
+        Ok(out) => Err(format!(
+            "debug build on macOS needs `dsymutil` to bundle line tables: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        )),
+        Err(e) => Err(format!(
+            "debug build on macOS needs `dsymutil`, which could not be run ({e})"
+        )),
     }
 }
 

@@ -63,7 +63,36 @@ pub(crate) fn object_for(opts: &Options, f: &Front, mode: Mode) -> Result<Vec<u8
     }
     kode_mir::verify::verify(&mir).map_err(|e| format!("internal compiler error: {e}"))?;
     let target = target_for(opts)?;
-    llvm_object(&mir, if opts.opt_none { "-O0" } else { "-O2" }, target)
+    let debug = opts.debug || opts.debug_info;
+    let (file, dir) = if debug {
+        let name = f
+            .map
+            .files
+            .first()
+            .map(|s| s.name.clone())
+            .unwrap_or_else(|| "<input>".to_string());
+        let path = Path::new(&name);
+        let file = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| name.clone());
+        let dir = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|| ".".to_string());
+        (file, dir)
+    } else {
+        (String::new(), String::new())
+    };
+    llvm_object(
+        &mir,
+        if opts.opt_none { "-O0" } else { "-O2" },
+        target,
+        debug,
+        &file,
+        &dir,
+    )
 }
 
 /// Compile and link a three-line program through the real pipeline, into `dir`.
@@ -83,7 +112,7 @@ pub(crate) fn smoke(dir: &Path) -> Result<(), String> {
     let spec = target_for(&opts)?;
     let libs = runtime_libs(dir, spec)?;
     let exe = dir.join("doctor-program");
-    link_runtime(&object, &exe, &libs, false, spec, &[])
+    link_runtime(&object, &exe, &libs, false, spec, &[], false)
 }
 
 /// The target this invocation builds for: `--target`, or the host.
@@ -116,7 +145,7 @@ pub(crate) fn target_for(opts: &Options) -> Result<&'static kode_target::TargetS
     // needs an installed pack, and linking the host's archives for it would
     // produce a binary that looks right and is wrong, so it is refused here —
     // before any IR is written — until a pack for it is installed.
-    if spec.is_host() {
+    if spec.is_host() || spec.wasm {
         return Ok(spec);
     }
     // Every foreign target reads as `Missing` to `kode-target`, which has no
@@ -139,8 +168,11 @@ fn llvm_object(
     mir: &kode_mir::ir::MirProgram,
     opt_flag: &str,
     target: &kode_target::TargetSpec,
+    debug: bool,
+    filename: &str,
+    directory: &str,
 ) -> Result<Vec<u8>, String> {
-    let ir = kode_llvm::emit_for(mir, target)?;
+    let ir = kode_llvm::emit_with_debug(mir, target, debug, filename, directory)?;
     let dir = tmpdir::private_dir("llvm")?;
     let object = dir.join("program.o");
     let result = kode_llvm::compile_ir_for(&ir, &object, opt_flag, target)
@@ -158,6 +190,9 @@ pub(crate) fn runtime_libs(
     dir: &Path,
     target: &kode_target::TargetSpec,
 ) -> Result<Vec<PathBuf>, String> {
+    if target.wasm {
+        return Ok(Vec::new());
+    }
     if let Ok(p) = std::env::var("KODE_RT_LIB") {
         let path = PathBuf::from(p);
         let bytes = std::fs::read(&path)
@@ -191,10 +226,11 @@ pub(crate) fn link_runtime(
     strip: bool,
     target: &kode_target::TargetSpec,
     extra_args: &[String],
+    debug: bool,
 ) -> Result<(), String> {
     if libs.len() < 2 {
         let refs: Vec<&Path> = libs.iter().map(|p| p.as_path()).collect();
-        return kode_link::link_for_with(object, output, &refs, strip, target, extra_args);
+        return kode_link::link_for_with(object, output, &refs, strip, target, extra_args, debug);
     }
 
     // `libs` is [core, net]. Linking with --gc-sections drops objects that no
@@ -217,7 +253,7 @@ pub(crate) fn link_runtime(
     let mut last_error: Option<String> = None;
 
     for attempt in &attempts {
-        match kode_link::link_for_with(object, output, attempt, strip, target, extra_args) {
+        match kode_link::link_for_with(object, output, attempt, strip, target, extra_args, debug) {
             Ok(()) => return Ok(()),
             Err(why) => last_error = Some(why),
         }
@@ -238,11 +274,19 @@ pub(crate) fn run_object(
     prog_args: &[String],
     target: &kode_target::TargetSpec,
     extra_args: &[String],
+    debug: bool,
 ) -> Result<u8, String> {
+    if target.wasm {
+        return Err(
+            "wasm32-wasi modules cannot be run directly; use `kode build --target wasm32-wasi` \
+             and run the .wasm file with a WASI runtime"
+                .into(),
+        );
+    }
     let dir = tmpdir::private_dir(tag)?;
     let exe = dir.join("program");
     let result = runtime_libs(&dir, target)
-        .and_then(|libs| link_runtime(object, &exe, &libs, false, target, extra_args))
+        .and_then(|libs| link_runtime(object, &exe, &libs, false, target, extra_args, debug))
         .and_then(|_| {
             Command::new(&exe)
                 .args(prog_args)

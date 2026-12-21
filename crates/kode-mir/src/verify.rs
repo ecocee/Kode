@@ -488,7 +488,9 @@ mod tests {
                     Inst::Release(Operand::Local(0)),
                     Inst::Release(Operand::Local(0)),
                 ],
+                lines: vec![0; 3],
                 term: Terminator::Return(None),
+                term_line: 0,
             }],
             vec![Ty::Ref],
         );
@@ -503,7 +505,9 @@ mod tests {
                     Inst::Release(Operand::Local(0)),
                     Inst::Release(Operand::Local(0)),
                 ],
+                lines: vec![0; 2],
                 term: Terminator::Return(None),
+                term_line: 0,
             }],
             vec![Ty::Ref],
         );
@@ -521,7 +525,9 @@ mod tests {
                         rv: Rvalue::Use(Operand::Local(0)),
                     },
                 ],
+                lines: vec![0; 2],
                 term: Terminator::Return(None),
+                term_line: 0,
             }],
             vec![Ty::Ref, Ty::Ref],
         );
@@ -537,7 +543,9 @@ mod tests {
                     callee: Callee::Rt(RtFn::PrintInt),
                     args: vec![],
                 }],
+                lines: vec![0],
                 term: Terminator::Return(None),
+                term_line: 0,
             }],
             vec![],
         );
@@ -549,7 +557,9 @@ mod tests {
         let f = mk_func(
             vec![Block {
                 insts: vec![Inst::Release(Operand::Local(0))],
+                lines: vec![0],
                 term: Terminator::Return(None),
+                term_line: 0,
             }],
             vec![Ty::Int],
         );
@@ -562,14 +572,18 @@ mod tests {
             vec![
                 Block {
                     insts: vec![],
+                    lines: vec![],
                     term: Terminator::Return(None),
+                    term_line: 0,
                 },
                 Block {
                     insts: vec![
                         Inst::Release(Operand::Local(0)),
                         Inst::Release(Operand::Local(0)),
                     ],
+                    lines: vec![0; 2],
                     term: Terminator::Return(None),
+                    term_line: 0,
                 },
             ],
             vec![Ty::Ref],

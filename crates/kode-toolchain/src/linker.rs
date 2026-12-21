@@ -59,6 +59,7 @@ impl Linker {
                 kode_target::ExeFormat::MachO => &["ld64.lld", "ld.lld", "lld-link"],
                 kode_target::ExeFormat::Elf => &["ld.lld", "ld64.lld", "lld-link"],
                 kode_target::ExeFormat::Coff => &["lld-link", "ld.lld", "ld64.lld"],
+                kode_target::ExeFormat::Wasm => &["wasm-ld", "lld"],
             };
             for name in names {
                 let bundled_name = if cfg!(target_os = "windows") {
@@ -190,6 +191,9 @@ impl Linker {
                         args.push("-s".into());
                     }
                 }
+                kode_target::ExeFormat::Wasm => {
+                    return Err("wasm32-wasi modules are linked by kode-link's wasm path".into());
+                }
                 kode_target::ExeFormat::Coff => {
                     let pack = target_sysroot.ok_or_else(|| missing_sysroot(target))?;
                     let lib = pack.join("lib");
@@ -313,6 +317,7 @@ fn platform_args(target: &kode_target::TargetSpec, strip: bool) -> Vec<&'static 
             args.push("-static");
         }
         kode_target::ExeFormat::Elf => args.push("-Wl,--gc-sections"),
+        kode_target::ExeFormat::Wasm => {}
     }
     args.extend_from_slice(target.system_libs);
     if strip {

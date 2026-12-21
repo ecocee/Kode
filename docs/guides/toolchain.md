@@ -195,6 +195,36 @@ not produced for `x86_64-w64-windows-gnu` in this build, so the networking archi
 cannot be linked. A pack that can only cover non-network programs is a partial pack;
 label it explicitly and do not gate the whole release on it.
 
+## Debug builds and backtraces
+
+Default builds carry no debug information. Pass `-g` or `--debug-info` (or
+`--debug`, which also skips the MIR optimizer) to emit DWARF line tables:
+
+```
+kode build --debug app.kode -o app
+./app
+```
+
+A runtime error in a debug build prints a `backtrace:` with source file and
+line frames. Line tables embed source paths, so treat debug binaries as
+debug artifacts. `-g` keeps the normal optimisation level; `--debug` matches
+the old flag and skips MIR optimisation while clang still runs at `-O2`.
+
+Platform notes (ADR 0063):
+
+- **macOS:** the linker keeps DWARF in `<output>.dSYM`; the debug link runs
+  `dsymutil` and the runtime resolves frames with `atos -i`. Keep the `.dSYM`
+  next to the executable when you move it.
+- **Linux:** `addr2line` resolves frames from the executable. If it is not
+  installed, the trace prints raw addresses.
+- **Windows:** line metadata is emitted, but the runtime has no PDB reader
+  and prints raw return addresses. File:line backtraces are supported on
+  macOS and Linux only in this slice.
+
+Imported files currently share the main file's debug file entry; line
+numbers are still recorded. Coverage and per-file debug locations are not
+part of this feature.
+
 ## Linking C libraries (`extern fn`)
 
 `extern fn` declarations call C symbols (ADR 0062). The supported surface is
@@ -220,6 +250,14 @@ kode target add <dir>     # install a pack after verifying its manifest (atomic)
 kode target remove <name> # remove an installed pack
 kode build --target <name> # compile for a target (refused if no pack is installed)
 ```
+
+`wasm32-wasi` is the exception to the pack rule: it uses the embedded C shim in
+`tools/wasm/runtime.c`, compiled with `clang --target=wasm32-unknown-wasi` and
+linked with `wasm-ld` or `rust-lld -flavor wasm`. Set `KODE_WASM_CC` and
+`KODE_WASM_LD` to override those tools. Build a module with
+`kode build --target wasm32-wasi prog.kode -o prog.wasm` and run it with a WASI
+preview 1 runtime; `kode run` does not execute wasm. Only scalar printing and
+checked `int` arithmetic are supported in this preview (ADR 0064).
 
 A pack is verified three times: on install (digest matches), before code generation
 (ABI and layout match the compiler's, `kode_min` ≤ the running version), and at
