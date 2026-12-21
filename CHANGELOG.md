@@ -5,13 +5,29 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ## Unreleased
 
-No unreleased changes.
+### Added
+
+- **Debug info and runtime backtraces (#62).** `kode build`/`kode run` accept `-g`/`--debug-info` (line tables, optimizations kept) and `--debug` (line tables plus skipping MIR optimization). Debug builds print a `backtrace:` with Kode file:line frames on runtime errors; default builds emit the same IR, create no debug sections and keep the short error output. See ADR 0063 and `docs/guides/toolchain.md` for platform notes (macOS uses `.dSYM` + `atos`; Linux uses `addr2line`; Windows prints raw addresses).
+- **C FFI (`extern fn`).** A free declaration `extern fn name(a: int) -> int` calls a C symbol through the C ABI (ADR 0062). The first slice supports `int`, `float`, `bool` and unit; strings, pointers, callbacks and ownership transfer are rejected with E0427. Link libraries with `--link-lib` and `--link-search` on `run` and `build`. New diagnostic E0428 for reserved or duplicate names.
+- **WebAssembly target (preview).** `kode build --target wasm32-wasi prog.kode -o prog.wasm`
+  emits a WASI preview 1 command module using the embedded C runtime shim
+  (`tools/wasm/runtime.c`), `clang` and `wasm-ld`/`rust-lld`. Printing strings,
+  `int`, `bool`, separators and checked integer arithmetic work; collections,
+  float printing, I/O and C FFI fail with a clear diagnostic (ADR 0064).
 
 ## 0.3.14 — 2026-12-19
 
 ### Added
 
+- **Compile-time evaluation (`const fn`).** A free function marked `const fn` is evaluated at compile time for scalar parameters, arithmetic, `if`, `while`, `return` and calls to other `const fn`s (ADR 0061). `const` initialisers now accept arithmetic and `const fn` calls; a step limit and a call-depth limit stop runaway evaluation. New diagnostics `E0424`, `E0425` and `E0426`.
 - **`kode explain E0243`** describes why a channel payload must be sendable.
+- **Git and registry package dependencies.** `kode.toml` accepts
+  `utils = { git = "...", rev = "<40-hex commit>" }` or
+  `utils = { registry = "...", version = "0.1.0" }`; `kode add` writes either
+  form. `kode.lock` records `source`, `rev` or `checksum`. Checkouts are cached
+  under `KODE_PACKAGE_CACHE` for offline reuse, and a bad URL, missing revision,
+  checksum mismatch or modified cache is E0418 (ADR 0059, ADR 0060). Publishing
+  is still deferred.
 - **Checked integer arithmetic.** `+ - *` and unary `-` on `int` now trap on
   overflow (E0315); `wrapping_*`, `saturating_*` and `checked_*` (returning
   `int?`) are available for defined behavior (ADR 0009).

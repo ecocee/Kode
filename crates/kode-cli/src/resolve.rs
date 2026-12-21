@@ -1,5 +1,6 @@
-//! Dependency resolution. Dependencies are path packages, resolved
-//! transitively into one flat namespace: every package name is unique.
+//! Dependency resolution. Dependencies are path packages or Git checkouts at an
+//! exact commit, resolved transitively into one flat namespace: every package
+//! name is unique.
 //!
 //! There is no registry, so a `version` in `[dependencies]` is a compatibility
 //! check against the version in that package's own `kode.toml`.
@@ -9,7 +10,14 @@ use std::path::{Path, PathBuf};
 
 use kode_diagnostics::Diagnostic;
 
-use crate::manifest::{self, Manifest};
+use crate::manifest::{self, DepSource, Manifest};
+
+#[derive(Clone, Debug)]
+pub enum ResolvedSource {
+    Path,
+    Git { url: String, rev: String },
+    Registry { url: String, checksum: String },
+}
 
 #[derive(Clone, Debug)]
 pub struct Resolved {
@@ -19,6 +27,7 @@ pub struct Resolved {
     pub root: PathBuf,
     /// The folder that holds its `kode.toml`.
     pub dir: PathBuf,
+    pub source: ResolvedSource,
 }
 
 /// Resolve every direct and indirect dependency of `top`.
@@ -36,14 +45,40 @@ pub fn dependencies(top: &Manifest) -> Result<Vec<Resolved>, Diagnostic> {
                     format!("`{}` depends on itself through `{}`", top.name, dep.name),
                 ));
             }
-            let file = dep.path.join("kode.toml");
+            let (dep_dir, source) = match &dep.source {
+                DepSource::Path(path) => (path.clone(), ResolvedSource::Path),
+                DepSource::Git { url, rev } => (
+                    crate::git_dep::checkout(url, rev)?,
+                    ResolvedSource::Git {
+                        url: url.clone(),
+                        rev: rev.clone(),
+                    },
+                ),
+                DepSource::Registry { url } => {
+                    let Some(version) = dep.version.as_deref() else {
+                        return Err(code(
+                            "E0413",
+                            format!("registry dependency `{}` needs a version", dep.name),
+                        ));
+                    };
+                    let (dir, checksum) = crate::registry::fetch(url, &dep.name, version)?;
+                    (
+                        dir,
+                        ResolvedSource::Registry {
+                            url: url.clone(),
+                            checksum,
+                        },
+                    )
+                }
+            };
+            let file = dep_dir.join("kode.toml");
             if !file.is_file() {
                 return Err(code(
                     "E0412",
                     format!(
                         "dependency `{}` is not a package: {} has no kode.toml",
                         dep.name,
-                        dep.path.display()
+                        dep_dir.display()
                     ),
                 )
                 .with_help(format!(
@@ -62,7 +97,7 @@ pub fn dependencies(top: &Manifest) -> Result<Vec<Resolved>, Diagnostic> {
                         "`{}` calls a package `{}`, but {} is named `{}`",
                         manifest.name,
                         dep.name,
-                        dep.path.display(),
+                        dep_dir.display(),
                         dep_manifest.name
                     ),
                 )
@@ -79,7 +114,7 @@ pub fn dependencies(top: &Manifest) -> Result<Vec<Resolved>, Diagnostic> {
                             "`{}` needs `{}` version {want}, but {} is {}",
                             manifest.name,
                             dep.name,
-                            dep.path.display(),
+                            dep_dir.display(),
                             dep_manifest.version
                         ),
                     )
@@ -87,14 +122,14 @@ pub fn dependencies(top: &Manifest) -> Result<Vec<Resolved>, Diagnostic> {
                 }
             }
             if let Some(existing) = found.get(&dep.name) {
-                if canon(&existing.dir) != canon(&dep.path) {
+                if canon(&existing.dir) != canon(&dep_dir) {
                     return Err(code(
                         "E0414",
                         format!(
                             "two packages are both called `{}`: {} and {}",
                             dep.name,
                             existing.dir.display(),
-                            dep.path.display()
+                            dep_dir.display()
                         ),
                     )
                     .with_help("rename one of them; dependency names share one namespace"));
@@ -108,9 +143,10 @@ pub fn dependencies(top: &Manifest) -> Result<Vec<Resolved>, Diagnostic> {
                     version: dep_manifest.version.clone(),
                     root: dep_manifest.root.clone(),
                     dir: dep_manifest.dir.clone(),
+                    source,
                 },
             );
-            if seen_dirs.insert(canon(&dep.path)) {
+            if seen_dirs.insert(canon(&dep_dir)) {
                 queue.push(dep_manifest);
             }
         }
@@ -128,10 +164,20 @@ pub fn lock_text(top: &Manifest, deps: &[Resolved]) -> String {
         out.push_str("\n[[package]]\n");
         out.push_str(&format!("name = \"{}\"\n", dep.name));
         out.push_str(&format!("version = \"{}\"\n", dep.version));
-        out.push_str(&format!(
-            "path = \"{}\"\n",
-            relative_path(&top.dir, &dep.dir)
-        ));
+        match &dep.source {
+            ResolvedSource::Path => out.push_str(&format!(
+                "path = \"{}\"\n",
+                relative_path(&top.dir, &dep.dir)
+            )),
+            ResolvedSource::Git { url, rev } => {
+                out.push_str(&format!("source = \"git+{url}\"\n"));
+                out.push_str(&format!("rev = \"{rev}\"\n"));
+            }
+            ResolvedSource::Registry { url, checksum } => {
+                out.push_str(&format!("source = \"registry+{url}\"\n"));
+                out.push_str(&format!("checksum = \"{checksum}\"\n"));
+            }
+        }
     }
     out
 }

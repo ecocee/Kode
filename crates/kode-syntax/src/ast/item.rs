@@ -12,6 +12,8 @@ pub struct Program {
 #[derive(Debug, Clone)]
 pub enum Item {
     Fn(FnDecl),
+    /// `extern fn puts(s: int) -> int`: a C function, called through the C ABI.
+    ExternFn(ExternFnDecl),
     Const(ConstDecl),
     Class(ClassDecl),
     Interface(InterfaceDecl),
@@ -27,6 +29,8 @@ pub struct FnDecl {
     pub name: String,
     pub name_span: Span,
     pub is_pub: bool,
+    /// `const fn name(...)`: evaluated at compile time (ADR 0061).
+    pub is_const: bool,
     /// `fn first<T>(...)`: the type parameters, in declaration order.
     pub type_params: Vec<(String, Span)>,
     pub params: Vec<Param>,
@@ -40,6 +44,16 @@ pub enum FnBody {
     Block(Block),
     /// `fn double(x: int) -> int => x * 2`
     Expr(Expr),
+}
+
+#[derive(Debug, Clone)]
+pub struct ExternFnDecl {
+    pub name: String,
+    pub name_span: Span,
+    pub is_pub: bool,
+    pub params: Vec<Param>,
+    pub ret: Option<TypeAnn>,
+    pub span: Span,
 }
 
 #[derive(Debug, Clone)]

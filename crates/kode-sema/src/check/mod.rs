@@ -6,6 +6,7 @@ use kode_syntax::ast::*;
 use crate::scope::Scopes;
 use crate::types::Type;
 
+mod const_eval;
 mod expr;
 mod instantiate;
 mod item;
@@ -21,6 +22,8 @@ pub struct FnSig {
     pub class: Option<String>,
     /// Non-empty only for a generic declaration; an instantiation has none.
     pub type_params: Vec<String>,
+    /// `const fn`: the body may be evaluated at compile time (ADR 0061).
+    pub is_const: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -86,6 +89,14 @@ impl EnumInfo {
     }
 }
 
+/// One `extern fn` declaration: a C symbol with scalar parameters and return.
+#[derive(Clone, Debug)]
+pub struct ExternFnInfo {
+    pub name: String,
+    pub params: Vec<(String, Type)>,
+    pub ret: Type,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum ConstVal {
     Int(i64),
@@ -121,6 +132,8 @@ pub struct Checked {
     pub modules: Vec<ModuleInfo>,
     pub module_index: HashMap<String, usize>,
     pub consts: HashMap<String, (Type, ConstVal)>,
+    /// `extern fn` declarations by C symbol name.
+    pub extern_fns: HashMap<String, ExternFnInfo>,
     /// For each call: which argument fills each parameter (`None` = use the default).
     pub call_args: HashMap<ExprId, Vec<Option<usize>>>,
     /// Can this function raise an error (directly or through a call)?
@@ -162,6 +175,7 @@ pub(crate) struct Checker {
     pub modules: Vec<ModuleInfo>,
     pub module_index: HashMap<String, usize>,
     pub consts: HashMap<String, (Type, ConstVal)>,
+    pub extern_fns: HashMap<String, ExternFnInfo>,
     pub call_args: HashMap<ExprId, Vec<Option<usize>>>,
     pub fn_value_calls: std::collections::HashSet<ExprId>,
     /// The signature behind a call through a function value, so lowering knows
@@ -491,6 +505,7 @@ impl Checker {
             modules: Vec::new(),
             module_index: HashMap::new(),
             consts: HashMap::new(),
+            extern_fns: HashMap::new(),
             call_args: HashMap::new(),
             fn_value_calls: Default::default(),
             fn_value_sigs: Default::default(),
@@ -578,6 +593,20 @@ impl Checker {
             let body = self.bodies[index].clone();
             let class = self.fns[index].class.clone();
             self.check_fn(&body, index, class.as_deref());
+            if body.is_const {
+                let diags = const_eval::check_const_body(&body, &self.fns, &self.fn_index);
+                for d in diags {
+                    // The evaluator also stops at the same construct when a
+                    // constant calls this function; report it once.
+                    if !self
+                        .errors
+                        .iter()
+                        .any(|e| e.code == d.code && e.span == d.span)
+                    {
+                        self.errors.push(d);
+                    }
+                }
+            }
             self.checked_bodies += 1;
         }
     }
@@ -662,6 +691,7 @@ pub fn check(program: &Program, modules: &[ModuleInfo]) -> Result<Checked, Vec<D
         modules: c.modules,
         module_index: c.module_index,
         consts: c.consts,
+        extern_fns: c.extern_fns,
         call_args: c.call_args,
         fn_value_calls: c.fn_value_calls,
         fn_value_sigs: c.fn_value_sigs,

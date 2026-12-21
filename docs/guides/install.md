@@ -8,13 +8,13 @@ checks it against the published checksum, and puts `kode` on your `PATH`.
 **macOS or Linux** — in a terminal:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/setup.sh | sh
+curl -fsSL https://kode.ecocee.in/setup.sh | sh
 ```
 
-**Windows** — in PowerShell:
+**Windows (Preview)** — in PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/ecocee/Kode/main/setup.ps1 | iex
+irm https://kode.ecocee.in/setup.ps1 | iex
 ```
 
 That is the whole setup. `setup` installs Kode, installs the `clang` it needs
@@ -24,7 +24,8 @@ click **Install** when Apple asks for the Command Line Tools; on Windows,
 accept the permission prompt for LLVM.
 
 If `clang` and a C linker are already installed and you only want the compiler,
-use `install.sh` (`install.ps1` on Windows) instead of `setup`.
+use `https://kode.ecocee.in/install.sh` (`https://kode.ecocee.in/install.ps1` on
+Windows) instead of `setup`.
 
 On Windows, **`Kode-Setup.exe`** (the download button on the repository page) is
 the same setup in a window: it installs the compiler, then offers LLVM
@@ -51,6 +52,24 @@ $ printf 'print("hello")\n' > hello.kode
 $ kode run hello.kode
 hello
 ```
+
+## Uninstall
+
+**macOS or Linux:**
+
+```sh
+curl -fsSL https://kode.ecocee.in/install.sh | sh -s -- --uninstall
+```
+
+If installed via `.deb`, use `sudo apt remove kode`.
+
+**Windows (PowerShell):**
+
+```powershell
+& ([scriptblock]::Create((irm https://kode.ecocee.in/install.ps1))) -Uninstall
+```
+
+If installed via `Kode-Setup.exe`, uninstall **Kode** from **Windows Settings → Apps → Installed apps**.
 
 ## Where it installs
 
@@ -79,22 +98,22 @@ instead of asking the machine for clang.
 
 ```bash
 # the latest release (the default)
-curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh
+curl -fsSL https://kode.ecocee.in/install.sh | sh
 
 # a specific tag, with or without its leading v
-curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s -- --version 0.3.14
+curl -fsSL https://kode.ecocee.in/install.sh | sh -s -- --version 0.3.14
 
 # upgrade what is installed
-curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s -- --update
+curl -fsSL https://kode.ecocee.in/install.sh | sh -s -- --update
 
 # remove the command, the version directory and the PATH block
-curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/install.sh | sh -s -- --uninstall
+curl -fsSL https://kode.ecocee.in/install.sh | sh -s -- --uninstall
 ```
 
 ```powershell
-.\install.ps1 -Version 0.3.14
-.\install.ps1 -Update
-.\install.ps1 -Uninstall
+& ([scriptblock]::Create((irm https://kode.ecocee.in/install.ps1))) -Version 0.3.14
+& ([scriptblock]::Create((irm https://kode.ecocee.in/install.ps1))) -Update
+& ([scriptblock]::Create((irm https://kode.ecocee.in/install.ps1))) -Uninstall
 ```
 
 `KODE_VERSION` sets the same value as `--version` for scripted installs. The

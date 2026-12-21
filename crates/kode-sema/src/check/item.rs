@@ -3,7 +3,9 @@ use std::collections::HashSet;
 use kode_diagnostics::Diagnostic;
 use kode_syntax::ast::*;
 
-use super::{Checker, ClassInfo, ConstVal, EnumInfo, FieldInfo, FnSig, IfaceMethod, InterfaceInfo};
+use super::{
+    Checker, ClassInfo, EnumInfo, ExternFnInfo, FieldInfo, FnSig, IfaceMethod, InterfaceInfo,
+};
 use crate::builtins;
 use crate::types::Type;
 
@@ -13,6 +15,20 @@ const AVAILABLE_TYPES: &str =
     "The types are int, float, bool, string, bytes, your classes, interfaces and \
                               enums, [T] for a list, {string: T} for a map, T? for an optional, \
                               Task<T>, Channel<T> and fn(T) -> U";
+
+/// The only types an `extern fn` may name in this slice. C strings and structs
+/// stay behind the boundary until an ownership model exists (ADR 0062).
+fn extern_scalar(ann: &TypeAnn) -> Option<Type> {
+    match &ann.kind {
+        TypeAnnKind::Name(n) => match n.as_str() {
+            "int" => Some(Type::Int),
+            "float" => Some(Type::Float),
+            "bool" => Some(Type::Bool),
+            _ => None,
+        },
+        _ => None,
+    }
+}
 
 /// `u8`, `i32`, `uint16`, `f64`: fixed-width names from other languages. Kode
 /// has one `int` and one `float`, both 64-bit, and no sized variants yet.
@@ -357,6 +373,7 @@ impl Checker {
         }
         self.collect_consts(program);
         self.collect_fns(program);
+        self.collect_extern_fns(program);
         self.check_implements(program);
         self.collect_modules();
         if self.classes.len() > 256 {
@@ -464,44 +481,41 @@ impl Checker {
     }
 
     fn collect_consts(&mut self, program: &Program) {
+        // `const fn` declarations first: a constant initialiser may call one.
+        // Methods and generic declarations cannot be const in this slice, so
+        // only free functions with no type parameters enter the table.
+        let mut const_fns: std::collections::HashMap<String, super::const_eval::ConstFnInfo> =
+            std::collections::HashMap::new();
         for item in &program.items {
-            let Item::Const(c) = item else { continue };
-            let mut overflow_const = false;
-            let value = match &c.value.kind {
-                ExprKind::Int(v) => Some((Type::Int, ConstVal::Int(*v))),
-                ExprKind::Float(v) => Some((Type::Float, ConstVal::Float(*v))),
-                ExprKind::Bool(v) => Some((Type::Bool, ConstVal::Bool(*v))),
-                ExprKind::Str(s) => Some((Type::Str, ConstVal::Str(s.clone()))),
-                ExprKind::Unary {
-                    op: UnOp::Neg,
-                    expr,
-                } => match expr.kind {
-                    ExprKind::Int(v) if v == i64::MIN => {
-                        self.errors.push(
-                            Diagnostic::error("E0315", "integer overflow", c.value.span)
-                                .with_help("use wrapping_neg or saturating_neg"),
-                        );
-                        overflow_const = true;
-                        None
-                    }
-                    ExprKind::Int(v) => Some((Type::Int, ConstVal::Int(v.wrapping_neg()))),
-                    ExprKind::Float(v) => Some((Type::Float, ConstVal::Float(-v))),
-                    _ => None,
-                },
-                _ => None,
-            };
-            let Some((ty, val)) = value else {
-                if !overflow_const {
-                    self.errors.push(
-                        Diagnostic::error(
-                            "E0307",
-                            "a constant must be a plain value",
-                            c.value.span,
-                        )
-                        .with_help("use a number, true, false or a string without `${}`"),
+            let Item::Fn(f) = item else { continue };
+            if !f.is_const || !f.type_params.is_empty() {
+                continue;
+            }
+            match super::const_eval::check_const_signature(f) {
+                Ok((params, ret)) => {
+                    const_fns.insert(
+                        f.name.clone(),
+                        super::const_eval::ConstFnInfo {
+                            decl: f,
+                            params,
+                            ret,
+                        },
                     );
                 }
-                continue;
+                Err(d) => self.errors.push(d),
+            }
+        }
+        for item in &program.items {
+            let Item::Const(c) = item else { continue };
+            let (ty, val) = {
+                let mut ev = super::const_eval::ConstEval::new(&const_fns, &self.consts);
+                match ev.eval_const(&c.value) {
+                    Ok(v) => v,
+                    Err(d) => {
+                        self.errors.push(d);
+                        continue;
+                    }
+                }
             };
             if let Some(ann) = &c.ty {
                 if let Some(want) = self.resolve_type(ann) {
@@ -529,6 +543,96 @@ impl Checker {
                 continue;
             }
             self.consts.insert(c.name.clone(), (ty, val));
+        }
+    }
+
+    /// `extern fn name(a: int) -> int`: validate the scalar signature and record
+    /// it for the call checker and MIR lowering.
+    fn collect_extern_fns(&mut self, program: &Program) {
+        for item in &program.items {
+            let Item::ExternFn(e) = item else { continue };
+            if e.name.starts_with("kode_") {
+                self.errors.push(
+                    Diagnostic::error(
+                        "E0428",
+                        format!(
+                            "the extern function `{}` uses the reserved `kode_` prefix",
+                            e.name
+                        ),
+                        e.name_span,
+                    )
+                    .with_help(
+                        "use the C symbol name directly; `kode_` names belong to the runtime",
+                    ),
+                );
+                continue;
+            }
+            if self.extern_fns.contains_key(&e.name)
+                || self.fn_index.contains_key(&e.name)
+                || self.class_index.contains_key(&e.name)
+                || self.consts.contains_key(&e.name)
+                || builtins::lookup(&e.name).is_some()
+                || crate::std_fns::find_free(&e.name).is_some()
+            {
+                self.errors.push(
+                    Diagnostic::error(
+                        "E0428",
+                        format!("the extern function name `{}` is already used", e.name),
+                        e.name_span,
+                    )
+                    .with_help("choose another name or rename the declaration"),
+                );
+                continue;
+            }
+            let mut params = Vec::new();
+            let mut ok = true;
+            for p in &e.params {
+                match extern_scalar(&p.ty) {
+                    Some(t) => params.push((p.name.clone(), t)),
+                    None => {
+                        self.errors.push(
+                            Diagnostic::error(
+                                "E0427",
+                                format!(
+                                    "the extern parameter `{}` must be int, float or bool",
+                                    p.name
+                                ),
+                                p.ty.span,
+                            )
+                            .with_help("strings, lists, classes and optionals have no C ABI mapping in this slice"),
+                        );
+                        ok = false;
+                    }
+                }
+            }
+            let ret = match &e.ret {
+                None => Type::Unit,
+                Some(a) => match extern_scalar(a) {
+                    Some(t) => t,
+                    None => {
+                        self.errors.push(
+                            Diagnostic::error(
+                                "E0427",
+                                format!("the extern function `{}` must return int, float, bool or nothing", e.name),
+                                a.span,
+                            )
+                            .with_help("strings, lists, classes and optionals have no C ABI mapping in this slice"),
+                        );
+                        ok = false;
+                        Type::Unit
+                    }
+                },
+            };
+            if ok {
+                self.extern_fns.insert(
+                    e.name.clone(),
+                    ExternFnInfo {
+                        name: e.name.clone(),
+                        params,
+                        ret,
+                    },
+                );
+            }
         }
     }
 
@@ -636,6 +740,7 @@ impl Checker {
                 ret,
                 class: cls.map(|c| c.name.clone()),
                 type_params: Vec::new(),
+                is_const: f.is_const,
             });
             self.bodies.push(f.clone());
             self.direct_throw.push(false);
@@ -646,6 +751,17 @@ impl Checker {
     /// A generic declaration is not a function yet: it is checked once per set of
     /// concrete type arguments (ADR 0030).
     fn collect_generic(&mut self, cls: Option<&ClassDecl>, f: &FnDecl) {
+        if f.is_const {
+            self.errors.push(
+                Diagnostic::error(
+                    "E0426",
+                    format!("the const function `{}` cannot have type parameters yet", f.name),
+                    f.name_span,
+                )
+                .with_help("remove the type parameters; const functions work on int, float, bool and string"),
+            );
+            return;
+        }
         // A method may declare its own type parameters; one instance is compiled
         // per set of arguments, with `this` first (ADR 0040 slice 1c).
         if let Some(c) = cls {

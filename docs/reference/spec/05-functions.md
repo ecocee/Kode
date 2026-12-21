@@ -17,8 +17,10 @@ fn log(msg: string) {                  # returns nothing: no `->`
   This is a deliberate rule: the signature is the contract, which also helps AI agents (ADR 0007).
 - Every path of a value-returning function must `return` (E0305).
 - Recursion and mutual recursion work.
+- A free function marked `const fn` can also be evaluated at compile time; see chapter 2.
 - Arguments can be named: `greet(name: "Asha")`. Positional arguments come first.
 - A function that can fail (`throw`, or a call to one that can) just propagates errors to its caller.
+- A `const fn` takes scalar parameters and returns a scalar; its body is limited to scalars, `if`, `while`, `return`, local assignment and calls to other `const fn`s (E0424).
 - Built-in functions: `print(...)`, `len(string | list | map)`, `int(x)`, `float(x)`, `string(x)`, `assert(cond)`.
   They cannot be redefined (E0302).
 - `print` takes any number of values, separates them with a space and ends with a new line.
@@ -55,6 +57,21 @@ print(apply(|x: int| x * x, 7))   # 49
   returned or stored. A function value cannot be printed (E0203).
 - ADR 0028 records the representation: one heap object holding the code address
   and the captures.
+
+## C functions (`extern fn`)
+
+```
+extern fn llabs(x: int) -> int
+
+print(llabs(-5))              # 5
+```
+
+- `extern fn` declares a C symbol with no body (ADR 0062). `extern` is a keyword only before `fn`.
+- Parameters and the return type are `int`, `float` or `bool`; a declaration without `->` returns nothing (E0427 otherwise).
+- Calls use the C ABI. Strings, lists, maps, classes, optionals, pointers and callbacks are not available yet (E0427).
+- Link library symbols with `--link-lib <name>` and add search folders with `--link-search <dir>` on `run` and `build`. libc symbols such as `llabs` need no extra flag.
+- A name starting with `kode_`, a duplicate, or a clash with another declaration is E0428.
+- This is an unsafe boundary: match the real C signature; Kode's ownership rules do not apply inside C.
 
 ## Generic functions
 

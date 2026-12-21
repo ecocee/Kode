@@ -5,18 +5,24 @@
 // any module is visible by its bare name.
 
 from "./ast" import Ast
+from "./const_eval" import EvalValue, ce_evaluate_program
+from "./diag" import Diag
 
 pub class ConstInfo {
     name: string = ""
     /// The file the constant was written in: its value is a node in that tree.
     ast: Ast = Ast()
-    /// The node that holds the value.
+    /// The node that holds the literal value, for constants the evaluator skips.
     node: int = -1
+    /// The evaluated scalar value of `const A = ...` including const fn calls.
+    value: EvalValue = EvalValue(kind: "")
 }
 
 /// Every `const` of every module, in load order.
 pub fn collect_consts(asts: [Ast]) -> [ConstInfo] {
     out: [ConstInfo] = []
+    diags: [Diag] = []
+    values = ce_evaluate_program(asts, diags)
     for ast in asts {
         if ast.nodes.len() == 0 {
             continue
@@ -28,7 +34,16 @@ pub fn collect_consts(asts: [Ast]) -> [ConstInfo] {
             if ast.nodes[id].kids.len() < 1 {
                 continue
             }
-            out.add(ConstInfo(name: ast.attr_text(id, "name"), ast: ast, node: ast.nodes[id].kids[0]))
+            name = ast.attr_text(id, "name")
+            // The evaluator already inlines const fn calls; keep the AST node as
+            // the fallback for non-scalar constants this slice never evaluates.
+            info = ConstInfo(name: name, ast: ast, node: ast.nodes[id].kids[0])
+            for one in values {
+                if one.name == name {
+                    info.value = one.val
+                }
+            }
+            out.add(info)
         }
     }
     return out

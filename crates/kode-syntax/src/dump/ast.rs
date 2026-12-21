@@ -16,6 +16,18 @@ pub fn program(p: &Program) -> Node {
 fn item(item: &Item) -> Node {
     match item {
         Item::Fn(f) => fn_decl("Fn", f),
+        Item::ExternFn(e) => {
+            let n = Node::new("ExternFn")
+                .text("name", &e.name)
+                .span("name_span", e.name_span)
+                .flag("pub", e.is_pub)
+                .span("span", e.span)
+                .kids(e.params.iter().map(param));
+            match &e.ret {
+                Some(t) => n.child(type_ann(t)),
+                None => n,
+            }
+        }
         Item::Const(c) => {
             let n = Node::new("Const")
                 .text("name", &c.name)
@@ -98,6 +110,9 @@ fn fn_decl(kind: &'static str, f: &FnDecl) -> Node {
                 .span("span", *span)
         }))
         .kids(f.params.iter().map(param));
+    // `const` is written only when it is there, so every dump from before the
+    // keyword existed stays byte-for-byte the same.
+    let n = if f.is_const { n.flag("const", true) } else { n };
     let n = match &f.ret {
         Some(t) => n.child(type_ann(t)),
         None => n,

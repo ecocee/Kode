@@ -134,6 +134,8 @@ pub enum ExeFormat {
     MachO,
     Elf,
     Coff,
+    /// WebAssembly module (wasm32-wasi), linked with wasm-ld/rust-lld.
+    Wasm,
 }
 
 /// C library the target links against.
@@ -184,6 +186,8 @@ pub enum RuntimeSource {
     Embedded,
     /// A pack installed under `~/.kode/runtimes/<name>`.
     Pack(&'static str),
+    /// A minimal wasm runtime shim compiled from `tools/wasm/runtime.c`.
+    Wasm,
     /// Nothing to link with; `check()` refuses the target.
     Missing,
 }
@@ -210,6 +214,8 @@ pub struct TargetSpec {
     pub system_libs: &'static [&'static str],
     /// Name of the runtime pack for a foreign target, when one exists.
     pub pack: Option<&'static str>,
+    /// Wasm modules use the small runtime shim in `tools/wasm`, not a native archive.
+    pub wasm: bool,
 }
 
 impl TargetSpec {
@@ -242,6 +248,7 @@ impl TargetSpec {
             LINUX_X86_64_MUSL,
             LINUX_AARCH64_MUSL,
             WINDOWS_X86_64,
+            WASM32_WASI,
         ]
     }
 
@@ -278,6 +285,9 @@ impl TargetSpec {
         if self.is_host() {
             return RuntimeSource::Embedded;
         }
+        if self.wasm {
+            return RuntimeSource::Wasm;
+        }
         match self.pack {
             Some(name) => RuntimeSource::Pack(name),
             None => RuntimeSource::Missing,
@@ -294,7 +304,7 @@ impl TargetSpec {
     /// looks fine and misbehaves: a 32-bit target cannot be described by the
     /// inlined offsets, and a target without a runtime archive cannot link.
     pub fn check(&self) -> Result<(), String> {
-        if self.pointer_width != PointerWidth::W64 {
+        if self.pointer_width != PointerWidth::W64 && !self.wasm {
             return Err(format!(
                 "`{}` is a 32-bit target; Kode's generated code assumes 64-bit object \
                  headers, so it cannot build one yet",
@@ -302,7 +312,7 @@ impl TargetSpec {
             ));
         }
         match self.runtime_source() {
-            RuntimeSource::Embedded | RuntimeSource::Pack(_) => Ok(()),
+            RuntimeSource::Embedded | RuntimeSource::Pack(_) | RuntimeSource::Wasm => Ok(()),
             RuntimeSource::Missing => Err(format!(
                 "cross-compiling to `{}` is not available yet: this compiler carries no \
                  runtime archive for it (only `{}` is built in)",
@@ -333,6 +343,7 @@ const MACOS_AARCH64: TargetSpec = TargetSpec {
     cpu: "generic",
     system_libs: MACOS_LIBS,
     pack: None,
+    wasm: false,
 };
 
 const MACOS_X86_64: TargetSpec = TargetSpec {
@@ -347,6 +358,7 @@ const MACOS_X86_64: TargetSpec = TargetSpec {
     cpu: "generic",
     system_libs: MACOS_LIBS,
     pack: None,
+    wasm: false,
 };
 
 const LINUX_X86_64: TargetSpec = TargetSpec {
@@ -361,6 +373,7 @@ const LINUX_X86_64: TargetSpec = TargetSpec {
     cpu: "generic",
     system_libs: LINUX_LIBS,
     pack: None,
+    wasm: false,
 };
 
 const LINUX_AARCH64: TargetSpec = TargetSpec {
@@ -376,6 +389,7 @@ const LINUX_AARCH64: TargetSpec = TargetSpec {
     cpu: "generic",
     system_libs: LINUX_LIBS,
     pack: None,
+    wasm: false,
 };
 
 const LINUX_X86_64_MUSL: TargetSpec = TargetSpec {
@@ -390,6 +404,7 @@ const LINUX_X86_64_MUSL: TargetSpec = TargetSpec {
     cpu: "generic",
     system_libs: LINUX_LIBS_MUSL,
     pack: None,
+    wasm: false,
 };
 
 const LINUX_AARCH64_MUSL: TargetSpec = TargetSpec {
@@ -405,6 +420,7 @@ const LINUX_AARCH64_MUSL: TargetSpec = TargetSpec {
     cpu: "generic",
     system_libs: LINUX_LIBS_MUSL,
     pack: None,
+    wasm: false,
 };
 
 const WINDOWS_X86_64: TargetSpec = TargetSpec {
@@ -419,6 +435,25 @@ const WINDOWS_X86_64: TargetSpec = TargetSpec {
     cpu: "generic",
     system_libs: WINDOWS_LIBS,
     pack: None,
+    wasm: false,
+};
+
+/// WebAssembly with the WASI preview 1 host interface. The first slice
+/// supports printing scalar values and strings; heap collections, files,
+/// networking and C FFI are refused by the LLVM emitter.
+const WASM32_WASI: TargetSpec = TargetSpec {
+    name: "wasm32-wasi",
+    triple: "wasm32-unknown-wasi",
+    data_layout: "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-n32:64-S128",
+    endian: Endian::Little,
+    pointer_width: PointerWidth::W32,
+    exe_format: ExeFormat::Wasm,
+    libc: Libc::System,
+    min_os: None,
+    cpu: "generic",
+    system_libs: ANY,
+    pack: None,
+    wasm: true,
 };
 
 /// A host this crate does not list. It keeps building for itself, with an empty
@@ -435,6 +470,7 @@ const UNLISTED: TargetSpec = TargetSpec {
     cpu: "generic",
     system_libs: ANY,
     pack: None,
+    wasm: false,
 };
 
 #[cfg(test)]
@@ -462,6 +498,9 @@ mod tests {
                     "{}",
                     row.name
                 );
+                assert!(row.check().is_ok(), "{}", row.name);
+            } else if row.wasm {
+                assert_eq!(row.runtime_source(), RuntimeSource::Wasm, "{}", row.name);
                 assert!(row.check().is_ok(), "{}", row.name);
             } else {
                 assert_eq!(row.runtime_source(), RuntimeSource::Missing, "{}", row.name);
@@ -582,9 +621,14 @@ mod tests {
     }
 
     #[test]
-    fn every_listed_target_is_64_bit_little_endian_with_a_layout() {
+    fn every_listed_target_is_little_endian_with_a_layout() {
         for t in TargetSpec::all() {
-            assert_eq!(t.pointer_width, PointerWidth::W64, "{}", t.name);
+            let expected = if t.wasm {
+                PointerWidth::W32
+            } else {
+                PointerWidth::W64
+            };
+            assert_eq!(t.pointer_width, expected, "{}", t.name);
             assert_eq!(t.endian, Endian::Little, "{}", t.name);
             assert!(!t.data_layout.is_empty(), "{}", t.name);
             assert!(t.triple.contains('-'), "{}", t.name);

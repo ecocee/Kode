@@ -151,6 +151,8 @@ pub fn collect(ast: Ast, names: Names, builtins: Builtins, diags: [Diag]) {
         kind = ast.nodes[id].kind
         if kind == "Fn" {
             declare_fn(ast, names, builtins, diags, id)
+        } else if kind == "ExternFn" {
+            declare_extern(ast, names, builtins, diags, id)
         } else if kind == "Const" {
             declare_const(ast, names, diags, id)
         } else if kind == "Class" {
@@ -176,6 +178,12 @@ fn add_decl(names: Names, name: string) {
 
 fn declare_fn(ast: Ast, names: Names, builtins: Builtins, diags: [Diag], id: int) {
     name = ast.attr_text(id, "name")
+    if ast.attr_raw(id, "const") == "true" and has_type_param(ast, id) {
+        message = "the const function `${name}` cannot have type parameters yet"
+        hint = "remove the type parameters; const functions work on int, float, bool and string"
+        diag_at(ast, diags, "E0426", message, id, "name_span", hint)
+        return
+    }
     if builtins.has(name) {
         message = "`${name}` is a built-in function and cannot be redefined"
         diag_at(ast, diags, "E0302", message, id, "name_span", "pick another name")
@@ -187,6 +195,57 @@ fn declare_fn(ast: Ast, names: Names, builtins: Builtins, diags: [Diag], id: int
         names.fns.add(name)
     }
     declare_params(ast, diags, id)
+}
+
+/// `extern fn name(a: int) -> int`: the name joins the namespace, and its
+/// signature may only use the scalar C ABI types (E0427, E0428).
+fn declare_extern(ast: Ast, names: Names, builtins: Builtins, diags: [Diag], id: int) {
+    name = ast.attr_text(id, "name")
+    if name.starts_with("kode_") {
+        message = "the extern function `${name}` uses the reserved `kode_` prefix"
+        diag_at(ast, diags, "E0428", message, id, "name_span", "use the C symbol name directly; `kode_` names belong to the runtime")
+        return
+    }
+    if names.decls.contains(name) or builtins.has(name) {
+        message = "the extern function name `${name}` is already used"
+        diag_at(ast, diags, "E0428", message, id, "name_span", "choose another name or rename the declaration")
+        return
+    }
+    ok = true
+    for kid in ast.nodes[id].kids {
+        kind = ast.nodes[kid].kind
+        if kind == "Param" {
+            for ty in ast.nodes[kid].kids {
+                if is_type_node(ast.nodes[ty].kind) {
+                    if not extern_scalar(ast, ty) {
+                        param = ast.attr_text(kid, "name")
+                        message = "the extern parameter `${param}` must be int, float or bool"
+                        diag_help(ast, diags, "E0427", message, ty, "strings, lists, classes and optionals have no C ABI mapping in this slice")
+                        ok = false
+                    }
+                }
+            }
+        } else if is_type_node(kind) {
+            if not extern_scalar(ast, kid) {
+                message = "the extern function `${name}` must return int, float, bool or nothing"
+                diag_help(ast, diags, "E0427", message, kid, "strings, lists, classes and optionals have no C ABI mapping in this slice")
+                ok = false
+            }
+        }
+    }
+    declare_params(ast, diags, id)
+    if ok {
+        add_decl(names, name)
+        names.fns.add(name)
+    }
+}
+
+fn extern_scalar(ast: Ast, id: int) -> bool {
+    if ast.nodes[id].kind != "TypeName" {
+        return false
+    }
+    name = ast.attr_text(id, "name")
+    return name == "int" or name == "float" or name == "bool"
 }
 
 fn declare_params(ast: Ast, diags: [Diag], id: int) {
@@ -358,26 +417,8 @@ fn declare_named(ast: Ast, names: Names, diags: [Diag], id: int) {
 }
 
 fn declare_const(ast: Ast, names: Names, diags: [Diag], id: int) {
-    value = const_value(ast, id)
-    if value >= 0 and ast.nodes[value].kind == "Unary" and ast.attr_raw(value, "op") == "-" {
-        for kid in ast.nodes[value].kids {
-            if ast.nodes[kid].kind == "Int" and ast.attr_raw(kid, "value") == "-9223372036854775808" {
-                diag_help(ast, diags, "E0315", "integer overflow", value, "use wrapping_neg or saturating_neg")
-                return
-            }
-        }
-    }
-    if value < 0 or not plain_value(ast, value) {
-        at = id
-        if value >= 0 {
-            at = value
-        }
-        // The hint names `${}` itself, so it is built from two pieces: a string
-        // literal cannot hold that sequence.
-        hint = "use a number, true, false or a string without `$" + "{}`"
-        diag_help(ast, diags, "E0307", "a constant must be a plain value", at, hint)
-        return
-    }
+    // The value itself is evaluated by `const_eval.kode`; this pass only records
+    // the name in the program namespace and refuses a duplicate.
     name = ast.attr_text(id, "name")
     if names.consts.contains(name) {
         message = "the constant `${name}` is defined twice"

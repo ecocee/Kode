@@ -60,15 +60,21 @@ const DETAILS: &[(&str, &str, &str, &str)] = &[
         "print(a == b)",
         "match a {\n    Shape.Circle => print(\"circle\")\n    Shape.Empty => print(\"empty\")\n}",
     ),
+    ("E0427", "An `extern fn` in this slice takes and returns int, float, bool or nothing. Strings, lists, classes and optionals have no C ABI mapping yet.", "extern fn strlen(text: string) -> int", "extern fn llabs(x: int) -> int"),
+    ("E0428", "An `extern fn` name must be unique, must not hide another declaration, and must not start with `kode_`, which belongs to the runtime.", "extern fn kode_foo(x: int) -> int", "extern fn fixture_add(x: int) -> int"),
     (
         "E0303",
         "A type name is unknown. Kode has int (64-bit), float (64-bit), bool, string, classes, interfaces and enums, lists [T], maps {string: T}, optionals T?, Task<T>, Channel<T> and function types fn(T) -> U. Fixed-width numbers such as u8 or i32 are planned, not available.",
         "x: u8 = 1",
         "x: int = 1",
     ),
+    ("E0424", "A `const fn` may use scalars, if, while, return and calls to other `const fn`s only. I/O, allocation and ordinary functions are not available at compile time.", "const fn f() -> int {\n    print(\"x\")\n    return 1\n}", "const fn f() -> int => 1"),
+    ("E0425", "Constant evaluation stopped: the step or call-depth limit was reached, or an integer division had a zero divisor.", "const fn boom(n: int) -> int => boom(n + 1)\nconst A = boom(1)", "const fn count(n: int) -> int {\n    if n <= 0 { return 0 }\n    return count(n - 1) + 1\n}"),
+    ("E0426", "A `const fn` cannot have type parameters yet. Mark a concrete scalar helper const instead.", "const fn identity<T>(x: T) -> T => x", "const fn identity(x: int) -> int => x"),
     ("E0301", "A function, class or enum name is used twice (also across imported files).", "fn f() {\n}\nfn f() {\n}", "fn f() {\n}\nfn g() {\n}"),
     ("E0305", "A function that returns a value must return on every path.", "fn f(a: int) -> int {\n    if a > 0 {\n        return 1\n    }\n}", "fn f(a: int) -> int {\n    if a > 0 {\n        return 1\n    }\n    return 0\n}"),
     ("E0401", "An imported file was not found. The path is relative to the importing file; `.kode` is added for you.", "import \"./missing\"", "import \"./util\""),
+    ("E0418", "A Git or registry dependency must be fetched at one exact commit or version and match its checksum. Check the URL, revision or version, and that the cached checkout was not edited.", "utils = { git = \"https://example.com/utils.git\", rev = \"main\" }", "utils = { git = \"https://example.com/utils.git\", rev = \"<40-hex commit>\" }"),
     ("W0001", "A variable is assigned but never read. This often means a typo in a name.", "totl = 5\nprint(\"hi\")", "total = 5\nprint(total)"),
 ];
 

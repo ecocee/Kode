@@ -3,6 +3,7 @@
 
 from "./ast" import Ast
 from "./classes" import defaulted, find_class, find_field, find_method, ref_mask, slot_of, weak_mask
+from "./const_eval" import EvalValue
 from "./consts" import find_const
 from "./lower_core" import Builder
 from "./mir" import Instr, Operand, Piece, Value
@@ -12,6 +13,20 @@ from "./ops" import compare_name, elem_slot, list_new_code, operator_name
 
 pub fn lower_stmt_call(b: Builder, id: int) {
     lower_call_expr(b, id)
+}
+
+/// A scalar constant the checker evaluated: the MIR sees the literal it stood for.
+fn lower_const_value(v: EvalValue) -> Value {
+    if v.kind == "int" {
+        return Value(kind: "int", int_value: v.ce_int_value)
+    }
+    if v.kind == "float" {
+        return Value(kind: "float", float_value: v.ce_float_value)
+    }
+    if v.kind == "bool" {
+        return Value(kind: "bool", bool_value: v.ce_bool_value)
+    }
+    return Value(kind: "str", str_value: v.ce_str_value)
 }
 
 pub fn lower_call_expr(b: Builder, id: int) -> Operand {
@@ -194,6 +209,9 @@ pub fn lower_expr(b: Builder, id: int) -> Operand {
         // A constant is its value: the oracle writes the literal where the name was.
         ci = find_const(b.consts, name)
         if ci >= 0 {
+            if b.consts[ci].value.kind != "" {
+                return Operand(value: lower_const_value(b.consts[ci].value))
+            }
             return Operand(value: lower_literal(b, b.consts[ci].ast, b.consts[ci].node))
         }
         index = b.slot(name)

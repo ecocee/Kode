@@ -1,0 +1,171 @@
+// The static walk over `const fn` bodies (S3, ADR 0061).
+//
+// Reports every construct the compile-time evaluator cannot run, even when the
+// function is never called from a constant.
+
+from "./ast" import Ast, has_type_param
+from "./diag" import Diag
+
+
+fn cb_push(diags: [Diag], ast: Ast, code: string, message: string, start: int, end: int, help: string) {
+    diags.add(Diag(file: ast.file, code: code, message: message, start: start, end: end, help: help))
+}
+
+fn cb_stmt_anchor(ast: Ast, node: int) -> int {
+    kind = ast.nodes[node].kind
+    if kind == "ExprStmt" or kind == "If" or kind == "While" {
+        for kid in ast.nodes[node].kids {
+            return kid
+        }
+    }
+    return node
+}
+
+fn cb_stmt_span(ast: Ast, node: int) -> [int] {
+    anchor = cb_stmt_anchor(ast, node)
+    span = ast.attr_span(anchor)
+    if span.len() == 2 {
+        return span
+    }
+    return [0, 0]
+}
+
+/// Walk a `const fn` body and report every construct the evaluator cannot run.
+/// This runs on every declaration, not only those called from a constant.
+pub fn cb_check_const_body(ast: Ast, id: int, const_names: [string], diags: [Diag]) {
+    for kid in ast.nodes[id].kids {
+        kind = ast.nodes[kid].kind
+        if kind == "Block" {
+            for s in ast.nodes[kid].kids {
+                cb_body_stmt(ast, s, const_names, diags)
+            }
+        } else if kind == "ExprBody" {
+            for e in ast.nodes[kid].kids {
+                cb_body_expr(ast, e, const_names, diags)
+            }
+        }
+    }
+}
+
+fn cb_body_bad(ast: Ast, span: [int], what: string, diags: [Diag]) {
+    cb_push(diags, ast, "E0424", "${what} is not allowed in a const function", span[0], span[1], "const functions use scalars, if, while, return and calls to other const functions")
+}
+
+fn cb_body_stmt(ast: Ast, s: int, const_names: [string], diags: [Diag]) {
+    kind = ast.nodes[s].kind
+    if kind == "Assign" {
+        kids = ast.nodes[s].kids
+        if kids.len() == 0 {
+            return
+        }
+        if ast.nodes[kids[0]].kind != "TargetVar" {
+            span = cb_stmt_span(ast, s)
+            cb_body_bad(ast, span, "this assignment target", diags)
+            return
+        }
+        cb_body_expr(ast, kids[kids.len() - 1], const_names, diags)
+    } else if kind == "ExprStmt" {
+        for e in ast.nodes[s].kids {
+            cb_body_expr(ast, e, const_names, diags)
+        }
+    } else if kind == "If" {
+        kids = ast.nodes[s].kids
+        cb_body_expr(ast, kids[0], const_names, diags)
+        for kid in kids {
+            if ast.nodes[kid].kind == "Then" or ast.nodes[kid].kind == "Else" {
+                for b in ast.nodes[kid].kids {
+                    for one in ast.nodes[b].kids {
+                        cb_body_stmt(ast, one, const_names, diags)
+                    }
+                }
+            }
+        }
+    } else if kind == "While" {
+        kids = ast.nodes[s].kids
+        cb_body_expr(ast, kids[0], const_names, diags)
+        for kid in kids {
+            if ast.nodes[kid].kind == "Block" {
+                for one in ast.nodes[kid].kids {
+                    cb_body_stmt(ast, one, const_names, diags)
+                }
+            }
+        }
+    } else if kind == "Return" {
+        kids = ast.nodes[s].kids
+        if kids.len() > 0 {
+            cb_body_expr(ast, kids[0], const_names, diags)
+        } else {
+            span = cb_stmt_span(ast, s)
+            cb_body_bad(ast, span, "`return` without a value", diags)
+        }
+    } else if kind == "Break" or kind == "Continue" {
+        return
+    } else {
+        span = cb_stmt_span(ast, s)
+        cb_body_bad(ast, span, "this statement", diags)
+    }
+}
+
+fn cb_body_expr(ast: Ast, e: int, const_names: [string], diags: [Diag]) {
+    kind = ast.nodes[e].kind
+    if kind == "Int" or kind == "Float" or kind == "Bool" or kind == "Str" or kind == "Ident" {
+        return
+    }
+    if kind == "Unary" {
+        for kid in ast.nodes[e].kids {
+            cb_body_expr(ast, kid, const_names, diags)
+        }
+        return
+    }
+    if kind == "Binary" {
+        for kid in ast.nodes[e].kids {
+            cb_body_expr(ast, kid, const_names, diags)
+        }
+        return
+    }
+    if kind == "Call" {
+        callee = ast.attr_text(e, "callee")
+        if not const_names.contains(callee) {
+            start = 0
+            end = 0
+            span = ast.attr_span(e)
+            if span.len() == 2 {
+                start = span[0]
+                end = span[1]
+            }
+            cb_body_bad(ast, [start, end], "calling `${callee}` (only calls to const functions are allowed)", diags)
+        }
+        for arg in ast.nodes[e].kids {
+            if ast.nodes[arg].kind == "Arg" {
+                for kid in ast.nodes[arg].kids {
+                    cb_body_expr(ast, kid, const_names, diags)
+                }
+            }
+        }
+        return
+    }
+    start = 0
+    end = 0
+    span = ast.attr_span(e)
+    if span.len() == 2 {
+        start = span[0]
+        end = span[1]
+    }
+    cb_body_bad(ast, [start, end], "this expression", diags)
+}
+
+/// The names of the usable `const fn`s in a program, for `cb_check_const_body`.
+pub fn cb_program_const_names(asts: [Ast]) -> [string] {
+    out: [string] = []
+    for ast in asts {
+        if ast.nodes.len() == 0 {
+            continue
+        }
+        for id in ast.nodes[0].kids {
+            if ast.nodes[id].kind == "Fn" and ast.attr_raw(id, "const") == "true" and not has_type_param(ast, id) {
+                out.add(ast.attr_text(id, "name"))
+            }
+        }
+    }
+    return out
+}

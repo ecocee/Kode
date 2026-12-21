@@ -41,6 +41,8 @@ fn list() -> Result<u8, String> {
     for spec in kode_target::TargetSpec::all() {
         let state = if spec.is_host() {
             "native, runtime embedded in the compiler".to_string()
+        } else if spec.wasm {
+            "wasm shim built in; needs clang + wasm-ld/rust-lld".to_string()
         } else if let Some((_, Ok(pack))) = installed
             .iter()
             .find(|(_, p)| p.as_ref().map(|p| p.triple == spec.triple).unwrap_or(false))
@@ -83,9 +85,12 @@ fn list() -> Result<u8, String> {
         style::dim(
             on,
             &format!(
-                "{} of {} platforms have a pack installed; the native one needs none",
+                "{} of {} platforms have a pack installed; the native one and wasm need none",
                 packs_known,
-                kode_target::TargetSpec::all().len() - 1
+                kode_target::TargetSpec::all()
+                    .iter()
+                    .filter(|t| !t.is_host() && !t.wasm)
+                    .count()
             )
         )
     );

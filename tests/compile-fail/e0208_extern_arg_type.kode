@@ -1,0 +1,3 @@
+extern fn llabs(x: int) -> int
+
+print(llabs(1.5))
