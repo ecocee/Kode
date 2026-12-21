@@ -208,7 +208,15 @@ fn run_command(opts: &Options) -> Result<u8, String> {
         let tmp = tmpdir::private_dir("build")?;
         let spec = target_for(opts)?;
         let linked = runtime_libs(&tmp, spec).and_then(|libs| {
-            link_runtime(&object, &out, &libs, opts.release, spec, &link_args(opts))
+            link_runtime(
+                &object,
+                &out,
+                &libs,
+                opts.release,
+                spec,
+                &link_args(opts),
+                debug_requested(opts),
+            )
         });
         let _ = std::fs::remove_dir_all(&tmp);
         linked?;
@@ -229,7 +237,13 @@ fn run_command(opts: &Options) -> Result<u8, String> {
         &opts.program_args,
         target_for(opts)?,
         &link_args(opts),
+        debug_requested(opts),
     )
+}
+
+/// Whether this invocation asked for DWARF line tables.
+fn debug_requested(opts: &Options) -> bool {
+    opts.debug || opts.debug_info
 }
 
 /// Extra linker arguments from `--link-lib` and `--link-search`.
@@ -289,6 +303,7 @@ fn test_command(opts: &Options) -> Result<u8, String> {
             &[],
             target_for(opts)?,
             &link_args(opts),
+            debug_requested(opts),
         )?;
         if code != 0 {
             failed = true;

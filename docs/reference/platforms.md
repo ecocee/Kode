@@ -60,6 +60,14 @@ Those are the requirements of a **source checkout**, where `kode` shells out to
 three; on macOS it still needs the machine's own SDK or command line tools, because
 the `.tbd` stubs it links against are derived from that SDK on that machine.
 
+## Debug information
+
+`kode build -g` / `--debug` emits line tables (ADR 0063). Full file:line
+runtime backtraces are supported on macOS (`.dSYM` + `atos`, needs `dsymutil`
+at link time) and Linux (`addr2line`). On Windows the runtime prints raw
+return addresses; decoded backtraces there are a documented limit. Default
+builds have no debug sections and unchanged runtime error output.
+
 ## Runtime environment variables
 
 | Variable | Effect | Default |
