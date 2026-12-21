@@ -458,6 +458,18 @@ impl<'a> Emitter<'a> {
             let _ = writeln!(self.out, "declare {ret} @{name}({args})");
         }
         let _ = writeln!(self.out, "declare i64 @llvm.fptosi.sat.i64.f64(double)");
+        let _ = writeln!(
+            self.out,
+            "declare {{ i64, i1 }} @llvm.sadd.with.overflow.i64(i64, i64)"
+        );
+        let _ = writeln!(
+            self.out,
+            "declare {{ i64, i1 }} @llvm.ssub.with.overflow.i64(i64, i64)"
+        );
+        let _ = writeln!(
+            self.out,
+            "declare {{ i64, i1 }} @llvm.smul.with.overflow.i64(i64, i64)"
+        );
         for s in &self.p.std_sigs {
             if !seen.insert(s.name) {
                 continue;
@@ -1070,10 +1082,21 @@ impl<'a> Emitter<'a> {
                 let out = self.tmp();
                 match (op, t) {
                     (UnOp::Neg, Ty::Int) => {
+                        let tag = self.n;
+                        let is_min = self.tmp();
                         let _ = writeln!(
                             self.out,
-                            "  {out} = call i64 @kode_int_neg_checked(i64 {v})"
+                            "  {is_min} = icmp eq i64 {v}, -9223372036854775808"
                         );
+                        let _ = writeln!(
+                            self.out,
+                            "  br i1 {is_min}, label %neg{tag}.trap, label %neg{tag}.ok"
+                        );
+                        let _ = writeln!(self.out, "neg{tag}.trap:");
+                        let _ = writeln!(self.out, "  call i64 @kode_int_neg_checked(i64 {v})");
+                        let _ = writeln!(self.out, "  unreachable");
+                        let _ = writeln!(self.out, "neg{tag}.ok:");
+                        let _ = writeln!(self.out, "  {out} = sub i64 0, {v}");
                         (out, Ty::Int)
                     }
                     (UnOp::Neg, Ty::Float) => {
@@ -1178,27 +1201,33 @@ impl<'a> Emitter<'a> {
     fn int_binary(&mut self, op: BinOp, a: &str, b: &str, y: &Operand) -> (String, Ty) {
         let out = self.tmp();
         match op {
-            BinOp::Add => {
-                let _ = writeln!(
-                    self.out,
-                    "  {out} = call i64 @kode_int_add_checked(i64 {a}, i64 {b})"
-                );
-                (out, Ty::Int)
-            }
-            BinOp::Sub => {
-                let _ = writeln!(
-                    self.out,
-                    "  {out} = call i64 @kode_int_sub_checked(i64 {a}, i64 {b})"
-                );
-                (out, Ty::Int)
-            }
-            BinOp::Mul => {
-                let _ = writeln!(
-                    self.out,
-                    "  {out} = call i64 @kode_int_mul_checked(i64 {a}, i64 {b})"
-                );
-                (out, Ty::Int)
-            }
+            BinOp::Add => (
+                self.int_checked_binary(
+                    "llvm.sadd.with.overflow.i64",
+                    "kode_int_add_checked",
+                    a,
+                    b,
+                ),
+                Ty::Int,
+            ),
+            BinOp::Sub => (
+                self.int_checked_binary(
+                    "llvm.ssub.with.overflow.i64",
+                    "kode_int_sub_checked",
+                    a,
+                    b,
+                ),
+                Ty::Int,
+            ),
+            BinOp::Mul => (
+                self.int_checked_binary(
+                    "llvm.smul.with.overflow.i64",
+                    "kode_int_mul_checked",
+                    a,
+                    b,
+                ),
+                Ty::Int,
+            ),
             BinOp::Div | BinOp::Rem => (self.divide(op == BinOp::Rem, a, b), Ty::Int),
             BinOp::BitAnd => {
                 let _ = writeln!(self.out, "  {out} = and i64 {a}, {b}");
@@ -1271,6 +1300,32 @@ impl<'a> Emitter<'a> {
         let _ = writeln!(self.out, "  {c} = fcmp {cc} double {a}, {b}");
         let _ = writeln!(self.out, "  {out} = zext i1 {c} to i8");
         Ok((out, Ty::Bool))
+    }
+
+    /// Signed `+`, `-`, `*` using LLVM's overflow intrinsics so clang can see
+    /// the arithmetic, fold constants, and elide checks inside proven-safe loops.
+    /// On the cold overflow path it calls the existing runtime trap helper so
+    /// the diagnostic message and exit code stay identical.
+    fn int_checked_binary(&mut self, intrinsic: &str, trap_fn: &str, a: &str, b: &str) -> String {
+        let tag = self.n;
+        let pair = self.tmp();
+        let val = self.tmp();
+        let ovf = self.tmp();
+        let _ = writeln!(
+            self.out,
+            "  {pair} = call {{ i64, i1 }} @{intrinsic}(i64 {a}, i64 {b})"
+        );
+        let _ = writeln!(self.out, "  {val} = extractvalue {{ i64, i1 }} {pair}, 0");
+        let _ = writeln!(self.out, "  {ovf} = extractvalue {{ i64, i1 }} {pair}, 1");
+        let _ = writeln!(
+            self.out,
+            "  br i1 {ovf}, label %ovf{tag}.trap, label %ovf{tag}.ok"
+        );
+        let _ = writeln!(self.out, "ovf{tag}.trap:");
+        let _ = writeln!(self.out, "  call i64 @{trap_fn}(i64 {a}, i64 {b})");
+        let _ = writeln!(self.out, "  unreachable");
+        let _ = writeln!(self.out, "ovf{tag}.ok:");
+        val
     }
 
     /// Signed division that never crashes: a zero divisor stops with the
