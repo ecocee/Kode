@@ -1247,23 +1247,35 @@ impl<'a> Lowerer<'a> {
 
     /// `expr catch err { ... }`
     pub(crate) fn catch_expr(&mut self, inner: &Expr, var: &str, block: &[Stmt]) -> V {
+        let inner_ty = self.expr_type(inner).clone();
+        let opt_scalar = kode_sema::types::is_opt_scalar(&inner_ty);
         let ty = self.ety(inner);
-        let res = (ty != Ty::Unit).then(|| self.new_temp(ty));
+        let scalar_ty = opt_scalar.as_ref().map(|s| self.mty(s));
+        let res = if opt_scalar.is_none() {
+            (ty != Ty::Unit).then(|| self.new_temp(ty))
+        } else {
+            None
+        };
+        let res_opt = scalar_ty.map(|st| (self.new_temp(st), self.new_temp(Ty::Bool)));
         let handler = self.new_block();
         let join = self.new_block();
 
         self.push_handler(handler);
         let v = self.expr(inner);
         self.handlers.pop();
-        match res {
-            Some(r) => {
-                let op = if ty == Ty::Ref { self.own(v) } else { v.op };
-                self.emit(Inst::Assign {
-                    dst: r,
-                    rv: Rvalue::Use(op),
-                });
+        if let Some((rv, rf)) = res_opt {
+            self.store_opt(rv, rf, scalar_ty.unwrap(), v);
+        } else {
+            match res {
+                Some(r) => {
+                    let op = if ty == Ty::Ref { self.own(v) } else { v.op };
+                    self.emit(Inst::Assign {
+                        dst: r,
+                        rv: Rvalue::Use(op),
+                    });
+                }
+                None => self.release_if_owned(v),
             }
-            None => self.release_if_owned(v),
         }
         self.term(Terminator::Goto(join));
 
@@ -1279,6 +1291,11 @@ impl<'a> Lowerer<'a> {
         let n = block.len();
         for (i, s) in block.iter().enumerate() {
             if i + 1 == n {
+                if let (Stmt::Expr(x), Some((rv, rf))) = (s, res_opt) {
+                    let v = self.expr(x);
+                    self.store_opt(rv, rf, scalar_ty.unwrap(), v);
+                    continue;
+                }
                 if let (Stmt::Expr(x), Some(dst)) = (s, res) {
                     let v = self.expr(x);
                     let op = if ty == Ty::Ref { self.own(v) } else { v.op };
@@ -1294,10 +1311,14 @@ impl<'a> Lowerer<'a> {
         self.pop_scope();
         self.term(Terminator::Goto(join));
         self.switch(join);
-        match res {
-            Some(r) if ty == Ty::Ref => self.owned(Operand::Local(r)),
-            Some(r) => V::val(Operand::Local(r)),
-            None => V::unit(),
+        if let Some((rv, rf)) = res_opt {
+            V::opt(Operand::Local(rv), Operand::Local(rf))
+        } else {
+            match res {
+                Some(r) if ty == Ty::Ref => self.owned(Operand::Local(r)),
+                Some(r) => V::val(Operand::Local(r)),
+                None => V::unit(),
+            }
         }
     }
 }

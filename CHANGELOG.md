@@ -21,6 +21,7 @@ language: a patch release fixes bugs, a minor release may add syntax.
   keeps checked `+`, `-`, `*` and unary `-` behind their branch, so an
   overflowing value in an untaken branch cannot trap. Optimized builds now match
   `--opt=none` output for these cases.
+- **List methods on `[bool]` and optional scalar lists.** `[bool]` now supports `sort`, `contains`, `index_of`, `pop`, `clear`, `reverse`, `insert`, `remove_at`, `first` and `last`; `[int?]`, `[float?]` and `[bool?]` list methods return correct values and no longer trip the compiler (ADR 0065).
 - **The cheat sheet and spec examples are checked.** Their code blocks are now
   tagged `kode`, so `scripts/check-doc-examples.py` checks 50 blocks instead of
   17; fragments that need surrounding code are tagged `kode skip`. The `# ...`

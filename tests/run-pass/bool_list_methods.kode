@@ -1,0 +1,20 @@
+// List methods on packed bool lists.
+flags: [bool] = [true, false, true]
+print(flags.contains(true), flags.contains(false))
+print(flags.index_of(false), flags.index_of(true))
+flags.reverse()
+print(flags[0], flags[2])
+flags.insert(1, false)
+print(flags)
+flags.remove_at(2)
+print(flags)
+print(flags.first(), flags.last())
+flags.sort()
+print(flags)
+flags.clear()
+print(flags.len())
+
+empty: [bool] = []
+a = empty.first() catch e { false }
+b = empty.last() catch e { false }
+print(a, b)
