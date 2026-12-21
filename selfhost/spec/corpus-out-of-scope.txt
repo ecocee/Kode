@@ -9,6 +9,10 @@
 # quietly leave the list (it lowers now) or join it (it stopped lowering) without
 # the commit saying so. `report` is the per-program view behind it.
 bitops.kode	statement `For`
+bool_list_methods.kode	a list whose elements this slice cannot type
+bool_list_methods.kode	a statement that is not a call
+bool_list_methods.kode	an index on a value this slice cannot type
+bool_list_methods.kode	an expression of kind `Catch`
 bool_lists.kode	a list whose elements this slice cannot type
 bool_lists.kode	statement `For`
 bool_lists.kode	an assignment to something other than a name
@@ -252,6 +256,12 @@ optional_fields.kode	an expression of kind `Unwrap`
 optional_fields.kode	an expression of kind `Coalesce`
 optional_fields.kode	a statement that is not a call
 optional_fields.kode	a `Line` whose fields need arguments
+optional_list_methods.kode	an expression of kind `None`
+optional_list_methods.kode	an expression of kind `Coalesce`
+optional_list_methods.kode	a statement that is not a call
+optional_list_methods.kode	a method call `len` on a value this slice cannot type
+optional_list_methods.kode	a list whose elements this slice cannot type
+optional_list_methods.kode	an expression of kind `Catch`
 optional_numbers.kode	an expression of kind `None`
 optional_numbers.kode	an expression of kind `Coalesce`
 optional_numbers.kode	`f` holding a `float`
