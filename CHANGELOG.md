@@ -17,6 +17,10 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ### Fixed
 
+- **`if` conversion no longer speculates checked arithmetic.** The MIR optimizer
+  keeps checked `+`, `-`, `*` and unary `-` behind their branch, so an
+  overflowing value in an untaken branch cannot trap. Optimized builds now match
+  `--opt=none` output for these cases.
 - **The cheat sheet and spec examples are checked.** Their code blocks are now
   tagged `kode`, so `scripts/check-doc-examples.py` checks 50 blocks instead of
   17; fragments that need surrounding code are tagged `kode skip`. The `# ...`
