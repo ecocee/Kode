@@ -199,8 +199,13 @@ fn speculable(f: &MirFunc, inst: &Inst) -> bool {
         return false;
     }
     match rv {
-        Rvalue::Use(_) | Rvalue::Unary(..) | Rvalue::Select(..) => true,
+        Rvalue::Use(_) | Rvalue::Select(..) => true,
+        // `-INT_MIN` traps in the checked lowering, so negation stays behind its branch.
+        Rvalue::Unary(UnOp::Neg, _) => false,
+        Rvalue::Unary(UnOp::Not | UnOp::BitNot, _) => true,
         Rvalue::Cast(..) => true,
+        // Checked `+`, `-` and `*` trap on overflow, so they cannot be speculable.
+        Rvalue::Binary(BinOp::Add | BinOp::Sub | BinOp::Mul, _, _) => false,
         // division can trap, so it must stay behind its branch
         Rvalue::Binary(BinOp::Div | BinOp::Rem, _, d) => {
             matches!(d, Operand::Int(k) if *k != 0 && *k != -1)
