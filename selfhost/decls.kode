@@ -42,6 +42,9 @@ pub class Decls {
             c.advance()
         }
         kind = c.peek()
+        if kind == TokenKind.Ident and c.text_of(c.at) == "extern" and c.peek_at(1) == TokenKind.Fn {
+            return extern_decl(is_pub)
+        }
         if kind == TokenKind.Fn {
             return fn_decl(c.at, is_pub, "Fn")
         }
@@ -80,6 +83,67 @@ pub class Decls {
             return -1
         }
         return st().statement()
+    }
+
+    /// `extern fn name(a: int) -> int`: a C signature with no body. `extern` is
+    /// contextual, so it stays a usable name elsewhere.
+    fn extern_decl(is_pub: bool) -> int {
+        ext_at = c.at
+        c.advance()
+        c.advance()
+        if c.peek() != TokenKind.Ident {
+            c.fail(
+                "E0110",
+                "expected a function name, found ${c.describe(c.at)}",
+                c.token_start(c.at),
+                c.token_end(c.at),
+                "",
+            )
+            c.recover_line()
+            return -1
+        }
+        name_at = c.at
+        c.advance()
+        id = ast.add("ExternFn")
+        ast.text(id, "name", c.text_of(name_at))
+        ast.span(id, "name_span", c.token_start(name_at), c.token_end(name_at))
+        ast.flag(id, "pub", is_pub)
+        ast.span(id, "span", c.token_start(ext_at), c.token_end(name_at))
+        if c.peek() == TokenKind.LParen {
+            c.advance()
+        } else {
+            c.fail("E0102", "expected `(` to open the parameter list", c.token_start(c.at), c.token_end(c.at), "write `extern fn name(a: int)`")
+            return id
+        }
+        c.skip_newlines()
+        while c.peek() != TokenKind.RParen and not c.done() {
+            before = c.errors.len()
+            ty().param(id)
+            if c.errors.len() > before {
+                c.recover_line()
+                return -1
+            }
+            c.skip_newlines()
+            if c.peek() == TokenKind.Comma {
+                c.advance()
+                c.skip_newlines()
+            } else {
+                break
+            }
+        }
+        if c.peek() == TokenKind.RParen {
+            c.advance()
+        } else {
+            c.fail("E0102", "expected `)` to close the parameter list", c.token_start(c.at), c.token_end(c.at), "write `extern fn name(a: int)`")
+        }
+        if c.peek() == TokenKind.Arrow {
+            c.advance()
+            ret = ty().type_ann()
+            if ret >= 0 {
+                ast.kid(id, ret)
+            }
+        }
+        return id
     }
 
     /// `fn first<T>(a: int) -> int { ... }` and its `=> expr` form. A method is

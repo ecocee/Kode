@@ -47,7 +47,7 @@ pub fn build(asts: [Ast], order: [int], collecting: bool) -> Mir {
                 }
                 continue
             }
-            if kind == "Import" or kind == "Const" {
+            if kind == "Import" or kind == "Const" or kind == "ExternFn" {
                 continue
             }
             if is_entry {

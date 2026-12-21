@@ -20,7 +20,7 @@ pub fn items(list: &[Item], f: &mut dyn FnMut(&Expr)) {
             }
             Item::Test(t) => stmts(&t.body, f),
             Item::Stmt(s) => stmt(s, f),
-            Item::Import(_) | Item::Interface(_) | Item::Enum(_) => {}
+            Item::ExternFn(_) | Item::Import(_) | Item::Interface(_) | Item::Enum(_) => {}
         }
     }
 }

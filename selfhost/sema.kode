@@ -629,7 +629,7 @@ pub class Sema {
 
 /// The node kinds that declare a name for the whole program.
 fn is_item(kind: string) -> bool {
-    if kind == "Fn" or kind == "Class" or kind == "Enum" or kind == "Interface" {
+    if kind == "Fn" or kind == "ExternFn" or kind == "Class" or kind == "Enum" or kind == "Interface" {
         return true
     }
     return kind == "Const" or kind == "Import"

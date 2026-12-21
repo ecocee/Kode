@@ -65,7 +65,7 @@ fn rv_uses(rv: &Rvalue, l: LocalId) -> bool {
 /// defaults to "may consume" and keeps its pair until it is reviewed.
 fn call_borrows(callee: &Callee) -> bool {
     match callee {
-        Callee::User(_) | Callee::Std(_) => true,
+        Callee::User(_) | Callee::Std(_) | Callee::Extern(_) => true,
         Callee::Rt(f) => matches!(
             f,
             RtFn::StrConcat
@@ -317,8 +317,12 @@ fn if_convert(f: &mut MirFunc) -> bool {
             }
         }
         let blk = &mut f.blocks[bi];
+        let nt = t_code.len();
+        let ne = e_code.len();
         blk.insts.extend(t_code);
+        blk.lines.extend(std::iter::repeat_n(0, nt));
         blk.insts.extend(e_code);
+        blk.lines.extend(std::iter::repeat_n(0, ne));
         for d in assigned {
             let a = Operand::Local(*t_map.get(&d).unwrap_or(&d));
             let b = Operand::Local(*e_map.get(&d).unwrap_or(&d));
@@ -326,11 +330,13 @@ fn if_convert(f: &mut MirFunc) -> bool {
                 dst: d,
                 rv: Rvalue::Select(cond.clone(), a, b),
             });
+            blk.lines.push(0);
         }
         blk.term = Terminator::Goto(join);
         // the arms are now dead
         for arm in [then_arm, else_arm].into_iter().flatten() {
             f.blocks[arm].insts.clear();
+            f.blocks[arm].lines.clear();
             f.blocks[arm].term = Terminator::Unreachable;
         }
         changed = true;
@@ -382,7 +388,7 @@ fn shift_inst(i: &Inst, loff: usize) -> Inst {
         },
         Inst::Call { dst, callee, args } => Inst::Call {
             dst: dst.map(|d| d + loff),
-            callee: *callee,
+            callee: callee.clone(),
             args: args.iter().map(s).collect(),
         },
         Inst::CallIndirect { dst, callee, args } => Inst::CallIndirect {
@@ -433,21 +439,28 @@ fn inline_one(
 
     // split the block at the call
     let post: Vec<Inst> = f.blocks[bi].insts.split_off(ii + 1);
+    let post_lines: Vec<u32> = f.blocks[bi].lines.split_off(ii + 1);
     f.blocks[bi].insts.pop(); // the call itself
+    f.blocks[bi].lines.pop();
     let old_term = std::mem::replace(&mut f.blocks[bi].term, Terminator::Goto(boff));
+    let old_term_line = f.blocks[bi].term_line;
     for (k, a) in args.iter().enumerate() {
         f.blocks[bi].insts.push(Inst::Assign {
             dst: loff + k,
             rv: Rvalue::Use(a.clone()),
         });
+        f.blocks[bi].lines.push(0);
     }
     f.blocks.push(Block {
         insts: post,
+        lines: post_lines,
         term: old_term,
+        term_line: old_term_line,
     });
 
     for cb in &callee.blocks {
         let mut insts: Vec<Inst> = cb.insts.iter().map(|i| shift_inst(i, loff)).collect();
+        let mut lines: Vec<u32> = cb.lines.clone();
         let term = match &cb.term {
             Terminator::Goto(t) => Terminator::Goto(t + boff),
             Terminator::Branch {
@@ -465,12 +478,18 @@ fn inline_one(
                         dst: d,
                         rv: Rvalue::Use(shift_op(v, loff)),
                     });
+                    lines.push(0);
                 }
                 Terminator::Goto(cont)
             }
             Terminator::Unreachable => Terminator::Unreachable,
         };
-        f.blocks.push(Block { insts, term });
+        f.blocks.push(Block {
+            insts,
+            lines,
+            term,
+            term_line: cb.term_line,
+        });
     }
     boff..f.blocks.len()
 }
@@ -529,8 +548,10 @@ mod tests {
                 })
                 .collect(),
             blocks: vec![Block {
+                lines: vec![0; insts.len()],
                 insts,
                 term: Terminator::Return(None),
+                term_line: 0,
             }],
         }
     }

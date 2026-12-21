@@ -78,3 +78,8 @@ the tests instead of repeating them.
 | 0056 | Kode-source standard library |
 | 0057 | Sendable channel payloads |
 | 0058 | Optional scalars in lists |
+| 0059 | Git package dependencies |
+| 0060 | Registry package dependencies |
+| 0061 | Compile-time functions |
+| 0062 | C FFI boundary (`extern fn`) |
+| 0064 | WebAssembly (wasm32-wasi) target |

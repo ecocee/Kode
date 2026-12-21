@@ -8,6 +8,12 @@
 > `weak` references are implemented under ABI 0006 (ADR 0038), the compiler has
 > cargo-fuzz targets, and CI has an ASan/UBSan/TSan matrix. See [STATUS.md](../../STATUS.md)
 > and [sanitizers.md](sanitizers.md) for the current state.
+>
+> **Update (2026-12-17):** a scalar-only `extern fn` boundary now exists
+> (ADR 0062, `crates/kode-cli/tests/ffi.rs`). It accepts `int`, `float`, `bool`
+> and unit only; strings, pointers, buffers, callbacks and returned ownership
+> remain rejected with E0427. Finding M6 and section 8 below describe the state
+> before that change.
 
 ## Executive summary
 
@@ -251,7 +257,7 @@ A positive test should prove a borrow cannot race with destruction before this p
 
 **Status:** Confirmed
 
-`extern fn` is not implemented. The repository's external ownership boundary is the runtime's `extern "C"` ABI, not a Kode-to-C FFI surface.
+`extern fn` is not implemented in the audited revision. The repository's external ownership boundary is the runtime's `extern "C"` ABI, not a Kode-to-C FFI surface. (A scalar-only boundary was added later; see the update note at the top and ADR 0062.)
 
 Consequences:
 
@@ -402,7 +408,7 @@ The code has layout-tag and ABI checks:
 - `kode-layout` checks in `kode-target`
 - Runtime ABI markers such as `kode_rt_abi_0006`
 
-No language C FFI exists, so foreign library pointer ownership is not a current source of Kode memory bugs. It would become a new high-risk boundary if `extern fn` is implemented later.
+No language C FFI existed at the time of the audit, so foreign library pointer ownership was not a source of Kode memory bugs. ADR 0062 now adds a scalar-only `extern fn` boundary: it accepts no pointers, strings or callbacks, so foreign allocation ownership is still out of scope, but the boundary is explicitly unsafe and a mistaken C signature can still corrupt memory.
 
 ## 9. Existing verification coverage
 

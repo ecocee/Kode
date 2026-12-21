@@ -17,6 +17,11 @@ impl Parser {
                 self.bump();
             }
             let result = match self.peek() {
+                TokenKind::Ident(word)
+                    if word == "extern" && matches!(self.peek_at(1), Some(TokenKind::Fn)) =>
+                {
+                    self.parse_extern_fn().map(Item::ExternFn)
+                }
                 TokenKind::Fn => self.parse_fn().map(Item::Fn),
                 TokenKind::Const if matches!(self.peek_at(1), Some(TokenKind::Fn)) => {
                     self.bump(); // const
@@ -137,6 +142,66 @@ impl Parser {
             params,
             ret,
             body,
+        })
+    }
+
+    /// `extern fn name(a: int) -> int`: a signature only, no body. `extern` is
+    /// contextual, so it stays a usable identifier elsewhere and the token
+    /// stream of existing programs is unchanged.
+    fn parse_extern_fn(&mut self) -> Result<ExternFnDecl, Diagnostic> {
+        let ext_tok = self.bump(); // extern
+        self.expect(TokenKind::Fn, "`fn` after `extern`")?;
+        let (name, name_span) = self.ident("a function name")?;
+        let open = self.expect(TokenKind::LParen, "`(`")?.span;
+        self.skip_newlines();
+        let mut params = Vec::new();
+        while !matches!(self.peek(), TokenKind::RParen) {
+            let (pname, pspan) = self.ident("a parameter name")?;
+            if !matches!(self.peek(), TokenKind::Colon) {
+                return Err(Diagnostic::error(
+                    "E0111",
+                    format!("parameter `{pname}` needs a type"),
+                    pspan,
+                )
+                .with_help(format!("write it like `{pname}: int`")));
+            }
+            self.bump();
+            if matches!(self.peek(), TokenKind::Weak) {
+                let sp = self.span();
+                self.bump();
+                return Err(
+                    Diagnostic::error("E0416", "`weak` is not allowed on parameters", sp)
+                        .with_help("remove `weak`; parameters are always strong references"),
+                );
+            }
+            let ty = self.type_ann()?;
+            params.push(Param {
+                name: pname,
+                name_span: pspan,
+                ty,
+            });
+            self.skip_newlines();
+            if matches!(self.peek(), TokenKind::Comma) {
+                self.bump();
+                self.skip_newlines();
+            } else {
+                break;
+            }
+        }
+        self.expect_close(TokenKind::RParen, "`)`", open)?;
+        let ret = if matches!(self.peek(), TokenKind::Arrow) {
+            self.bump();
+            Some(self.type_ann()?)
+        } else {
+            None
+        };
+        Ok(ExternFnDecl {
+            span: ext_tok.span.join(name_span),
+            name,
+            name_span,
+            is_pub: false,
+            params,
+            ret,
         })
     }
 
@@ -478,6 +543,7 @@ impl Parser {
 fn set_pub(item: &mut Item, value: bool) {
     match item {
         Item::Fn(f) => f.is_pub = value,
+        Item::ExternFn(e) => e.is_pub = value,
         Item::Const(c) => c.is_pub = value,
         Item::Class(c) => c.is_pub = value,
         Item::Interface(i) => i.is_pub = value,

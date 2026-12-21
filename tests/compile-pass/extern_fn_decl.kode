@@ -1,0 +1,5 @@
+extern fn llabs(x: int) -> int
+
+extern fn puts(text: int) -> int
+
+print(llabs(-1))

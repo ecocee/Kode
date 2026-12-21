@@ -45,6 +45,14 @@ pub(crate) fn too_deep(program: &Program) -> Option<Span> {
                     FnBody::Expr(e) => stack.push(Node::Expr(e, 1)),
                 }
             }
+            Item::ExternFn(e) => {
+                for p in &e.params {
+                    stack.push(Node::Ty(&p.ty, 1));
+                }
+                if let Some(r) = &e.ret {
+                    stack.push(Node::Ty(r, 1));
+                }
+            }
             Item::Const(c) => {
                 if let Some(t) = &c.ty {
                     stack.push(Node::Ty(t, 1));

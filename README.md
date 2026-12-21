@@ -30,13 +30,13 @@ collector and no runtime to install beside it.
 **macOS or Linux** — one line in a terminal:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/setup.sh | sh
+curl -fsSL https://kode.ecocee.in/setup.sh | sh
 ```
 
-**Windows** — one line in PowerShell:
+**Windows (Preview)** — one line in PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/ecocee/Kode/main/setup.ps1 | iex
+irm https://kode.ecocee.in/setup.ps1 | iex
 ```
 
 That is the whole setup: the script installs Kode, installs the `clang` it
@@ -48,16 +48,35 @@ Check that it worked:
 ```console
 $ kode --version
 kode 0.3.14
+$ kode doctor
 ```
 
-Already have clang and a C linker? Then `install.sh` (or `install.ps1` on
-Windows) installs just the compiler. Add `--version <version>` to install a
-specific release, `--update` to upgrade and `--uninstall` to remove it.
-Paths, checksums, offline installs and supported platforms are in
-[docs/guides/install.md](docs/guides/install.md).
+Already have clang and a C linker? Then `https://kode.ecocee.in/install.sh` (or
+`https://kode.ecocee.in/install.ps1` on Windows) installs just the compiler. Add
+`--version <version>` to install a specific release, `--update` to upgrade and
+`--uninstall` to remove it. Paths, checksums, offline installs and supported
+platforms are in [docs/guides/install.md](docs/guides/install.md).
 
 Every version, with its checksums and the Windows installer, is on the
 [releases page](https://github.com/ecocee/Kode/releases).
+
+## Uninstall
+
+**macOS or Linux:**
+
+```sh
+curl -fsSL https://kode.ecocee.in/install.sh | sh -s -- --uninstall
+```
+
+If installed via `.deb`, use `sudo apt remove kode`.
+
+**Windows (PowerShell):**
+
+```powershell
+& ([scriptblock]::Create((irm https://kode.ecocee.in/install.ps1))) -Uninstall
+```
+
+If installed via `Kode-Setup.exe`, uninstall **Kode** from **Windows Settings → Apps → Installed apps**.
 
 ## What's new in 0.3.14
 
@@ -180,7 +199,7 @@ with evidence and owners is in [docs/planning/PRODUCTION_READINESS.md](docs/plan
   `{string: int?}` map is still E0219.
 - **Checked integer arithmetic by default.** `+`, `-`, `*` and unary `-` trap
   on overflow; use `wrapping_*` or `saturating_*` for defined behavior.
-- **No C FFI ownership boundary** and no DWARF debug info or backtraces.
+- **Scalar-only C FFI** (`extern fn`) and opt-in debug info/backtraces; pointers, callbacks and foreign ownership are not supported yet.
 - **Self-hosted compiler is front-end only** (lexer through MIR); no code
   generator yet.
 - **Windows is a preview target.** CI builds and smoke-tests it, but released

@@ -83,6 +83,10 @@ pub fn collect_signatures(asts: [Ast], names: Names, table: SigTable) {
                     continue
                 }
                 table.add(fn_signature(ast, names, quiet, id))
+            } else if kind == "ExternFn" {
+                if names.fns.contains(ast.attr_text(id, "name")) {
+                    table.add(fn_signature(ast, names, quiet, id))
+                }
             } else if kind == "Class" {
                 table.add(class_signature(ast, names, quiet, id))
                 for member in ast.nodes[id].kids {
