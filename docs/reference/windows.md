@@ -143,3 +143,119 @@ packaging), but that is not the same as a person installing it from the release
 and compiling a real program. Treat Windows as a preview until that check is
 recorded here. Release artifacts live on GitHub Releases; `dist/` is ignored and
 is not a release artifact.
+
+## Manual verification checklist
+
+Run this on a real Windows 10 or 11 x86-64 machine (not a CI runner), ideally
+one with no Kode, LLVM or MinGW installed. Use PowerShell unless a step says
+`cmd.exe`. Record the results in the template at the end, including failures.
+
+### 1. Install and uninstall
+
+The two install routes use **different directories**, so test them one at a
+time and uninstall before starting the next. `setup.ps1` keeps any `kode` it
+already finds on `PATH` instead of installing one.
+
+| Route | Install directory |
+|---|---|
+| `Kode-Setup.exe` | `%LOCALAPPDATA%\Programs\Kode` |
+| `setup.ps1` / `install.ps1` | `%LOCALAPPDATA%\Kode` |
+
+`Kode-Setup.exe`:
+
+- [ ] Download it and `SHA256SUMS.txt` from the latest GitHub release; the value
+      from `Get-FileHash .\Kode-Setup.exe` matches the manifest.
+- [ ] Run it. Note whether SmartScreen prompts (the binary is not code-signed).
+- [ ] Choose option 1. It finishes and reports `clang` and `gcc` configured.
+- [ ] In a **new** terminal, `where.exe kode` points at the directory above, and
+      `kode --version` and `kode doctor` succeed.
+- [ ] Run it again and choose option 5 (uninstall); the directory is removed.
+- [ ] Check what is left in the user `Path`, `KODE_CLANG` and `KODE_CC`. The
+      installer's uninstall only deletes its directory, so remove these by hand
+      before the next route and note what you found.
+
+`setup.ps1`:
+
+- [ ] `irm https://raw.githubusercontent.com/ecocee/Kode/main/setup.ps1 | iex`
+      finishes with a passing `kode doctor`.
+- [ ] In a **new** terminal, `where.exe kode`, `kode --version` and
+      `kode doctor` succeed.
+
+Keep this install for steps 2 to 4, then uninstall it:
+
+- [ ] `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ecocee/Kode/main/install.ps1))) -Uninstall`
+      removes `%LOCALAPPDATA%\Kode` and its `bin` entry in the user `Path`.
+- [ ] `KODE_CLANG` and `KODE_CC` (set by `setup.ps1`) are still there; this
+      uninstall does not remove them. LLVM and MinGW-w64 also stay installed.
+
+### 2. Release build and binary size
+
+The examples are not part of the release archive. Fetch the sources that match
+the installed version (no `git` needed):
+
+```powershell
+$v = ((kode --version) -split ' ')[1]
+irm "https://github.com/ecocee/Kode/archive/refs/tags/v$v.zip" -OutFile kode-src.zip
+Expand-Archive kode-src.zip -DestinationPath .
+cd "Kode-$v"
+```
+
+- [ ] `kode build --release examples/basics/hello.kode -o hello.exe` succeeds and
+      `.\hello.exe` prints `hello world`.
+- [ ] Record `(Get-Item .\hello.exe).Length` here and in
+      [Expected binary sizes](#expected-binary-sizes).
+- [ ] Compare it with the unstripped size from `kode build` (same command without
+      `--release`, different `-o` name).
+- [ ] Optional, needs a source checkout and the GNU Rust toolchain: run
+      `cargo build --release` and note whether it warns
+      `could not split the kode runtime`. A warning means the `core`/`net` split
+      fell back to the whole archive. `kode doctor` does not show the difference.
+
+### 3. Programs, leak check and tests
+
+- [ ] `kode run examples/concurrency/pipeline.kode` prints results for jobs 1–9.
+- [ ] `kode run examples/apps/ledger.kode -- examples/data/ledger.csv` ends with
+      `balanced`.
+- [ ] `kode run examples/web/api.kode -- 8080`, then in a second terminal
+      `curl.exe -i http://localhost:8080/health` returns `200` and `ok`. Use
+      `curl.exe`: in Windows PowerShell, `curl` is an alias for another command.
+      Note any firewall prompt, then stop the server with Ctrl+C.
+- [ ] Leak check: set `$env:KODE_LEAK_CHECK = "1"`, run the first two programs
+      again, and confirm there is no `memory leak` message and `$LASTEXITCODE` is
+      `0`. Then `Remove-Item Env:KODE_LEAK_CHECK`.
+- [ ] Save the following as `check.kode` and run `kode test check.kode` in both
+      Windows Terminal and `cmd.exe`. Both report `1 passed, 0 failed`; note any
+      difference in colour or characters.
+
+```kode
+test "adds" {
+    assert(1 + 1 == 2)
+}
+```
+
+### 4. Diagnostics and paths
+
+Create `diag\bad.kode` containing the single line `x = 1 + true`.
+
+- [ ] `kode check diag\bad.kode` reports `E0203` at line 1, column 5, underlining
+      `1 + true`.
+- [ ] `kode check diag/bad.kode` reports the same code, position and underline.
+- [ ] `kode explain E0203` prints the explanation and examples.
+
+### Result template
+
+| Field | Result |
+|---|---|
+| Date and tester | |
+| Windows edition and OS build (`winver`) | |
+| PowerShell version (`$PSVersionTable.PSVersion`) | |
+| `kode --version` | |
+| `clang --version` | |
+| `gcc --version` | |
+| `hello.exe` size, `kode build` (bytes) | |
+| `hello.exe` size, `--release` (bytes) | |
+| Install and uninstall, `Kode-Setup.exe` | pass / fail: |
+| Install and uninstall, PowerShell scripts | pass / fail: |
+| Programs, leak check, `kode test` | pass / fail: |
+| Diagnostics and paths | pass / fail: |
+| Notes | |
