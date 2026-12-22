@@ -8,6 +8,7 @@ against the oracle; S2 slice 1 — the arena and a subset parser — is in as we
 ./scripts/selfhost.sh stage1     # Stage 0 builds the port, then diffs token dumps
 ./scripts/selfhost.sh parse      # the S2 subset: tree dumps, case by case
 ./scripts/selfhost.sh abi        # SH-1: the runtime symbol table against kode-llvm's RT
+./scripts/selfhost.sh emit       # SH-1: emitted LLVM IR output matches the Rust backend
 ```
 
 | file | what it is |
@@ -54,9 +55,11 @@ against the oracle; S2 slice 1 — the arena and a subset parser — is in as we
 | `namespace.kode` | the import namespace: a module alias may not repeat (`E0408`) or hide a declaration (`E0409`), and the first in load order is the one a member call resolves through |
 | `modules.kode` | the module graph: `import`/`from` resolve, load once, and export (`E0401`/`E0402`/`E0403`/`E0405`/`E0411`), keeping every alias in load order |
 | `abi.kode` | SH-1: the runtime symbol table (symbol names and C-ABI signatures) mirrored from `crates/kode-llvm/src/lower.rs`; the backend will call these functions |
-| `main.kode` | the entry point: `kode-stage1 tokens <file>` / `ast <file>` / `check <file>` / `abi` |
+| `llvm.kode` | SH-1: LLVM IR text for the first codegen slice — functions, int/bool locals and arithmetic, comparisons, calls, print runtime calls, `if`/`while`, `return`; constructs outside the slice refuse with a reason |
+| `main.kode` | the entry point: `kode-stage1 tokens <file>` / `ast <file>` / `check <file>` / `mir <file>` / `run <file>` / `abi` / `llvm <file>` |
 | `spec/lexer_cases.kode` | escapes, a 4-byte character, a brace inside a hole |
 | `spec/parse/` | the cases `parse` compares tree by tree |
+| `spec/emit/` | SH-1 samples: Rust backend output and exit code must equal the emitted LLVM IR program's |
 
 Verified by comparison, not by opinion: `stage1` diffs the port's token dump
 against Stage 0's over `tests/run-pass`, `tests/compile-fail`, `examples/`,
