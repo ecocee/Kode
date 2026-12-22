@@ -154,7 +154,7 @@ Inside the program, `args()` returns `["a", "b"]`.
 
 [agents]: https://github.com/ecocee/Kode/blob/main/AGENTS.md
 [cheat]: https://github.com/ecocee/Kode/blob/main/docs/reference/cheatsheet.md
-[spec]: https://github.com/ecocee/Kode/blob/main/docs/reference/spec/README.md
+[spec]: https://github.com/ecocee/Kode/tree/main/docs/reference/spec
 [examples]: https://github.com/ecocee/Kode/tree/main/examples
 [errors]: https://github.com/ecocee/Kode/blob/main/docs/reference/errors/index.md
 [status]: https://github.com/ecocee/Kode/blob/main/docs/STATUS.md
