@@ -57,7 +57,7 @@ describes.
 | HTTP/TLS server and client, PostgreSQL client | Experimental | TLS servers are thread-per-connection; PostgreSQL is built in today |
 | LSP and editor integration | Experimental | diagnostics, hover, formatting and code actions; not a full IDE server |
 | Windows x86-64 | Experimental (preview) | CI builds; release binary unsigned and rarely run by hand |
-| Self-hosted compiler | Partial | lexer, parser, checker and MIR in Kode; no code generator or bootstrap |
+| Self-hosted compiler | Partial | lexer, parser, checker, MIR and the runtime ABI table (SH-1 slice) in Kode; no LLVM IR emitter or bootstrap |
 | Runtime packs and managed SDK | Partial | packs exist for listed targets; automatic SDK release is not enabled |
 | DWARF debug info, backtraces, C FFI, cycle collector, registry | Planned | see [planning/ROADMAP.md](planning/ROADMAP.md) and [PRODUCTION_READINESS.md](planning/PRODUCTION_READINESS.md) |
 | Fixed-width integers, binary IO, VM/JIT/shared runtime, map optional scalar items | Unsupported | deliberate boundaries; "no" means rejected or not provided |

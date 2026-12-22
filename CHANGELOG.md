@@ -5,6 +5,11 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ## Unreleased
 
+### Added
+
+- **Self-hosted runtime ABI table (SH-1 slice).** `selfhost/abi.kode` mirrors all 66 rows of the runtime symbol table from `crates/kode-llvm/src/lower.rs`; `kode-stage1 abi` prints it and `./scripts/selfhost.sh abi` keeps it in parity with the Rust backend (#101).
+- **ADR 0066 (proposed): reclaiming reference cycles.** Compares an opt-in trial-deletion collector in `kode-rt`, stronger `weak` diagnostics, and a future ownership/borrow model; recommends the opt-in collector with no language or ABI change (#102). No implementation is included.
+
 ## 0.3.15 — 2026-12-21
 
 ### Added
