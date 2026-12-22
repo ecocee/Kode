@@ -12,7 +12,7 @@
     "Run-pass / compile-fail programs": "77 / 136",
     "Run-pass programs the self-hosted walk lowers end to end": "8 / 77 (69 recorded as out of scope)",
     "Error codes": "106, the same set in the compiler and in `docs/reference/errors/index.md`",
-    "Architecture decisions": "67",
+    "Architecture decisions": "66",
     "Spec chapters": "13"
   },
   "implemented": [
@@ -80,14 +80,14 @@
   "limits": [
     "One integer type",
     "Checked arithmetic by default",
-    "Strong cycles leak",
+    "Strong cycles leak by default",
     "TLS servers are thread-per-connection",
-    "No cycle collector, no cancellation, no `shared` classes",
+    "No cancellation, no default cycle collection, no `shared` classes",
     "Package dependencies are paths",
     "No debug information",
     "No C FFI",
     "Generic constraints and explicit type arguments",
-    "Self-hosting is a front end only"
+    "Self-hosting is incomplete"
   ],
   "platforms": [
     {

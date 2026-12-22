@@ -23,7 +23,7 @@ describes.
 | Run-pass / compile-fail programs | 77 / 136 |
 | Run-pass programs the self-hosted walk lowers end to end | 8 / 77 (69 recorded as out of scope) |
 | Error codes | 106, the same set in the compiler and in `docs/reference/errors/index.md` |
-| Architecture decisions | 67 |
+| Architecture decisions | 66 |
 | Spec chapters | 13 |
 <!-- generated:facts:end -->
 
@@ -57,9 +57,10 @@ describes.
 | HTTP/TLS server and client, PostgreSQL client | Experimental | TLS servers are thread-per-connection; PostgreSQL is built in today |
 | LSP and editor integration | Experimental | diagnostics, hover, formatting and code actions; not a full IDE server |
 | Windows x86-64 | Experimental (preview) | CI builds; release binary unsigned and rarely run by hand |
-| Self-hosted compiler | Partial | lexer, parser, checker and MIR in Kode; no code generator or bootstrap |
+| Self-hosted compiler | Partial | lexer, parser, checker, MIR, the runtime ABI table and a first LLVM IR emitter slice in Kode; no full code generator or bootstrap |
 | Runtime packs and managed SDK | Partial | packs exist for listed targets; automatic SDK release is not enabled |
-| DWARF debug info, backtraces, C FFI, cycle collector, registry | Planned | see [planning/ROADMAP.md](planning/ROADMAP.md) and [PRODUCTION_READINESS.md](planning/PRODUCTION_READINESS.md) |
+| Cycle collector (opt-in) | Experimental | `KODE_CYCLE_COLLECT=1`; trial deletion at exit; single-threaded class cycles only |
+| DWARF debug info, backtraces, C FFI, registry | Planned | see [planning/ROADMAP.md](planning/ROADMAP.md) and [PRODUCTION_READINESS.md](planning/PRODUCTION_READINESS.md) |
 | Fixed-width integers, binary IO, VM/JIT/shared runtime, map optional scalar items | Unsupported | deliberate boundaries; "no" means rejected or not provided |
 
 ## Limits
@@ -72,18 +73,22 @@ Each one is enforced by the compiler or the runtime and covered by a test.
 - **Checked arithmetic by default.** `+ - *` and unary `-` trap on overflow;
   use `wrapping_*` or `saturating_*` for defined wrap or clamp behavior
   (ADR 0009).
-- **Strong cycles leak.** Reference counting cannot reclaim a cycle. `weak`
-  references are implemented (ADR 0038) and let users avoid cycles with a
-  non-owning back-edge; strong cycles still leak and there is no cycle collector.
-  `KODE_LEAK_CHECK=1` is how the test suite proves a program has no leaks;
-  `benchmarks/leaks/report.md` records the strong-cycle cases.
+- **Strong cycles leak by default.** Reference counting cannot reclaim a cycle.
+  `weak` references are implemented (ADR 0038) and let users avoid cycles with a
+  non-owning back-edge. Strong cycles still leak by default. Setting
+  `KODE_CYCLE_COLLECT=1` runs an opt-in trial-deletion pass at exit (ADR 0066):
+  it collects cycles among class instances in single-threaded programs, leaves
+  cycles through lists or maps alone, and skips collection once a background
+  thread has started. `KODE_LEAK_CHECK=1` is how the test suite proves a program
+  has no leaks; `benchmarks/leaks/report.md` records the strong-cycle cases.
 - **TLS servers are thread-per-connection.** Plaintext servers use the event
   loop; TLS servers have a practical ceiling around 1,024 connections and RSS
   grows with connections, not request rate. Above the cap, plaintext clients
   receive 503 with `Connection: close`, while TLS connections close before the
   handshake (ADR 0034, 0037).
-- **No cycle collector, no cancellation, no `shared` classes**, and `int?` is
-  rejected as a map item (`E0219`).
+- **No cancellation, no default cycle collection, no `shared` classes**, and
+  `int?` is rejected as a map item (`E0219`). The opt-in collector is described
+  under strong cycles above.
 - **Package dependencies are paths.** `kode.lock` is written and checked, but
   there is no registry, git source or offline content-addressed cache.
 - **No debug information.** Runtime errors carry a line number; there is no
@@ -93,9 +98,13 @@ Each one is enforced by the compiler or the runtime and covered by a test.
 - **No C FFI.** There is no `extern fn`.
 - **Generic constraints and explicit type arguments** are not implemented;
   generic functions and classes are monomorphised from inferred arguments.
-- **Self-hosting is a front end only.** `selfhost/` implements the lexer, parser,
+- **Self-hosting is incomplete.** `selfhost/` implements the lexer, parser,
   checker and MIR in Kode and is compared byte for byte with the Rust compiler.
-  It has no code generator, so Stage 1 cannot build Stage 2.
+  `selfhost/llvm.kode` emits LLVM IR for a first slice (functions, int/bool
+  arithmetic, calls, `if`/`while` and `return`, compared with the Rust backend's
+  program output); lists, classes, floats, general runtime calls and
+  checked-overflow traps are refused. There is no full code generator or
+  bootstrap, so Stage 1 cannot build Stage 2 (ADR 0067 is the Rust removal plan).
 
 ## Verification
 
