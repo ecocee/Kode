@@ -414,6 +414,7 @@ unsafe fn finish(
 /// `url` must be a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_http_get(url: *const Header) -> *mut Header {
+    crate::core::object::mark_threads_started();
     finish("GET", url, &[], &[])
 }
 
@@ -425,6 +426,7 @@ pub unsafe extern "C" fn kode_http_post(
     body: *const Header,
     content_type: *const Header,
 ) -> *mut Header {
+    crate::core::object::mark_threads_started();
     let mut extra = Vec::new();
     let ctype = std::str::from_utf8_unchecked(bytes(content_type));
     if !ctype.is_empty() {
@@ -443,6 +445,7 @@ pub unsafe extern "C" fn kode_http_request(
     headers: *const Header,
     body: *const Header,
 ) -> *mut Header {
+    crate::core::object::mark_threads_started();
     let mut extra = Vec::new();
     for (key, value) in entries(headers) {
         extra.push((

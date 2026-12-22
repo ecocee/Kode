@@ -37,8 +37,17 @@ fn build(src: &Path, exe: &Path) -> Output {
 }
 
 fn run_with_timeout(exe: &Path) -> Output {
-    let mut child = Command::new(exe)
-        .env("KODE_LEAK_CHECK", "1")
+    run_with_env(exe, &[])
+}
+
+/// Run a built program with `KODE_LEAK_CHECK=1` plus extra environment pairs.
+fn run_with_env(exe: &Path, extra: &[(&str, &str)]) -> Output {
+    let mut command = Command::new(exe);
+    command.env("KODE_LEAK_CHECK", "1");
+    for (key, value) in extra {
+        command.env(key, value);
+    }
+    let mut child = command
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -309,4 +318,135 @@ print(recv(ch))
     );
     assert_eq!(String::from_utf8_lossy(&ran.stdout).trim(), "42");
     assert!(String::from_utf8_lossy(&ran.stderr).trim().is_empty());
+}
+
+#[test]
+fn cycle_collector_is_off_by_default_and_reclaims_when_enabled() {
+    let source = r#"
+class Node {
+    name: string
+    next: Node? = none
+}
+
+a = Node(name: "a")
+b = Node(name: "b")
+a.next = b
+b.next = a
+print(a.name, b.name)
+"#;
+    let (src, exe) = temp_file("cycle_opt_in", source);
+    let built = build(&src, &exe);
+    assert!(
+        built.status.success(),
+        "cycle_opt_in: build failed:\n{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    // Without the flag: the documented RC behaviour stays exactly the same.
+    let without = run_with_env(&exe, &[]);
+    assert_eq!(String::from_utf8_lossy(&without.stdout).trim(), "a b");
+    assert_eq!(without.status.code(), Some(3));
+    assert!(
+        String::from_utf8_lossy(&without.stderr).contains("memory leak: 2 object(s)"),
+        "unexpected stderr: {}",
+        String::from_utf8_lossy(&without.stderr)
+    );
+
+    // With the flag: trial deletion frees the cycle, so the leak check passes.
+    let with = run_with_env(&exe, &[("KODE_CYCLE_COLLECT", "1")]);
+    assert_eq!(String::from_utf8_lossy(&with.stdout).trim(), "a b");
+    assert_eq!(
+        with.status.code(),
+        Some(0),
+        "collector left a leak: {}",
+        String::from_utf8_lossy(&with.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&with.stderr).trim().is_empty(),
+        "unexpected stderr: {}",
+        String::from_utf8_lossy(&with.stderr)
+    );
+}
+
+#[test]
+fn cycle_collector_reclaims_a_large_ring() {
+    let source = r#"
+class Node {
+    id: int = 0
+    next: Node? = none
+}
+
+nodes: [Node] = []
+i = 0
+while i < 10000 {
+    nodes.add(Node(id: i))
+    i += 1
+}
+i = 0
+while i < 10000 {
+    nodes[i].next = nodes[(i + 1) % 10000]
+    i += 1
+}
+print(len(nodes))
+"#;
+    let (src, exe) = temp_file("ring_opt_in", source);
+    let built = build(&src, &exe);
+    assert!(
+        built.status.success(),
+        "ring_opt_in: build failed:\n{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let without = run_with_env(&exe, &[]);
+    assert_eq!(String::from_utf8_lossy(&without.stdout).trim(), "10000");
+    assert_eq!(without.status.code(), Some(3));
+
+    let with = run_with_env(&exe, &[("KODE_CYCLE_COLLECT", "1")]);
+    assert_eq!(String::from_utf8_lossy(&with.stdout).trim(), "10000");
+    assert_eq!(
+        with.status.code(),
+        Some(0),
+        "ring collector left a leak: {}",
+        String::from_utf8_lossy(&with.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&with.stderr).trim().is_empty(),
+        "unexpected stderr: {}",
+        String::from_utf8_lossy(&with.stderr)
+    );
+}
+
+#[test]
+fn cycle_collector_keeps_reachable_and_acyclic_graphs_intact() {
+    // A weak back-edge and an acyclic shared string must both stay leak-free
+    // and print the same output with the collector on.
+    let source = r#"
+class Dir {
+    name: string
+    parent: weak Dir? = none
+    children: [Dir] = []
+}
+
+root = Dir(name: "/")
+etc = Dir(name: "etc", parent: root)
+root.children.add(etc)
+print(root.name, etc.name, etc.parent!.name)
+"#;
+    let (src, exe) = temp_file("weak_tree_opt_in", source);
+    let built = build(&src, &exe);
+    assert!(
+        built.status.success(),
+        "weak_tree_opt_in: build failed:\n{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    for env in [&[][..], &[("KODE_CYCLE_COLLECT", "1")][..]] {
+        let ran = run_with_env(&exe, env);
+        assert_eq!(
+            String::from_utf8_lossy(&ran.stdout).trim(),
+            "/ etc /",
+            "stderr: {}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+        assert_eq!(ran.status.code(), Some(0));
+    }
 }

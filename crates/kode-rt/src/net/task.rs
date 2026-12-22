@@ -40,6 +40,7 @@ pub unsafe extern "C" fn kode_task_spawn(
     block: *mut Header,
     result_is_ref: i64,
 ) -> *mut Header {
+    crate::core::object::mark_threads_started();
     let (f, b) = (thunk as usize, block as usize);
     let handle = Builder::new()
         .stack_size(stack_size())
