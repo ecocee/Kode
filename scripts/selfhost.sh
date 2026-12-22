@@ -20,6 +20,7 @@
 #   ./scripts/selfhost.sh ledger     regenerate selfhost/spec/corpus-out-of-scope.txt
 #   ./scripts/selfhost.sh gates      every work packet: target declared vs today
 #   ./scripts/selfhost.sh readiness  the readiness level reached, and what is next
+#   ./scripts/selfhost.sh abi        the runtime symbol table (SH-1) against kode-llvm's RT
 #   ./scripts/selfhost.sh all        Stage 0, Stage 1, then the work packets
 #
 # The oracle is `kode tokens` and `kode ast` over the whole corpus: the port is
@@ -251,6 +252,40 @@ check_sema() {
     printf 'check_pass=%s\ncheck_total=%s\ntext_pass=%s\nself_pass=%s\nself_total=%s\n' \
         "$pass" "$total" "$text_ok" "$self_pass" "$self_total" >"$OUT/check.txt"
     [[ "$pass" -eq "$total" && "$text_ok" -eq "$total" && "$self_pass" -eq "$self_total" ]]
+}
+
+# The first SH-1 slice: the port's runtime symbol table matches the Rust backend's
+# `RT` table (`crates/kode-llvm/src/lower.rs`). The table is data, so one Python
+# reader over the Rust source is the oracle; `kode-stage1 abi` prints the port's
+# table in the same one-line-per-row format. A missing or wrong row is a wrong
+# binary once code generation lands, so it fails here first.
+check_abi() {
+    local expected="$OUT/abi/expected.txt" actual="$OUT/abi/actual.txt"
+    if [[ ! -x "$STAGE1" ]]; then
+        echo "  no Stage 1 compiler: run ./scripts/selfhost.sh stage1 first" >&2
+        return 2
+    fi
+    mkdir -p "$OUT/abi"
+    python3 - "$ROOT/crates/kode-llvm/src/lower.rs" >"$expected" <<'READRT'
+import re, sys
+src = open(sys.argv[1]).read()
+m = re.search(r'const RT: &\[\(RtFn, &str, &\[&str\], Option<&str>\)\] = &\[(.*?)\n\];', src, re.S)
+body = re.sub(r'//[^\n]*', '', m.group(1))
+rows = re.findall(r'\(\s*RtFn::(\w+)\s*,\s*"([^"]+)"\s*,\s*&\[([^\]]*)\]\s*,\s*(None|Some\((\w+)\))\s*,?\s*\)', body, re.S)
+def ty(t):
+    return {"I64": "i64", "F64": "double", "I8": "i8"}[t]
+for name, symbol, params, ret_kind, ret_ty in rows:
+    p = ", ".join(ty(x) for x in re.findall(r'\b(I64|F64|I8)\b', params))
+    ret = ty(ret_ty) if ret_kind.startswith("Some") else "void"
+    print(f"{name} {symbol} ({p}) -> {ret}")
+READRT
+    "$STAGE1" abi >"$actual"
+    if ! diff -u "$expected" "$actual" >"$OUT/abi/diff.txt"; then
+        echo "  abi: the port's runtime table differs from kode-llvm's RT"
+        head -40 "$OUT/abi/diff.txt" | sed 's/^/    /'
+        return 1
+    fi
+    echo "  abi: $(wc -l < "$actual" | tr -d ' ') runtime symbols match kode-llvm"
 }
 
 # The S4 slice 1 gate: `kode mir` on the programs a straight line of `print` calls
@@ -881,6 +916,10 @@ corpus)
     echo "S4: the real corpus in tests/run-pass, with its out-of-scope list"
     check_corpus || exit $?
     ;;
+abi)
+    echo "SH-1: the runtime symbol table against kode-llvm's RT"
+    check_abi || exit $?
+    ;;
 ledger)
     if [[ ! -x "$STAGE1" ]]; then
         echo "  no Stage 1 compiler: run ./scripts/selfhost.sh stage1 first" >&2
@@ -892,6 +931,7 @@ ledger)
 all)
     bash "${BASH_SOURCE[0]}" stage0
     bash "${BASH_SOURCE[0]}" stage1
+    bash "${BASH_SOURCE[0]}" abi
     bash "${BASH_SOURCE[0]}" parse
     bash "${BASH_SOURCE[0]}" check
     bash "${BASH_SOURCE[0]}" mir
