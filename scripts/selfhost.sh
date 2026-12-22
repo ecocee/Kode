@@ -21,6 +21,7 @@
 #   ./scripts/selfhost.sh gates      every work packet: target declared vs today
 #   ./scripts/selfhost.sh readiness  the readiness level reached, and what is next
 #   ./scripts/selfhost.sh abi        the runtime symbol table (SH-1) against kode-llvm's RT
+#   ./scripts/selfhost.sh emit       SH-1 LLVM IR from the port against the Rust backend's output
 #   ./scripts/selfhost.sh all        Stage 0, Stage 1, then the work packets
 #
 # The oracle is `kode tokens` and `kode ast` over the whole corpus: the port is
@@ -286,6 +287,98 @@ READRT
         return 1
     fi
     echo "  abi: $(wc -l < "$actual" | tr -d ' ') runtime symbols match kode-llvm"
+}
+
+# The first SH-1 code generation gate: each sample in `selfhost/spec/emit` is
+# built and run by the Rust backend (`kode build`), then emitted as LLVM IR by
+# `kode-stage1 llvm`, compiled with clang, linked against the Kode runtime and
+# run. The port's program output and exit code must be identical to the Rust
+# backend's — the IR text itself is not compared byte for byte yet. The three
+# samples cover functions, int/bool arithmetic, calls, if/while and return.
+check_emit() {
+    local dir="$ROOT/selfhost/spec/emit" out="$OUT/emit" total=0 bad=0 file name
+    local rust_rc=0 port_rc=0 compiler="" rt=""
+    local link_flags=(-lm)
+    if [[ ! -x "$STAGE1" ]]; then
+        echo "  no Stage 1 compiler: run ./scripts/selfhost.sh stage1 first" >&2
+        return 2
+    fi
+    compiler="$(command -v clang || true)"
+    if [[ -z "$compiler" ]]; then
+        compiler="$(command -v cc || true)"
+    fi
+    if [[ -z "$compiler" ]]; then
+        echo "  no C compiler: clang or cc is needed to build emitted LLVM IR" >&2
+        return 2
+    fi
+    rt="$(find "$ROOT/target/runtime-embed" -path '*-debug/debug/libkode_rt.a' -type f 2>/dev/null | LC_ALL=C sort | head -1 || true)"
+    if [[ -z "$rt" ]]; then
+        rt="$ROOT/target/debug/libkode_rt.a"
+    fi
+    if [[ ! -f "$rt" ]]; then
+        echo "  no Kode runtime archive: run ./scripts/selfhost.sh stage0 first" >&2
+        return 2
+    fi
+    if [[ "$(uname -s)" == "Darwin" ]]; then
+        link_flags+=(-liconv)
+    fi
+    rm -rf "$out"
+    mkdir -p "$out"
+    for file in "$dir"/*.kode; do
+        [[ -e "$file" ]] || continue
+        total=$((total + 1))
+        name="$(basename "$file")"
+        if ! "$STAGE0" build "$file" -o "$out/rust" >"$out/build.log" 2>&1; then
+            bad=$((bad + 1))
+            echo "  $name: the Rust backend could not build the sample"
+            head -5 "$out/build.log" | sed 's/^/    /'
+            continue
+        fi
+        rust_rc=0
+        KODE_LEAK_CHECK=1 "$out/rust" >"$out/rust.txt" 2>"$out/rust.err" || rust_rc=$?
+        if [[ "$rust_rc" -ne 0 ]]; then
+            bad=$((bad + 1))
+            echo "  $name: the Rust backend's binary exited $rust_rc"
+            continue
+        fi
+        if ! "$STAGE1" llvm "$file" >"$out/prog.ll" 2>"$out/emit.err"; then
+            bad=$((bad + 1))
+            echo "  $name: the port refused to emit LLVM IR"
+            head -3 "$out/emit.err" | sed 's/^/    /'
+            continue
+        fi
+        if ! "$compiler" -O2 -Wno-override-module -c "$out/prog.ll" -o "$out/prog.o" >"$out/clang.log" 2>&1; then
+            bad=$((bad + 1))
+            echo "  $name: clang rejected the emitted IR"
+            head -5 "$out/clang.log" | sed 's/^/    /'
+            continue
+        fi
+        if ! "$compiler" -o "$out/port" "$out/prog.o" "$rt" -Wl,-dead_strip "${link_flags[@]}" >"$out/link.log" 2>&1; then
+            bad=$((bad + 1))
+            echo "  $name: linking the emitted program failed"
+            head -5 "$out/link.log" | sed 's/^/    /'
+            continue
+        fi
+        port_rc=0
+        KODE_LEAK_CHECK=1 "$out/port" >"$out/port.txt" 2>"$out/port.err" || port_rc=$?
+        if [[ "$port_rc" -ne "$rust_rc" ]]; then
+            bad=$((bad + 1))
+            echo "  $name: the port's binary exited $port_rc where the Rust backend exits $rust_rc"
+            head -3 "$out/port.err" | sed 's/^/    /'
+            continue
+        fi
+        if ! diff -u "$out/rust.txt" "$out/port.txt" >"$out/diff.txt"; then
+            bad=$((bad + 1))
+            echo "  $name: the port's output differs from the Rust backend's"
+            head -20 "$out/diff.txt" | sed 's/^/    /'
+        fi
+    done
+    if [[ "$total" -eq 0 ]]; then
+        echo "  no emit cases in $dir" >&2
+        return 2
+    fi
+    echo "  emit cases: $((total - bad))/$total programs give the Rust backend's output and exit code"
+    [[ "$bad" -eq 0 ]]
 }
 
 # The S4 slice 1 gate: `kode mir` on the programs a straight line of `print` calls
@@ -920,6 +1013,10 @@ abi)
     echo "SH-1: the runtime symbol table against kode-llvm's RT"
     check_abi || exit $?
     ;;
+emit)
+    echo "SH-1: the port's LLVM IR against the Rust backend's program output"
+    check_emit || exit $?
+    ;;
 ledger)
     if [[ ! -x "$STAGE1" ]]; then
         echo "  no Stage 1 compiler: run ./scripts/selfhost.sh stage1 first" >&2
@@ -932,6 +1029,7 @@ all)
     bash "${BASH_SOURCE[0]}" stage0
     bash "${BASH_SOURCE[0]}" stage1
     bash "${BASH_SOURCE[0]}" abi
+    bash "${BASH_SOURCE[0]}" emit
     bash "${BASH_SOURCE[0]}" parse
     bash "${BASH_SOURCE[0]}" check
     bash "${BASH_SOURCE[0]}" mir
