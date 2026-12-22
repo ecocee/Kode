@@ -274,6 +274,15 @@ fn test_command(opts: &Options) -> Result<u8, String> {
 
     for (n, file) in files.iter().enumerate() {
         let file_s = file.display().to_string();
+        // Folder discovery runs only real test programs. A file with no
+        // `test "..." { ... }` block is not one, so intentionally invalid
+        // fixtures in the tree (`tests/compile-fail`, `selfhost/spec`
+        // snippets, `tools/kode-codegen/test-profiles.kode`) are skipped
+        // instead of failing the run. A file named on the command line is
+        // never skipped, so its diagnostics stay visible.
+        if !explicit_file && (!discovery_has_tests(file) || is_failing_fixture(file)) {
+            continue;
+        }
         let front = match front_end(opts, &file_s) {
             Ok(f) => f,
             Err(_) => {
@@ -353,6 +362,35 @@ fn explain_command(opts: &Options) -> Result<u8, String> {
         }
         None => Err(format!("unknown error code `{code}`")),
     }
+}
+
+/// True when `file` contains a `test "..." { ... }` block at the start of a
+/// line (the only thing `kode test` runs). Used by folder discovery so files
+/// without any test block are not compiled by `kode test`.
+fn discovery_has_tests(file: &Path) -> bool {
+    let Ok(src) = std::fs::read_to_string(file) else {
+        return true;
+    };
+    src.lines().any(|line| {
+        let t = line.trim_start();
+        t.starts_with("test ") || t.starts_with("test\"") || t.starts_with("test\t")
+    })
+}
+
+/// `tests/kode-test/failing.kode` is the deliberate assertion-failure fixture
+/// that conformance tests run by name. Folder discovery skips it so a bare
+/// `kode test` exits 0 when the real test blocks pass.
+fn is_failing_fixture(file: &Path) -> bool {
+    let name = file
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let parent = file
+        .parent()
+        .and_then(|p| p.file_name())
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
+    name == "failing.kode" && parent == "kode-test"
 }
 
 /// Files given on the command line, plus every `.kode` file inside given folders.
