@@ -190,6 +190,34 @@ fn kode_test_command() {
 }
 
 #[test]
+fn kode_test_folder_skips_invalid_fixtures() {
+    // The fixture folder holds passing.kode and the deliberate failing.kode;
+    // folder discovery must run the first and skip the second.
+    let kode_test = tests_dir("kode-test");
+    let (code, out, _) = run_kode(&["test", kode_test.to_str().unwrap()]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("PASS add works"), "{out}");
+    assert!(!out.contains("FAIL"), "{out}");
+
+    // A folder with an invalid fixture (no test block) and one real test file
+    // still exits 0 and runs only the real test.
+    let dir = std::env::temp_dir().join(format!("kode-test-fixtures-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("broken_fixture.kode"), "x = 1 2\n").unwrap();
+    std::fs::write(
+        dir.join("real.kode"),
+        "test \"real works\" {\n    assert(1 + 1 == 2)\n}\n",
+    )
+    .unwrap();
+    let (code, out, err) = run_kode(&["test", dir.to_str().unwrap()]);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(code, 0, "stdout: {out}\nstderr: {err}");
+    assert!(out.contains("PASS real works"), "{out}");
+    assert!(!err.contains("E0101"), "{err}");
+}
+
+#[test]
 fn explain_command() {
     let (code, out, _) = run_kode(&["explain", "E0201"]);
     assert_eq!(code, 0);

@@ -8,6 +8,14 @@ language: a patch release fixes bugs, a minor release may add syntax.
 ### Added
 
 - **Agent setup page.** `docs/agents/setup.md` gives a verified install, `kode doctor`, write/check/run/test/build path and links for coding agents; it is published as plain Markdown at https://kode.ecocee.in/setup.md and listed with `AGENTS.md`, the cheat sheet, spec, examples, error index, STATUS and install guide in https://kode.ecocee.in/llms.txt. README and `docs/README.md` point to it. Site counts and benchmark claims were corrected against the repository, including `fib(38)` measured with its input read at runtime on Apple M5.
+- **Self-hosted runtime ABI table (SH-1 slice).** `selfhost/abi.kode` mirrors all 66 rows of the runtime symbol table from `crates/kode-llvm/src/lower.rs`; `kode-stage1 abi` prints it and `./scripts/selfhost.sh abi` keeps it in parity with the Rust backend (#101).
+- **Self-hosted LLVM IR emitter (SH-1 slice).** `selfhost/llvm.kode` and `kode-stage1 llvm` emit textual LLVM IR for functions, int/bool locals and arithmetic, comparisons, calls to user functions, print runtime calls, `if`/`while` and `return`; constructs outside this slice refuse with a reason. `./scripts/selfhost.sh emit` compiles three samples both ways and requires identical program output and exit code against the Rust backend (#106).
+- **ADR 0067: removing Rust.** Proposes bootstrap from a pinned, SHA-256-checksummed stage-0 release binary, a fixed point where stage 1 and stage 2 builds produce identical output, a runtime port order with the needed intrinsics (raw memory, syscalls, threads, runtime helpers), and removal criteria. No Rust code is deleted (#107).
+- **ADR 0066: reclaiming reference cycles, and an opt-in collector.** The ADR compares an opt-in trial-deletion collector in `kode-rt`, stronger `weak` diagnostics, and a future ownership/borrow model; it recommends the collector with no language or ABI change (#102). The first slice implements it behind `KODE_CYCLE_COLLECT=1` (off by default): trial deletion runs at `kode_rt_finish` over a snapshot of live class instances, handles `DROPPING` and weak shells, and skips collection once a thread has started. Two-object and 10,000-object cycles fail the leak check without the flag and pass with it (#104).
+
+### Fixed
+
+- **Bare `kode test` skips invalid fixtures.** Folder discovery now runs only files that declare a test block, so `tests/compile-fail/**`, `selfhost/spec/**` snippets, `tools/kode-codegen/test-profiles.kode` and the deliberate `tests/kode-test/failing.kode` fixture no longer fail a folder run. An explicitly named file is still checked and reports its diagnostics (#105).
 
 ## 0.3.15 — 2026-12-21
 

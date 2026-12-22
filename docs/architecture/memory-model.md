@@ -46,6 +46,9 @@ object is left at the end. `cargo test` sets it for every run-pass program.
   cannot see a cycle. Measured with `KODE_LEAK_CHECK=1`: a two-object cycle leaks 2 objects, a
   ring of 10,000 leaks 10,000 (`benchmarks/leaks/report.md`). `weak` fields (ADR 0038) let a
   back-link avoid the cycle; they do not collect a cycle already built from strong fields.
+  An opt-in trial-deletion pass (`KODE_CYCLE_COLLECT=1`, ADR 0066) runs at exit and frees
+  cycles among class instances in single-threaded programs; it is off by default and does
+  not collect cycles through lists or maps.
   During destruction the last strong release holds `DROPPING` and a weak-credit guard, so a
   weak field that points to itself or a nested drop of a weak back-reference frees the shell
   exactly once.
