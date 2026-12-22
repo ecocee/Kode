@@ -84,5 +84,5 @@ the tests instead of repeating them.
 | 0062 | C FFI boundary (`extern fn`) |
 | 0064 | WebAssembly (wasm32-wasi) target |
 | 0065 | List methods on packed and wide lists |
-| 0066 | Reclaiming reference cycles (proposed) |
+| 0066 | Reclaiming reference cycles (accepted, opt-in) |
 | 0067 | Removing Rust: pinned stage-0 bootstrap, fixed point, runtime port |

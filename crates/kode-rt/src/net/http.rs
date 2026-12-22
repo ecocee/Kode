@@ -69,6 +69,7 @@ fn call_handler(handler: Handler, req: &Request) -> (i64, Vec<u8>, Vec<u8>) {
 /// `handler` must be a compiled Kode function with the handler signature.
 #[no_mangle]
 pub unsafe extern "C" fn kode_http_serve(port: i64, handler: Handler) {
+    crate::core::object::mark_threads_started();
     let port = checked_port(port);
     let listener = TcpListener::bind(("0.0.0.0", port))
         .unwrap_or_else(|e| fatal(&format!("cannot listen on port {port}: {e}")));
@@ -143,6 +144,7 @@ pub unsafe extern "C" fn kode_http_serve_tls(
     key: *mut Header,
     handler: Handler,
 ) {
+    crate::core::object::mark_threads_started();
     let cert = tls_path(cert, "certificate");
     let key = tls_path(key, "private key");
     let (listener, config) = tls_listener(port, &cert, &key);
