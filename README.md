@@ -102,7 +102,7 @@ Reproducible single-worker comparison (`wrk -t2 -c100 -d5s`, `KODE_HTTP_WORKERS=
 
 | Server | `/hello` req/s | `/json` req/s | `/hello` p50 | `/json` p50 |
 | --- | ---: | ---: | ---: | ---: |
-| **Kode (`0.3.15`)** | 201,509 | 203,893 | 280 µs | 284 µs |
+| **Kode (`0.3.16`)** | 201,509 | 203,893 | 280 µs | 284 µs |
 | Go (`1.27`) | 178,881 | 177,703 | 548 µs | 552 µs |
 | Node.js (`v24`) | 157,562 | 158,150 | 608 µs | 618 µs |
 | Python (`3.14`) | 41,772 | 40,782 | 2.35 ms | 2.39 ms |
@@ -139,4 +139,4 @@ See [docs/STATUS.md](docs/STATUS.md) for the full feature matrix and [CHANGELOG.
 
 [Apache-2.0](LICENSE) · ship [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) when redistributing compiled binaries · see [TRADEMARKS.md](TRADEMARKS.md).
 
-<p align="center"><sub>Kode 0.3.15 · runtime ABI 0006 · made by <a href="https://github.com/ecocee">Ecocee</a></sub></p>
+<p align="center"><sub>Kode 0.3.16 · runtime ABI 0006 · made by <a href="https://github.com/ecocee">Ecocee</a></sub></p>

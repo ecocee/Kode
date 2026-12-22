@@ -5,6 +5,16 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ## Unreleased
 
+## 0.3.16 — 2026-12-22
+
+### Added
+
+- **Self-hosted compiler: LLVM IR emission (SH-1).** The self-hosted Kode
+  compiler now emits LLVM IR for arithmetic, booleans and function calls via
+  `selfhost/llvm.kode` and `scripts/selfhost.sh`. A runtime ABI symbol table
+  (`selfhost/abi.kode`) keeps the emitted IR aligned with the Rust runtime.
+  See `selfhost/README.md`.
+
 ### Added
 
 - **Agent setup page.** `docs/agents/setup.md` gives a verified install, `kode doctor`, write/check/run/test/build path and links for coding agents; it is published as plain Markdown at https://kode.ecocee.in/setup.md and listed with `AGENTS.md`, the cheat sheet, spec, examples, error index, STATUS and install guide in https://kode.ecocee.in/llms.txt. README and `docs/README.md` point to it. Site counts and benchmark claims were corrected against the repository, including `fib(38)` measured with its input read at runtime on Apple M5.
