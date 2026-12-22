@@ -30,6 +30,8 @@ irm https://kode.ecocee.in/setup.ps1 | iex
 
 **Uninstall:** `curl -fsSL https://kode.ecocee.in/install.sh | sh -s -- --uninstall` (or `sudo apt remove kode` for `.deb`; on Windows PowerShell `& ([scriptblock]::Create((irm https://kode.ecocee.in/install.ps1))) -Uninstall`).
 
+**Use a coding agent:** Read https://kode.ecocee.in/setup.md and set up Kode.
+
 ## Examples
 
 **Hello world** (`hello.kode`):
