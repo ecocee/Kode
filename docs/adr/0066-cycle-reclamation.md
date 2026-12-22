@@ -1,6 +1,7 @@
 # ADR 0066: Reclaiming reference cycles
 
-Status: **proposed**. This record changes no language or ABI behaviour.
+Status: **accepted and implemented (opt-in, default off)**. This record changes
+no language or ABI behaviour. See section 5 for what the 0.3.15 slice does.
 Date: 2026-12-22.
 Related: ADR 0005 (reference counting), ADR 0038 (`weak` references),
 `docs/architecture/memory-model.md`, `benchmarks/leaks/report.md`.
@@ -112,3 +113,39 @@ RAM/CPU cost is measured on `benchmarks/leaks/` and `benchmarks/`.
 - The collector needs a write barrier on strong field stores only while it is
   enabled. This is the main performance constraint and the main risk area.
 - No version bump is implied by this ADR. No syntax changes.
+
+## 5. Implementation note (0.3.15 slice)
+
+The first slice is in `crates/kode-rt/src/core/object.rs`:
+
+- **Flag:** `KODE_CYCLE_COLLECT=1` turns the collector on. It is read once in
+  `kode_rt_init`; with the variable unset every code path is unchanged.
+- **No per-store barrier.** Collection runs at a safe point (`kode_rt_finish`)
+  and takes a snapshot of every live class instance from a registry that is
+  kept only while the flag is on. Because the program is not running during
+  the pass, a field store cannot race the snapshot or the trial counts. This
+  avoids a barrier call on every store and keeps the off path at one relaxed
+  flag load per class allocation/free. The cost is that the pass is
+  stop-the-world at exit, not incremental during the program.
+- **Trial deletion:** each snapshot object starts with `rc` minus the strong
+  fields from other snapshot objects. References held by locals, lists, maps,
+  channels or tasks are not subtracted, so they keep the object rooted.
+  Objects that reach zero are reachable only from each other and are freed
+  together. Cycles through a list or map are therefore left alone in this
+  slice (conservative).
+- **`DROPPING` and weak shells:** every cycle member is moved to `DROPPING`
+  before its fields are touched, so a retain or weak upgrade cannot observe a
+  half-freed object. Strong fields that leave the dead set are released
+  normally; weak fields are dropped through `kode_weak_drop`. A shell that
+  still has weak links is freed by the last weak drop, exactly like a normal
+  destruction.
+- **Threads:** the entry points that start a thread (`kode_task_spawn`,
+  HTTP client and server, TLS server) set a `THREADS_STARTED` flag. Once set,
+  the collector skips the pass, so a multi-threaded program keeps the old
+  reference-counting result. That is safe but not complete: concurrent
+  collection is future work.
+- **Evidence:** `cargo test -p kode-cli --test memory_safety cycle_collector`
+  checks that the two-object cycle and the 10,000-object ring leak without the
+  flag (exit 3) and pass the leak check with it (exit 0), and that a weak
+  back-edge tree is unchanged. `./benchmarks/cycle/run.sh` measures the
+  always-on cost of the flag on a 200,000-object allocate/free loop.

@@ -49,6 +49,11 @@ pub static KODE_RT_LAYOUT: [u8; kode_target::LAYOUT_TAG.len() + 1] =
 pub extern "C" fn kode_rt_finish() {
     kode_rt_abi_0006();
     system::io::flush();
+    // ADR 0066: reclaim strong cycles when the collector is opted in. This is
+    // a no-op unless `KODE_CYCLE_COLLECT` is set and no thread ever started.
+    unsafe {
+        core::object::collect_cycles();
+    }
     if std::env::var_os("KODE_LEAK_CHECK").is_some() {
         let live = core::object::live_objects();
         if core::object::COUNT_LIVE.load(std::sync::atomic::Ordering::Relaxed) && live != 0 {

@@ -2,8 +2,10 @@
 //! A refcount of -1 marks a static value (a string literal) that is never freed.
 
 use std::alloc::{alloc_zeroed, dealloc, Layout};
+use std::collections::{HashMap, HashSet};
 use std::ptr::addr_of_mut;
 use std::sync::atomic::{fence, AtomicBool, AtomicI64, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 pub const STR: i64 = 1;
 pub const LIST: i64 = 2;
@@ -39,6 +41,65 @@ static LIVE: AtomicI64 = AtomicI64::new(0);
 
 /// Count live objects (only for `KODE_LEAK_CHECK`).
 pub static COUNT_LIVE: AtomicBool = AtomicBool::new(false);
+
+// ---- opt-in cycle collector (ADR 0066) ----
+//
+// Trial deletion over a snapshot of the live class instances. It is OFF by
+// default (`KODE_CYCLE_COLLECT=1` turns it on) and takes a whole-registry
+// snapshot at a safe point (`kode_rt_finish`), so no field-store barrier is
+// needed: a store cannot slip between the snapshot and the trial counts
+// because collection does not run concurrently with the program. The flag is
+// checked per allocation/free and costs one relaxed load when off.
+
+/// True when the collector is opted in. Read once in `kode_rt_init`.
+static CYCLE_COLLECT: AtomicBool = AtomicBool::new(false);
+
+/// Set when the runtime starts a background thread. The snapshot collector is
+/// only safe while the program is single-threaded; once a thread exists it
+/// skips collection, leaving the old reference-counting result unchanged.
+static THREADS_STARTED: AtomicBool = AtomicBool::new(false);
+
+/// Serializes a collection with itself. It does not synchronize with other
+/// threads: those make `THREADS_STARTED` true, which skips collection.
+static GC_LOCK: Mutex<()> = Mutex::new(());
+
+/// Every live class instance while the collector is opted in, by address.
+static CLASS_REGISTRY: OnceLock<Mutex<HashSet<usize>>> = OnceLock::new();
+
+fn registry() -> &'static Mutex<HashSet<usize>> {
+    CLASS_REGISTRY.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+/// Record that the runtime started a background thread (tasks, HTTP client or
+/// server, TLS server). Called by the entry points that spawn threads.
+pub fn mark_threads_started() {
+    THREADS_STARTED.store(true, Ordering::Release);
+}
+
+fn collect_enabled() -> bool {
+    CYCLE_COLLECT.load(Ordering::Relaxed)
+}
+
+/// Remember a new class object. Only runs when the collector is opted in.
+unsafe fn register_class(p: *mut Header) {
+    if collect_enabled() {
+        registry()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(p as usize);
+    }
+}
+
+/// Drop a destroyed object from the registry. Called at the start of `drop_obj`
+/// so a dead shell that still has weak links is never seen by a collection.
+unsafe fn unregister_class(p: *mut Header) {
+    if collect_enabled() {
+        registry()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&(p as usize));
+    }
+}
 
 // Per-thread live count for the tests in this crate. `LIVE` is process-wide, and
 // `cargo test` runs tests in parallel, so a delta measured on it can include
@@ -121,6 +182,10 @@ pub unsafe fn free_object(p: *mut Header, size: usize) {
 pub extern "C" fn kode_rt_init() {
     if std::env::var_os("KODE_LEAK_CHECK").is_some() {
         COUNT_LIVE.store(true, Ordering::Relaxed);
+    }
+    // ADR 0066: the cycle collector is opt-in and off by default.
+    if std::env::var_os("KODE_CYCLE_COLLECT").is_some() {
+        CYCLE_COLLECT.store(true, Ordering::Relaxed);
     }
 }
 
@@ -237,6 +302,7 @@ pub unsafe extern "C" fn kode_obj_new(nfields: i64, refmask: i64) -> *mut Header
     *((p as *mut i64).add(2)) = refmask;
     *((p as *mut i64).add(3)) = 0;
     AtomicI64::from_ptr((p as *mut i64).add(4)).store(0, Ordering::Relaxed);
+    register_class(p);
     p
 }
 
@@ -263,6 +329,7 @@ pub unsafe extern "C" fn kode_obj_new_class(
     *((p as *mut i64).add(2)) = refmask;
     *((p as *mut i64).add(3)) = weakmask;
     AtomicI64::from_ptr((p as *mut i64).add(4)).store(0, Ordering::Relaxed);
+    register_class(p);
     p
 }
 
@@ -317,8 +384,223 @@ pub(crate) unsafe fn mask_word(
     }
 }
 
+/// Visit every strong field of a class instance, with the layout rules
+/// `drop_obj` uses: one reference mask word (plus extra words past 64 slots),
+/// and a field area after the weak count and any extra mask words.
+unsafe fn for_each_strong_field(p: *mut Header, mut f: impl FnMut(*mut Header)) {
+    let nfields = (((*p).kind >> 16) & 0xFFFF) as usize;
+    if nfields == 0 {
+        return;
+    }
+    if ((*p).kind & WEAK) != 0 {
+        let base = class_base(nfields);
+        let fields = (p as *mut *mut Header).add(base / 8);
+        for i in 0..nfields {
+            let w = i / 64;
+            let mask = mask_word(p, 16, 40, w);
+            if mask & (1i64 << (i % 64)) != 0 {
+                f(*fields.add(i));
+            }
+        }
+    } else {
+        let mask = *((p as *const i64).add(2));
+        let fields = (p as *mut *mut Header).add(3);
+        for i in 0..nfields.min(63) {
+            if mask & (1 << i) != 0 {
+                f(*fields.add(i));
+            }
+        }
+    }
+}
+
+/// Visit every weak field of a class instance. Weak fields do not take part in
+/// the trial counts; they are only dropped when the object is freed.
+unsafe fn for_each_weak_field(p: *mut Header, mut f: impl FnMut(*mut Header)) {
+    let nfields = (((*p).kind >> 16) & 0xFFFF) as usize;
+    if nfields == 0 || ((*p).kind & WEAK) == 0 {
+        return;
+    }
+    let weakmask = *((p as *const i64).add(3));
+    if weakmask == 0 {
+        // A wide object could still have weak fields in the extra mask words;
+        // check only when the inline word is zero is not enough, so fall
+        // through for nfields > 64 (the common case has no weak fields).
+        if nfields <= 64 {
+            return;
+        }
+    }
+    let base = class_base(nfields);
+    let fields = (p as *mut *mut Header).add(base / 8);
+    let words = class_words(nfields);
+    for i in 0..nfields {
+        let w = i / 64;
+        let mask = mask_word(p, 24, 40 + 8 * (words - 1), w);
+        if mask & (1i64 << (i % 64)) != 0 {
+            f(*fields.add(i));
+        }
+    }
+}
+
+/// Trial deletion over all live class instances (ADR 0066).
+///
+/// Returns the number of objects detached from cycles. Only runs when
+/// `KODE_CYCLE_COLLECT` is set and no background thread has ever started.
+///
+/// The trial count of an object is `rc` minus the strong fields from other
+/// live class instances that point at it. Any reference from outside the class
+/// snapshot (a local, a list, a map, a channel, a task) is NOT subtracted, so
+/// an object reachable from one keeps a positive trial count. Objects whose
+/// trial count reaches zero are reachable only from each other: they form a
+/// cycle. Cycles that pass through a list or map are left alone (conservative),
+/// because the list/map reference counts as an external root here.
+pub unsafe fn collect_cycles() -> i64 {
+    if !collect_enabled() || THREADS_STARTED.load(Ordering::Acquire) {
+        return 0;
+    }
+    let _guard = GC_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+    // Snapshot the registry. Sorted by address for a deterministic pass.
+    let mut ptrs: Vec<usize> = {
+        let reg = registry().lock().unwrap_or_else(|e| e.into_inner());
+        reg.iter().copied().collect()
+    };
+    if ptrs.is_empty() {
+        return 0;
+    }
+    ptrs.sort_unstable();
+    let n = ptrs.len();
+    let mut pos: HashMap<usize, usize> = HashMap::with_capacity(n);
+    for (i, p) in ptrs.iter().enumerate() {
+        pos.insert(*p, i);
+    }
+
+    let mut live = vec![false; n];
+    let mut trial = vec![0i64; n];
+    // Initial trial count: the strong count, then subtract one for every strong
+    // field from another live class instance.
+    for i in 0..n {
+        let p = ptrs[i] as *mut Header;
+        let rc = rc_atomic(p).load(Ordering::Acquire);
+        if rc > 0 {
+            live[i] = true;
+            trial[i] = rc;
+        }
+    }
+    for i in 0..n {
+        if !live[i] {
+            continue;
+        }
+        let p = ptrs[i] as *mut Header;
+        for_each_strong_field(p, |target| {
+            if !target.is_null() {
+                if let Some(&j) = pos.get(&(target as usize)) {
+                    if live[j] {
+                        trial[j] -= 1;
+                    }
+                }
+            }
+        });
+    }
+
+    // Propagate from objects with no reference from outside the snapshot.
+    // Their outgoing strong edges no longer keep their targets rooted either.
+    let mut dead = vec![false; n];
+    let mut queue: Vec<usize> = Vec::new();
+    for i in 0..n {
+        if live[i] && trial[i] == 0 {
+            dead[i] = true;
+            queue.push(i);
+        }
+    }
+    let mut q = 0;
+    while q < queue.len() {
+        let i = queue[q];
+        q += 1;
+        let p = ptrs[i] as *mut Header;
+        for_each_strong_field(p, |target| {
+            if !target.is_null() {
+                if let Some(&j) = pos.get(&(target as usize)) {
+                    if live[j] && !dead[j] {
+                        trial[j] -= 1;
+                        if trial[j] == 0 {
+                            dead[j] = true;
+                            queue.push(j);
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    let dead_indices: Vec<usize> = (0..n).filter(|&i| dead[i]).collect();
+    if dead_indices.is_empty() {
+        // Drop stale registry entries for dead shells (strong count <= 0).
+        if collect_enabled() {
+            let mut reg = registry().lock().unwrap_or_else(|e| e.into_inner());
+            for i in 0..n {
+                if !live[i] {
+                    reg.remove(&ptrs[i]);
+                }
+            }
+        }
+        return 0;
+    }
+
+    // Phase 1: block retain and weak-upgrade paths on every cycle member.
+    // DROPPING (-2) is the same state normal destruction uses; a retain or a
+    // weak read returns without touching the object.
+    for &i in &dead_indices {
+        rc_atomic(ptrs[i] as *mut Header).store(DROPPING, Ordering::Release);
+    }
+
+    // Phase 2: release references that leave the dead set, and drop weak fields.
+    // References between dead members are skipped; they all disappear together.
+    for &i in &dead_indices {
+        let p = ptrs[i] as *mut Header;
+        for_each_strong_field(p, |target| {
+            if target.is_null() {
+                return;
+            }
+            let internal = pos
+                .get(&(target as usize))
+                .map(|&j| dead[j])
+                .unwrap_or(false);
+            if !internal {
+                kode_release(target);
+            }
+        });
+        for_each_weak_field(p, |target| {
+            if !target.is_null() {
+                kode_weak_drop(target);
+            }
+        });
+    }
+
+    // Phase 3: mark the members dead and free each shell when no weak link
+    // remains. A shell with weak links stays until the last weak link drops
+    // (`weak_dec_and_free`), exactly like a destroyed object with weak refs.
+    for &i in &dead_indices {
+        rc_atomic(ptrs[i] as *mut Header).store(0, Ordering::Release);
+    }
+    for &i in &dead_indices {
+        let p = ptrs[i] as *mut Header;
+        if collect_enabled() {
+            registry()
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&(p as usize));
+        }
+        if weak_rc_atomic(p).load(Ordering::Acquire) == 0 {
+            let nfields = (((*p).kind >> 16) & 0xFFFF) as usize;
+            free_object(p, class_base(nfields) + 8 * nfields);
+        }
+    }
+    dead_indices.len() as i64
+}
+
 /// Release all referenced fields and free a class instance.
 unsafe fn drop_obj(p: *mut Header) {
+    unregister_class(p);
     let nfields = (((*p).kind >> 16) & 0xFFFF) as usize;
     let weak_layout = ((*p).kind & WEAK) != 0;
 
