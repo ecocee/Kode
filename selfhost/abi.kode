@@ -1,0 +1,113 @@
+// The runtime symbol table for the self-hosted code generator (SH-1).
+//
+// Mirrors `const RT` in `crates/kode-llvm/src/lower.rs`: every runtime helper
+// the backend may call, with its C symbol name, its C-ABI parameter types and
+// its result type (`""` for void). The code generator (SH-1) looks a row up by
+// its MIR name (`PrintInt` -> `kode_print_int`) and declares the exact signature
+// to clang; a missing or wrong row is a wrong binary, so `./scripts/selfhost.sh
+// abi` compares this table with the Rust source byte for byte.
+//
+// Type strings are LLVM types (`i64`, `double`, `i8`) and use the same mapping
+// as `fn ty` in the Rust lowering: int, reference and unit are `i64`, float is
+// `double`, bool is `i8`.
+
+/// One row: the MIR name, the C symbol, its parameter types and its result.
+pub class RtSig {
+    name: string
+    symbol: string
+    params: [string] = []
+    ret: string = ""
+}
+
+/// The whole table, in the order `crates/kode-llvm/src/lower.rs` declares it.
+/// The order is kept so the `abi` gate compares one line with one line.
+pub fn rt_table() -> [RtSig] {
+    return [
+    RtSig(name: "PrintInt", symbol: "kode_print_int", params: ["i64"]),
+    RtSig(name: "PrintFloat", symbol: "kode_print_float", params: ["double"]),
+    RtSig(name: "PrintBool", symbol: "kode_print_bool", params: ["i64"]),
+    RtSig(name: "PrintStr", symbol: "kode_print_str", params: ["i64"]),
+    RtSig(name: "PrintSep", symbol: "kode_print_sep", params: []),
+    RtSig(name: "PrintNl", symbol: "kode_print_nl", params: []),
+    RtSig(name: "ErrInt", symbol: "kode_err_int", params: ["i64"]),
+    RtSig(name: "ErrFloat", symbol: "kode_err_float", params: ["double"]),
+    RtSig(name: "ErrBool", symbol: "kode_err_bool", params: ["i64"]),
+    RtSig(name: "ErrStr", symbol: "kode_err_str", params: ["i64"]),
+    RtSig(name: "ErrSep", symbol: "kode_err_sep", params: []),
+    RtSig(name: "ErrNl", symbol: "kode_err_nl", params: []),
+    RtSig(name: "StrConcat", symbol: "kode_str_concat", params: ["i64", "i64"], ret: "i64"),
+    RtSig(name: "EnumTag", symbol: "kode_enum_tag", params: ["i64"], ret: "i64"),
+    RtSig(name: "StrEq", symbol: "kode_str_eq", params: ["i64", "i64"], ret: "i64"),
+    RtSig(name: "IntToStr", symbol: "kode_int_to_str", params: ["i64"], ret: "i64"),
+    RtSig(name: "FloatToStr", symbol: "kode_float_to_str", params: ["double"], ret: "i64"),
+    RtSig(name: "BoolToStr", symbol: "kode_bool_to_str", params: ["i64"], ret: "i64"),
+    RtSig(name: "Repr", symbol: "kode_repr", params: ["i64", "i64"], ret: "i64"),
+    RtSig(name: "StrLen", symbol: "kode_str_len", params: ["i64"], ret: "i64"),
+    RtSig(name: "ListNew", symbol: "kode_list_new", params: ["i64"], ret: "i64"),
+    RtSig(name: "ListPush", symbol: "kode_list_push", params: ["i64", "i64"]),
+    RtSig(name: "ListGet", symbol: "kode_list_get", params: ["i64", "i64", "i64"], ret: "i64"),
+    RtSig(name: "ListSet", symbol: "kode_list_set", params: ["i64", "i64", "i64", "i64"]),
+    RtSig(name: "ListLen", symbol: "kode_list_len", params: ["i64"], ret: "i64"),
+    RtSig(name: "ListNewPacked", symbol: "kode_list_new_packed", params: [], ret: "i64"),
+    RtSig(name: "ListNewWide", symbol: "kode_list_new_wide", params: [], ret: "i64"),
+    RtSig(name: "BytesNew", symbol: "kode_bytes_new", params: ["i64"], ret: "i64"),
+    RtSig(name: "BytesSet", symbol: "kode_bytes_set", params: ["i64", "i64", "i64", "i64"]),
+    RtSig(name: "BufferNew", symbol: "kode_buffer_new", params: [], ret: "i64"),
+    RtSig(name: "BufferPush", symbol: "kode_buffer_push", params: ["i64", "i64"]),
+    RtSig(name: "BufferBuild", symbol: "kode_buffer_build", params: ["i64"], ret: "i64"),
+    RtSig(name: "ListPush8", symbol: "kode_list_push8", params: ["i64", "i64"]),
+    RtSig(name: "ListPushWide", symbol: "kode_list_push_wide", params: ["i64", "i64", "i64"]),
+    RtSig(name: "ListGet8", symbol: "kode_list_get8", params: ["i64", "i64", "i64"], ret: "i64"),
+    RtSig(name: "ListGetWideVal", symbol: "kode_list_get_wide_value", params: ["i64", "i64", "i64"], ret: "i64"),
+    RtSig(name: "ListGetWideFlag", symbol: "kode_list_get_wide_flag", params: ["i64", "i64", "i64"], ret: "i64"),
+    RtSig(name: "ListSet8", symbol: "kode_list_set8", params: ["i64", "i64", "i64", "i64"]),
+    RtSig(name: "ListSetWide", symbol: "kode_list_set_wide", params: ["i64", "i64", "i64", "i64", "i64"]),
+    RtSig(name: "ListSlice", symbol: "kode_list_slice", params: ["i64", "i64", "i64"], ret: "i64"),
+    RtSig(name: "ListSlice8", symbol: "kode_list_slice8", params: ["i64", "i64", "i64"], ret: "i64"),
+    RtSig(name: "ListSliceWide", symbol: "kode_list_slice_wide", params: ["i64", "i64", "i64"], ret: "i64"),
+    RtSig(name: "MapNew", symbol: "kode_map_new", params: ["i64"], ret: "i64"),
+    RtSig(name: "MapSet", symbol: "kode_map_set", params: ["i64", "i64", "i64"]),
+    RtSig(name: "MapGet", symbol: "kode_map_get", params: ["i64", "i64", "i64"], ret: "i64"),
+    RtSig(name: "MapHas", symbol: "kode_map_has", params: ["i64", "i64"], ret: "i64"),
+    RtSig(name: "MapLen", symbol: "kode_map_len", params: ["i64"], ret: "i64"),
+    RtSig(name: "MapKeyAt", symbol: "kode_map_key_at", params: ["i64", "i64"], ret: "i64"),
+    RtSig(name: "MapValAt", symbol: "kode_map_val_at", params: ["i64", "i64"], ret: "i64"),
+    RtSig(name: "MapKeys", symbol: "kode_map_keys", params: ["i64"], ret: "i64"),
+    RtSig(name: "ObjNew", symbol: "kode_obj_new", params: ["i64", "i64"], ret: "i64"),
+    RtSig(name: "ObjNewClass", symbol: "kode_obj_new_class", params: ["i64", "i64", "i64", "i64"], ret: "i64"),
+    RtSig(name: "ErrThrow", symbol: "kode_err_throw", params: ["i64"]),
+    RtSig(name: "ErrPending", symbol: "kode_err_pending", params: [], ret: "i64"),
+    RtSig(name: "ErrTake", symbol: "kode_err_take", params: [], ret: "i64"),
+    RtSig(name: "Uncaught", symbol: "kode_uncaught", params: []),
+    RtSig(name: "UnwrapFail", symbol: "kode_unwrap_fail", params: ["i64"]),
+    RtSig(name: "Exit", symbol: "kode_exit", params: ["i64"]),
+    RtSig(name: "ListOob", symbol: "kode_list_oob", params: ["i64", "i64", "i64"]),
+    RtSig(name: "ChanNew", symbol: "kode_chan_new", params: [], ret: "i64"),
+    RtSig(name: "ChanSend", symbol: "kode_chan_send", params: ["i64", "i64", "i64"]),
+    RtSig(name: "ChanRecv", symbol: "kode_chan_recv", params: ["i64"], ret: "i64"),
+    RtSig(name: "ChanClose", symbol: "kode_chan_close", params: ["i64"]),
+    RtSig(name: "WeakSet", symbol: "kode_weak_set", params: ["i64", "i64", "i64"]),
+    RtSig(name: "WeakGet", symbol: "kode_weak_get", params: ["i64", "i64"], ret: "i64"),
+    RtSig(name: "WeakDrop", symbol: "kode_weak_drop", params: ["i64"]),
+    ]
+}
+
+/// One line of the `abi` dump: `Name symbol (params) -> ret`, with `void` when
+/// the result is empty. The gate's Python reader prints the same format from
+/// the Rust table, so a mismatch points at the exact row.
+pub fn abi_line(sig: RtSig) -> string {
+    result = sig.ret
+    if result == "" {
+        result = "void"
+    }
+    return "${sig.name} ${sig.symbol} (${sig.params.join(", ")}) -> ${result}"
+}
+
+/// Every row as one line, for `kode-stage1 abi`.
+pub fn abi_lines() -> [string] {
+    out: [string] = []
+    for sig in rt_table() {
+        out.add(abi_line(sig))
+    }
+    return out
+}

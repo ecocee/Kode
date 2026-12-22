@@ -10,6 +10,7 @@
 // `check` is the first slice of S3 (`selfhost/sema.kode`): name resolution only, so
 // its diagnostics are codes and messages until the JSON format lands.
 
+from "./abi" import abi_lines
 from "./ast" import ast_lines
 from "./dump" import position, tokens_lines
 from "./eval" import run
@@ -30,9 +31,17 @@ if argv.len() == 0 {
 
 command = argv[0]
 
-if command != "tokens" and command != "ast" and command != "check" and command != "mir" and command != "run" and command != "report" {
-    print("kode-stage1: `${command}` is not implemented yet; `tokens`, `ast`, `check`, `mir` and `run` exist")
+if command != "tokens" and command != "ast" and command != "check" and command != "mir" and command != "run" and command != "report" and command != "abi" {
+    print("kode-stage1: `${command}` is not implemented yet; `tokens`, `ast`, `check`, `mir`, `run` and `abi` exist")
     exit(2)
+}
+
+// `abi` prints the runtime symbol table the self-hosted backend will call
+// (SH-1). It takes no file: the table is fixed by the runtime's C ABI, and the
+// `abi` gate compares it with `crates/kode-llvm/src/lower.rs`.
+if command == "abi" {
+    print(abi_lines().join("\n"))
+    exit(0)
 }
 
 if argv.len() < 2 {

@@ -7,6 +7,7 @@ against the oracle; S2 slice 1 — the arena and a subset parser — is in as we
 ./scripts/selfhost.sh stage0     # Stage 0 dumps the oracle over the corpus
 ./scripts/selfhost.sh stage1     # Stage 0 builds the port, then diffs token dumps
 ./scripts/selfhost.sh parse      # the S2 subset: tree dumps, case by case
+./scripts/selfhost.sh abi        # SH-1: the runtime symbol table against kode-llvm's RT
 ```
 
 | file | what it is |
@@ -52,7 +53,8 @@ against the oracle; S2 slice 1 — the arena and a subset parser — is in as we
 | `sema.kode` | the checker (S3): name resolution (`E0201`/`E0206`), alias members, `return`/`break`/`continue` outside their place (`E0311`/`E0314`), and the walk that ties the rules together |
 | `namespace.kode` | the import namespace: a module alias may not repeat (`E0408`) or hide a declaration (`E0409`), and the first in load order is the one a member call resolves through |
 | `modules.kode` | the module graph: `import`/`from` resolve, load once, and export (`E0401`/`E0402`/`E0403`/`E0405`/`E0411`), keeping every alias in load order |
-| `main.kode` | the entry point: `kode-stage1 tokens <file>` / `ast <file>` / `check <file>` |
+| `abi.kode` | SH-1: the runtime symbol table (symbol names and C-ABI signatures) mirrored from `crates/kode-llvm/src/lower.rs`; the backend will call these functions |
+| `main.kode` | the entry point: `kode-stage1 tokens <file>` / `ast <file>` / `check <file>` / `abi` |
 | `spec/lexer_cases.kode` | escapes, a 4-byte character, a brace inside a hole |
 | `spec/parse/` | the cases `parse` compares tree by tree |
 
