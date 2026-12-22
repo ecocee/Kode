@@ -87,7 +87,7 @@
     "No debug information",
     "No C FFI",
     "Generic constraints and explicit type arguments",
-    "Self-hosting is a front end only"
+    "Self-hosting is incomplete"
   ],
   "platforms": [
     {

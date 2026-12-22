@@ -57,7 +57,7 @@ describes.
 | HTTP/TLS server and client, PostgreSQL client | Experimental | TLS servers are thread-per-connection; PostgreSQL is built in today |
 | LSP and editor integration | Experimental | diagnostics, hover, formatting and code actions; not a full IDE server |
 | Windows x86-64 | Experimental (preview) | CI builds; release binary unsigned and rarely run by hand |
-| Self-hosted compiler | Partial | lexer, parser, checker, MIR and the runtime ABI table (SH-1 slice) in Kode; no LLVM IR emitter or bootstrap |
+| Self-hosted compiler | Partial | lexer, parser, checker, MIR, the runtime ABI table and a first LLVM IR emitter slice in Kode; no full code generator or bootstrap |
 | Runtime packs and managed SDK | Partial | packs exist for listed targets; automatic SDK release is not enabled |
 | Cycle collector (opt-in) | Experimental | `KODE_CYCLE_COLLECT=1`; trial deletion at exit; single-threaded class cycles only |
 | DWARF debug info, backtraces, C FFI, registry | Planned | see [planning/ROADMAP.md](planning/ROADMAP.md) and [PRODUCTION_READINESS.md](planning/PRODUCTION_READINESS.md) |
@@ -98,9 +98,13 @@ Each one is enforced by the compiler or the runtime and covered by a test.
 - **No C FFI.** There is no `extern fn`.
 - **Generic constraints and explicit type arguments** are not implemented;
   generic functions and classes are monomorphised from inferred arguments.
-- **Self-hosting is a front end only.** `selfhost/` implements the lexer, parser,
+- **Self-hosting is incomplete.** `selfhost/` implements the lexer, parser,
   checker and MIR in Kode and is compared byte for byte with the Rust compiler.
-  It has no code generator, so Stage 1 cannot build Stage 2.
+  `selfhost/llvm.kode` emits LLVM IR for a first slice (functions, int/bool
+  arithmetic, calls, `if`/`while` and `return`, compared with the Rust backend's
+  program output); lists, classes, floats, general runtime calls and
+  checked-overflow traps are refused. There is no full code generator or
+  bootstrap, so Stage 1 cannot build Stage 2 (ADR 0067 is the Rust removal plan).
 
 ## Verification
 
