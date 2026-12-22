@@ -1,0 +1,16 @@
+// Allocation + field-store loop with no cycle. Used to measure the always-on
+// cost of the opt-in cycle collector (`KODE_CYCLE_COLLECT=1`) against off.
+class Node {
+    id: int = 0
+    next: Node? = none
+}
+
+total = 0
+i = 0
+while i < 200000 {
+    n = Node(id: i)
+    n.next = none
+    total += n.id
+    i += 1
+}
+print(total)
