@@ -37,6 +37,8 @@ Start with the [project README](../README.md) and the
 | cut a release | [RELEASING.md](RELEASING.md) / [operations/releasing.md](operations/releasing.md) |
 | understand how the compiler and runtime fit together | [ARCHITECTURE.md](ARCHITECTURE.md) / [architecture/compiler.md](architecture/compiler.md) |
 | get help or report a problem | [SUPPORT.md](../SUPPORT.md) |
+| set up Kode from a coding agent | [agents/setup.md](agents/setup.md) (published at https://kode.ecocee.in/setup.md) |
+| give an agent a compact list of Kode pages | [llms.txt](https://kode.ecocee.in/llms.txt) |
 
 ## Design and history
 

@@ -36,7 +36,7 @@ Every binary is built for release: `kode build --release`, `cc -O2` and plain
 
 | program | Kode | C | Go | Node | Python | Kode/C |
 |---|---:|---:|---:|---:|---:|---:|
-| fib | 66 | 58 | 91 | 198 | 4857 | 1.13× |
+| fib | 67 | 58 | 90 | 195 | 4768 | 1.15× |
 | loop_mod | 19 | 11 | 29 | 50 | 3048 | 1.72× |
 | sieve | 36 | 12 | 21 | 152 | 2279 | 2.98× |
 | mandel | 13 | 11 | 14 | 32 | 1229 | 1.15× |
@@ -46,6 +46,20 @@ Every binary is built for release: `kode build --release`, `cc -O2` and plain
 inliner inlines the recursion once before clang sees it, while the C build
 keeps the plain tree — five `bl` sites in the Kode binary against two in the
 C one. The table below it measures what each build actually is.
+
+The `fib` row above was re-measured on 2026-12-22 with the input read at
+runtime (`argv`, default 38) so it cannot be constant-folded, on Apple M5
+(10 cores, macOS 27.2 / arm64) with hyperfine 2.0.0:
+
+```sh
+kode build benchmarks/fib/main.kode --release -o /tmp/fib_kode
+cc -O2 -o /tmp/fib_c benchmarks/fib/main.c
+go build -o /tmp/fib_go benchmarks/fib/main.go
+hyperfine --warmup 1 --runs 5 '/tmp/fib_kode 38' '/tmp/fib_c 38' '/tmp/fib_go 38' 'node benchmarks/fib/main.js 38' 'python3 benchmarks/fib/main.py 38'
+```
+
+Median wall clock: Kode 66.5 ms, C 58.2 ms, Go 90.0 ms, Node 194.9 ms,
+Python 4767.9 ms. Kode peak RSS: 2031616 bytes (~1.94 MB).
 
 ## Unoptimized recursion (`fib(38)`)
 

@@ -5,4 +5,8 @@ fn fib(n: int) -> int {
     return fib(n - 1) + fib(n - 2)
 }
 
-print(fib(38))
+n = 38
+if args().len() > 0 {
+    n = args()[0].to_int()
+}
+print(fib(n))

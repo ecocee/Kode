@@ -5,6 +5,10 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ## Unreleased
 
+### Added
+
+- **Agent setup page.** `docs/agents/setup.md` gives a verified install, `kode doctor`, write/check/run/test/build path and links for coding agents; it is published as plain Markdown at https://kode.ecocee.in/setup.md and listed with `AGENTS.md`, the cheat sheet, spec, examples, error index, STATUS and install guide in https://kode.ecocee.in/llms.txt. README and `docs/README.md` point to it. Site counts and benchmark claims were corrected against the repository, including `fib(38)` measured with its input read at runtime on Apple M5.
+
 ## 0.3.15 — 2026-12-21
 
 ### Added
