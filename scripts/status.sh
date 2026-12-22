@@ -53,7 +53,7 @@ facts() {
     kode_loc=$(loc selfhost/*.kode tests/run-pass/*.kode tests/compile-fail/*.kode $(find examples -name '*.kode' -type f | LC_ALL=C sort))
     runpass=$(find tests/run-pass -maxdepth 1 -name '*.kode' -type f | wc -l | tr -d ' ')
     compilefail=$(find tests/compile-fail -maxdepth 1 -name '*.kode' -type f | wc -l | tr -d ' ')
-    adrs=$(find docs/adr -maxdepth 1 -name '*.md' -type f | wc -l | tr -d ' ')
+    adrs=$(find docs/adr -maxdepth 1 -name '*.md' -type f ! -name 'README.md' | wc -l | tr -d ' ')
     spec=$(find docs/reference/spec -maxdepth 1 -name '*.md' -type f | wc -l | tr -d ' ')
     corpus_out=$(cut -f1 selfhost/spec/corpus-out-of-scope.txt 2>/dev/null |
         grep -v '^#' | grep -v '^$' | sort -u | wc -l | tr -d ' ')

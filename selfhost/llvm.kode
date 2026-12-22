@@ -1,0 +1,667 @@
+// LLVM IR text for a small MIR subset (SH-1, self-hosted code generation).
+//
+// The input is the MIR built by `selfhost/lower.kode`; the output is textual
+// LLVM IR that clang can compile and link against the Kode runtime. This first
+// slice covers functions, int/bool locals and literals, int arithmetic,
+// comparisons, calls to user functions, the four print runtime calls, `if`
+// (branch/goto), `while`, and `return`. Anything else refuses with a reason
+// instead of emitting wrong code (classes, lists, closures, floats, other
+// runtime calls, and overflow checks are not in this slice).
+//
+// Only program output is compared with the Rust backend: the IR text is not
+// required to match byte for byte yet. Every local is an `alloca` in the entry
+// block and every read is a `load`, mirroring `crates/kode-llvm/src/lower.rs`.
+
+from "./abi" import RtSig, rt_table
+from "./mir" import Function, Instr, Mir, Operand, Value
+
+/// The result of one emit: either the IR lines, or `ok == false` with the
+/// construct that is outside this slice.
+pub class LlvmResult {
+    ok: bool = true
+    why: string = ""
+    lines: [string] = []
+}
+
+/// The IR builder: function body lines plus the declarations and string
+/// globals they reference. `declarations` and `strings` are collected while
+/// the body is emitted and put in front of it at the end.
+class LlvmGen {
+    body: [string] = []
+    strings: [string] = []
+    declared: [string] = []
+    declarations: [string] = []
+    ssa: int = 0
+    ok: bool = true
+    why: string = ""
+
+    /// A fresh SSA value name for one operation.
+    fn fresh() -> string {
+        name = "t${ssa}"
+        ssa += 1
+        return "%${name}"
+    }
+
+    /// Add one line to the function body.
+    fn line(text: string) {
+        body.add(text)
+    }
+
+    /// Record the first unsupported construct and stop emitting.
+    fn fail(text: string) {
+        if ok {
+            ok = false
+            why = text
+        }
+    }
+
+    /// Declare a runtime symbol once, with its LLVM return type and parameters.
+    fn declare(symbol: string, ret: string, params: [string]) {
+        if declared.contains(symbol) {
+            return
+        }
+        declared.add(symbol)
+        declarations.add("declare ${ret} @${symbol}(${params.join(", ")})")
+    }
+}
+
+/// The LLVM type of a function result or slot kind: int, reference and unit are
+/// i64, bool is i8, float is double (matching `fn ty` in the Rust lowering).
+fn llvm_type(kind: string) -> string {
+    if kind == "bool" {
+        return "i8"
+    }
+    if kind == "float" {
+        return "double"
+    }
+    if kind == "unit" {
+        return "void"
+    }
+    return "i64"
+}
+
+/// A local's slot type: a unit-returning function has no local of kind unit,
+/// so every slot is one of the value types.
+fn llvm_slot_type(kind: string) -> string {
+    return llvm_type(kind)
+}
+
+/// The kind of an operand: a temporary's declared kind, or a literal's kind.
+fn llvm_operand_kind(f: Function, o: Operand) -> string {
+    if o.is_temp {
+        return f.temps[o.index].kind
+    }
+    return o.value.kind
+}
+
+/// Index of a string literal in the module's string table; the first use
+/// decides its number, so the output is deterministic.
+fn llvm_str_index(g: LlvmGen, text: string) -> int {
+    for i in 0..g.strings.len() {
+        if g.strings[i] == text {
+            return i
+        }
+    }
+    g.strings.add(text)
+    return g.strings.len() - 1
+}
+
+/// Load an operand as an LLVM value string: a temp loads its slot, an int or
+/// bool literal is its constant, and a string literal becomes a pointer to its
+/// static global widened to i64.
+fn llvm_load(g: LlvmGen, f: Function, o: Operand) -> string {
+    if o.is_temp {
+        ty = llvm_slot_type(f.temps[o.index].kind)
+        v = g.fresh()
+        g.line("  ${v} = load ${ty}, ptr %slot${o.index}")
+        return v
+    }
+    kind = o.value.kind
+    if kind == "int" {
+        return "${o.value.int_value}"
+    }
+    if kind == "bool" {
+        if o.value.bool_value {
+            return "1"
+        }
+        return "0"
+    }
+    if kind == "str" {
+        idx = llvm_str_index(g, o.value.str_value)
+        v = g.fresh()
+        g.line("  ${v} = ptrtoint ptr @kode_str_${idx} to i64")
+        return v
+    }
+    g.fail("literal of kind `${kind}` is outside the LLVM emit slice")
+    return "0"
+}
+
+/// Convert a value between the two scalar LLVM types this slice uses: bool is
+/// i8 and int/reference is i64, so a bool passed to an i64 slot is zero
+/// extended and an int stored in a bool slot is truncated.
+fn llvm_convert(g: LlvmGen, val: string, src_ty: string, to: string) -> string {
+    if to == src_ty {
+        return val
+    }
+    if to == "i64" and src_ty == "i8" {
+        v = g.fresh()
+        g.line("  ${v} = zext i8 ${val} to i64")
+        return v
+    }
+    if to == "i8" and src_ty == "i64" {
+        v = g.fresh()
+        g.line("  ${v} = trunc i64 ${val} to i8")
+        return v
+    }
+    g.fail("conversion src_ty `${src_ty}` to `${to}` is outside the LLVM emit slice")
+    return val
+}
+
+/// Store a scalar into temp `dst`'s slot, converting when the value's kind and
+/// the slot's kind differ (for example a bool result passed in i64 form).
+fn llvm_store(g: LlvmGen, f: Function, dst: int, val: string, val_kind: string) {
+    slot_kind = f.temps[dst].kind
+    slot_ty = llvm_slot_type(slot_kind)
+    val_ty = llvm_slot_type(val_kind)
+    if slot_ty == "double" or val_ty == "double" {
+        g.fail("float values are outside the LLVM emit slice")
+        return
+    }
+    v = llvm_convert(g, val, val_ty, slot_ty)
+    g.line("  store ${slot_ty} ${v}, ptr %slot${dst}")
+}
+
+/// The symbol a Kode function is emitted under. The entry function gets the
+/// fixed name `kode_entry`; every other function is `kode_fn_<name>`, the same
+/// shape the Rust backend uses.
+fn llvm_func_symbol(f: Function) -> string {
+    if f.entry {
+        return "kode_entry"
+    }
+    return "kode_fn_${f.name}"
+}
+
+/// Index of a program function by name, or -1.
+fn llvm_function_index(mir: Mir, name: string) -> int {
+    for i in 0..mir.functions.len() {
+        if mir.functions[i].name == name {
+            return i
+        }
+    }
+    return -1
+}
+
+/// Look a runtime function up in the ABI table (`selfhost/abi.kode`). Returns
+/// an empty `symbol` when it is not there.
+fn llvm_rt_sig(name: string) -> RtSig {
+    for sig in rt_table() {
+        if sig.name == name {
+            return sig
+        }
+    }
+    return RtSig(name: "", symbol: "")
+}
+
+/// Build the LLVM constant for one static string: `[rc=-1][kind=STR][len][bytes]`
+/// little-endian, the layout `crates/kode-llvm/src/lower.rs` emits. Bytes are
+/// written as `\XX` escapes so any byte value is safe inside `c"..."`.
+fn llvm_hex_byte(b: int) -> string {
+    digits = "0123456789ABCDEF"
+    hi = (b >> 4) & 15
+    lo = b & 15
+    return "\\" + digits.slice(hi, hi + 1) + digits.slice(lo, lo + 1)
+}
+
+fn llvm_string_global(idx: int, text: string) -> string {
+    esc = ""
+    // Header: refcount -1 (eight 0xFF bytes), then kind STR = 1.
+    k = 0
+    while k < 8 {
+        esc += llvm_hex_byte(255)
+        k += 1
+    }
+    esc += llvm_hex_byte(1)
+    k = 1
+    while k < 8 {
+        esc += llvm_hex_byte(0)
+        k += 1
+    }
+    // Length, as an i64 little-endian.
+    n = text.size()
+    shift = 0
+    k = 0
+    while k < 8 {
+        esc += llvm_hex_byte((n >> shift) & 255)
+        shift += 8
+        k += 1
+    }
+    // The UTF-8 bytes themselves.
+    k = 0
+    while k < n {
+        esc += llvm_hex_byte(text.byte_at(k))
+        k += 1
+    }
+    total = 24 + n
+    return "@kode_str_${idx} = private unnamed_addr constant [${total} x i8] c\"${esc}\", align 8"
+}
+
+/// Load a call argument and convert it to the parameter type the callee wants.
+fn llvm_call_arg(g: LlvmGen, f: Function, o: Operand, want: string) -> string {
+    v = llvm_load(g, f, o)
+    src_ty = llvm_slot_type(llvm_operand_kind(f, o))
+    if src_ty == "double" or want == "double" {
+        g.fail("float arguments are outside the LLVM emit slice")
+        return v
+    }
+    return llvm_convert(g, v, src_ty, want)
+}
+
+/// A call to a runtime function. Only the print family is in this slice: they
+/// are the only runtime calls the sample programs need, and every other
+/// runtime call stays refused until its operands are lowered too.
+fn llvm_rt_call(g: LlvmGen, f: Function, i: Instr) {
+    allowed = ["PrintInt", "PrintBool", "PrintStr", "PrintSep", "PrintNl"]
+    name = i.callee.slice(4, i.callee.size())
+    if not allowed.contains(name) {
+        g.fail("runtime call `${i.callee}` is outside the LLVM emit slice")
+        return
+    }
+    sig = llvm_rt_sig(name)
+    if sig.symbol == "" {
+        g.fail("runtime `${name}` is not in the ABI table")
+        return
+    }
+    ret = "void"
+    if sig.ret != "" {
+        ret = sig.ret
+    }
+    g.declare(sig.symbol, ret, sig.params)
+    vals: [string] = []
+    for k in 0..i.args.len() {
+        want = "i64"
+        if k < sig.params.len() {
+            want = sig.params[k]
+        }
+        v = llvm_call_arg(g, f, i.args[k], want)
+        vals.add("${want} ${v}")
+    }
+    if not g.ok {
+        return
+    }
+    args_text = vals.join(", ")
+    if ret == "void" {
+        g.line("  call void @${sig.symbol}(${args_text})")
+        return
+    }
+    if i.dest < 0 {
+        return
+    }
+    r = g.fresh()
+    g.line("  ${r} = call ${ret} @${sig.symbol}(${args_text})")
+    kind = "int"
+    if ret == "i8" {
+        kind = "bool"
+    } else if ret == "double" {
+        kind = "float"
+    }
+    llvm_store(g, f, i.dest, r, kind)
+}
+
+/// A call to a function in the same program: load and convert the arguments,
+/// then store the result in `dst` when the call has one.
+fn llvm_user_call(g: LlvmGen, mir: Mir, f: Function, i: Instr) {
+    target = llvm_function_index(mir, i.callee)
+    if target < 0 {
+        g.fail("call to `${i.callee}` has no function in the MIR")
+        return
+    }
+    callee = mir.functions[target]
+    vals: [string] = []
+    for k in 0..i.args.len() {
+        want = "i64"
+        if k < callee.params.len() {
+            pidx = callee.params[k]
+            want = llvm_slot_type(callee.temps[pidx].kind)
+        }
+        v = llvm_call_arg(g, f, i.args[k], want)
+        vals.add("${want} ${v}")
+    }
+    if not g.ok {
+        return
+    }
+    symbol = llvm_func_symbol(callee)
+    ret = llvm_type(callee.ret)
+    args_text = vals.join(", ")
+    if ret == "void" {
+        g.line("  call void @\"${symbol}\"(${args_text})")
+        return
+    }
+    if i.dest < 0 {
+        return
+    }
+    r = g.fresh()
+    g.line("  ${r} = call ${ret} @\"${symbol}\"(${args_text})")
+    kind = "int"
+    if callee.ret == "bool" {
+        kind = "bool"
+    } else if callee.ret == "float" {
+        kind = "float"
+    }
+    llvm_store(g, f, i.dest, r, kind)
+}
+
+/// The LLVM instruction mnemonic for a Kode int operator, or "" when the
+/// operator is not one of the int arithmetic operations in this slice.
+fn llvm_arith_mnemonic(kind: string) -> string {
+    if kind == "add" {
+        return "add"
+    }
+    if kind == "sub" {
+        return "sub"
+    }
+    if kind == "mul" {
+        return "mul"
+    }
+    if kind == "div" {
+        return "sdiv"
+    }
+    if kind == "rem" {
+        return "srem"
+    }
+    if kind == "bitand" {
+        return "and"
+    }
+    if kind == "bitor" {
+        return "or"
+    }
+    if kind == "bitxor" {
+        return "xor"
+    }
+    if kind == "shl" {
+        return "shl"
+    }
+    if kind == "shr" {
+        return "ashr"
+    }
+    return ""
+}
+
+/// The LLVM floating-point mnemonic for the float ops this slice does not
+/// emit; kept separate so an int instruction never matches a float name.
+fn llvm_compare_pred(kind: string) -> string {
+    if kind == "lt" {
+        return "slt"
+    }
+    if kind == "le" {
+        return "sle"
+    }
+    if kind == "gt" {
+        return "sgt"
+    }
+    if kind == "ge" {
+        return "sge"
+    }
+    if kind == "eq" {
+        return "eq"
+    }
+    if kind == "ne" {
+        return "ne"
+    }
+    return ""
+}
+
+/// Emit one instruction. Every instruction with a destination writes it back
+/// through `llvm_store`, so the temp slots stay the single source of truth;
+/// clang's mem2reg turns them into registers at -O2.
+fn llvm_instr(g: LlvmGen, mir: Mir, f: Function, i: Instr) {
+    if not g.ok {
+        return
+    }
+    if i.kind == "goto" {
+        g.line("  br label %${i.target}")
+        return
+    }
+    if i.kind == "branch" {
+        v = llvm_load(g, f, i.args[0])
+        kind = llvm_operand_kind(f, i.args[0])
+        ty = llvm_slot_type(kind)
+        if ty == "double" {
+            g.fail("float branch conditions are outside the LLVM emit slice")
+            return
+        }
+        c = g.fresh()
+        g.line("  ${c} = icmp ne ${ty} ${v}, 0")
+        g.line("  br i1 ${c}, label %${i.target}, label %${i.alt}")
+        return
+    }
+    if i.kind == "return" {
+        if f.ret == "unit" or i.args.len() == 0 {
+            g.line("  ret void")
+            return
+        }
+        v = llvm_load(g, f, i.args[0])
+        src_ty = llvm_slot_type(llvm_operand_kind(f, i.args[0]))
+        to = llvm_type(f.ret)
+        if to == "double" or src_ty == "double" {
+            g.fail("float returns are outside the LLVM emit slice")
+            return
+        }
+        val = llvm_convert(g, v, src_ty, to)
+        if not g.ok {
+            return
+        }
+        g.line("  ret ${to} ${val}")
+        return
+    }
+    if i.kind == "unreachable" {
+        g.line("  unreachable")
+        return
+    }
+    // No heap values are in this slice, so ownership instructions have no
+    // runtime work; a string literal is static and retain/release is a no-op.
+    if i.kind == "retain" or i.kind == "release" {
+        return
+    }
+    if i.kind == "load" or i.kind == "store" {
+        g.fail("class field `${i.kind}` is outside the LLVM emit slice")
+        return
+    }
+    if i.kind == "call" {
+        if i.callee.starts_with("rt::") {
+            llvm_rt_call(g, f, i)
+        } else {
+            llvm_user_call(g, mir, f, i)
+        }
+        return
+    }
+    if i.kind == "assign" {
+        if i.dest < 0 or i.args.len() == 0 {
+            g.fail("malformed `assign` instruction")
+            return
+        }
+        v = llvm_load(g, f, i.args[0])
+        llvm_store(g, f, i.dest, v, llvm_operand_kind(f, i.args[0]))
+        return
+    }
+    if i.kind == "neg" or i.kind == "bitnot" {
+        if i.dest < 0 or i.args.len() != 1 {
+            g.fail("malformed unary instruction `${i.kind}`")
+            return
+        }
+        a = llvm_load(g, f, i.args[0])
+        r = g.fresh()
+        if i.kind == "neg" {
+            g.line("  ${r} = sub i64 0, ${a}")
+        } else {
+            g.line("  ${r} = xor i64 ${a}, -1")
+        }
+        llvm_store(g, f, i.dest, r, "int")
+        return
+    }
+    if i.kind == "not" {
+        if i.dest < 0 or i.args.len() != 1 {
+            g.fail("malformed `not` instruction")
+            return
+        }
+        a = llvm_load(g, f, i.args[0])
+        c = g.fresh()
+        r = g.fresh()
+        g.line("  ${c} = icmp eq i8 ${a}, 0")
+        g.line("  ${r} = zext i1 ${c} to i8")
+        llvm_store(g, f, i.dest, r, "bool")
+        return
+    }
+    if llvm_compare_pred(i.kind) != "" {
+        if i.dest < 0 or i.args.len() != 2 {
+            g.fail("malformed comparison instruction `${i.kind}`")
+            return
+        }
+        k0 = llvm_operand_kind(f, i.args[0])
+        k1 = llvm_operand_kind(f, i.args[1])
+        ty = "i64"
+        pred = llvm_compare_pred(i.kind)
+        if k0 == "bool" and k1 == "bool" {
+            if i.kind != "eq" and i.kind != "ne" {
+                g.fail("relational comparison on bools is outside the LLVM emit slice")
+                return
+            }
+            ty = "i8"
+        } else if k0 != "int" or k1 != "int" {
+            g.fail("comparison on `${k0}` and `${k1}` is outside the LLVM emit slice")
+            return
+        }
+        a = llvm_load(g, f, i.args[0])
+        b = llvm_load(g, f, i.args[1])
+        c = g.fresh()
+        r = g.fresh()
+        g.line("  ${c} = icmp ${pred} ${ty} ${a}, ${b}")
+        g.line("  ${r} = zext i1 ${c} to i8")
+        llvm_store(g, f, i.dest, r, "bool")
+        return
+    }
+    mnemonic = llvm_arith_mnemonic(i.kind)
+    if mnemonic != "" {
+        if i.dest < 0 or i.args.len() != 2 {
+            g.fail("malformed arithmetic instruction `${i.kind}`")
+            return
+        }
+        a = llvm_load(g, f, i.args[0])
+        b = llvm_load(g, f, i.args[1])
+        if not g.ok {
+            return
+        }
+        r = g.fresh()
+        g.line("  ${r} = ${mnemonic} i64 ${a}, ${b}")
+        llvm_store(g, f, i.dest, r, "int")
+        return
+    }
+    g.fail("instruction `${i.kind}` is outside the LLVM emit slice")
+}
+
+/// Emit one function: header with parameter types, alloca for every temp in the
+/// entry block, parameter stores, then each MIR block in order. Every block ends
+/// with its own terminator (`goto`, `branch`, `return` or `unreachable`).
+fn llvm_function(g: LlvmGen, mir: Mir, f: Function) {
+    if not g.ok {
+        return
+    }
+    ret = llvm_type(f.ret)
+    if ret == "double" {
+        g.fail("float-returning functions are outside the LLVM emit slice")
+        return
+    }
+    params: [string] = []
+    for k in 0..f.params.len() {
+        p = f.params[k]
+        params.add("${llvm_slot_type(f.temps[p].kind)} %p${k}")
+    }
+    symbol = llvm_func_symbol(f)
+    g.line("define ${ret} @\"${symbol}\"(${params.join(", ")}) {")
+    g.line("entry:")
+    for k in 0..f.temps.len() {
+        if f.temps[k].kind == "float" {
+            g.fail("float locals are outside the LLVM emit slice")
+            return
+        }
+        g.line("  %slot${k} = alloca ${llvm_slot_type(f.temps[k].kind)}, align 8")
+    }
+    for k in 0..f.params.len() {
+        p = f.params[k]
+        ty = llvm_slot_type(f.temps[p].kind)
+        g.line("  store ${ty} %p${k}, ptr %slot${p}")
+    }
+    g.line("  br label %bb0")
+    for b in f.blocks {
+        g.line("${b.label}:")
+        for i in b.instrs {
+            llvm_instr(g, mir, f, i)
+            if not g.ok {
+                return
+            }
+        }
+    }
+    g.line("}")
+    g.line("")
+}
+
+/// Emit a module: every MIR function, the C `main` wrapper that calls
+/// `kode_rt_init`, the entry function and `kode_rt_finish`, then the runtime
+/// declarations and string globals in front of the body.
+pub fn emit_lines(mir: Mir) -> LlvmResult {
+    res = LlvmResult()
+    if not mir.ok {
+        res.ok = false
+        res.why = mir.why
+        return res
+    }
+    g = LlvmGen()
+    g.declare("kode_rt_init", "void", [])
+    g.declare("kode_rt_finish", "void", [])
+    entry_symbol = ""
+    for f in mir.functions {
+        if f.entry {
+            entry_symbol = llvm_func_symbol(f)
+        }
+        llvm_function(g, mir, f)
+        if not g.ok {
+            res.ok = false
+            res.why = g.why
+            return res
+        }
+    }
+    if entry_symbol == "" {
+        res.ok = false
+        res.why = "the program has no entry function"
+        return res
+    }
+    // The C entry point: the runtime starts, the Kode entry function runs, the
+    // runtime finishes (which also runs the leak check when enabled).
+    g.line("define i32 @main() {")
+    g.line("entry:")
+    g.line("  call void @kode_rt_init()")
+    g.line("  call void @\"${entry_symbol}\"()")
+    g.line("  call void @kode_rt_finish()")
+    g.line("  ret i32 0")
+    g.line("}")
+    lines: [string] = []
+    lines.add("; generated by kode-stage1 llvm (self-hosted SH-1 slice)")
+    lines.add("")
+    for d in g.declarations {
+        lines.add(d)
+    }
+    if g.declarations.len() > 0 {
+        lines.add("")
+    }
+    for k in 0..g.strings.len() {
+        lines.add(llvm_string_global(k, g.strings[k]))
+    }
+    if g.strings.len() > 0 {
+        lines.add("")
+    }
+    for l in g.body {
+        lines.add(l)
+    }
+    res.ok = true
+    res.lines = lines
+    return res
+}

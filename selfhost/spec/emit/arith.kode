@@ -1,0 +1,24 @@
+// SH-1 emit sample: functions, calls, int arithmetic, if/while, return.
+fn multiply(a: int, b: int) -> int {
+    return a * b
+}
+
+fn factorial(n: int) -> int {
+    result = 1
+    i = 1
+    while i <= n {
+        result = multiply(result, i)
+        i = i + 1
+    }
+    return result
+}
+
+print(factorial(6))
+x = 17
+print(x / 5, x % 5, x - 20, -x)
+print(x > 10, x <= 17, x == 17, x != 17)
+if x % 2 == 0 {
+    print("even")
+} else {
+    print("odd")
+}
