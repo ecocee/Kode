@@ -1,0 +1,13 @@
+// SH-1 emit sample: user calls as arguments and conditions, early return.
+fn add(a: int, b: int) -> int {
+    return a + b
+}
+
+fn choose(flag: bool, a: int, b: int) -> int {
+    if flag {
+        return a
+    }
+    return b
+}
+
+print(add(2, 3), choose(true, 7, 9), choose(1 > 2, 7, 9))

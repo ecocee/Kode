@@ -1,0 +1,18 @@
+// SH-1 emit sample: bool locals, short-circuit and/or/not, comparisons.
+fn even(n: int) -> bool {
+    return n % 2 == 0
+}
+
+count = 0
+i = 0
+while i < 6 {
+    if even(i) {
+        count = count + 1
+    }
+    i = i + 1
+}
+print(count)
+a = true
+b = false
+print(a and b, a or b, not b)
+print(b or not a, not (a and b))

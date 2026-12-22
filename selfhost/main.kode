@@ -15,6 +15,7 @@ from "./ast" import ast_lines
 from "./dump" import position, tokens_lines
 from "./eval" import run
 from "./lexer" import lex
+from "./llvm" import emit_lines
 from "./lower" import build
 from "./mir" import dump_lines
 from "./modules" import Loader
@@ -31,8 +32,8 @@ if argv.len() == 0 {
 
 command = argv[0]
 
-if command != "tokens" and command != "ast" and command != "check" and command != "mir" and command != "run" and command != "report" and command != "abi" {
-    print("kode-stage1: `${command}` is not implemented yet; `tokens`, `ast`, `check`, `mir`, `run` and `abi` exist")
+if command != "tokens" and command != "ast" and command != "check" and command != "mir" and command != "run" and command != "report" and command != "abi" and command != "llvm" {
+    print("kode-stage1: `${command}` is not implemented yet; `tokens`, `ast`, `check`, `mir`, `run`, `abi` and `llvm` exist")
     exit(2)
 }
 
@@ -140,7 +141,7 @@ if command == "report" {
 
 // `mir` and `run` are S4 (`selfhost/mir.kode`, `selfhost/eval.kode`): the first
 // slice lowers `print` of literals, so a program outside that shape stops here.
-if command == "mir" or command == "run" {
+if command == "mir" or command == "run" or command == "llvm" {
     parsed = parse(src, lx)
     if parsed.errors.len() > 0 {
         for err in parsed.errors {
@@ -162,6 +163,15 @@ if command == "mir" or command == "run" {
     }
     if command == "mir" {
         print(dump_lines(lowered).join("\n"))
+        exit(0)
+    }
+    if command == "llvm" {
+        emitted = emit_lines(lowered)
+        if not emitted.ok {
+            stderr("kode-stage1: LLVM emit is not implemented for ${emitted.why} yet")
+            exit(2)
+        }
+        print(emitted.lines.join("\n"))
         exit(0)
     }
     if not run(lowered) {
