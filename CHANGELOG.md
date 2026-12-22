@@ -8,7 +8,11 @@ language: a patch release fixes bugs, a minor release may add syntax.
 ### Added
 
 - **Self-hosted runtime ABI table (SH-1 slice).** `selfhost/abi.kode` mirrors all 66 rows of the runtime symbol table from `crates/kode-llvm/src/lower.rs`; `kode-stage1 abi` prints it and `./scripts/selfhost.sh abi` keeps it in parity with the Rust backend (#101).
-- **ADR 0066 (proposed): reclaiming reference cycles.** Compares an opt-in trial-deletion collector in `kode-rt`, stronger `weak` diagnostics, and a future ownership/borrow model; recommends the opt-in collector with no language or ABI change (#102). No implementation is included.
+- **ADR 0066: reclaiming reference cycles, and an opt-in collector.** The ADR compares an opt-in trial-deletion collector in `kode-rt`, stronger `weak` diagnostics, and a future ownership/borrow model; it recommends the collector with no language or ABI change (#102). The first slice implements it behind `KODE_CYCLE_COLLECT=1` (off by default): trial deletion runs at `kode_rt_finish` over a snapshot of live class instances, handles `DROPPING` and weak shells, and skips collection once a thread has started. Two-object and 10,000-object cycles fail the leak check without the flag and pass with it (#104).
+
+### Fixed
+
+- **Bare `kode test` skips invalid fixtures.** Folder discovery now runs only files that declare a test block, so `tests/compile-fail/**`, `selfhost/spec/**` snippets, `tools/kode-codegen/test-profiles.kode` and the deliberate `tests/kode-test/failing.kode` fixture no longer fail a folder run. An explicitly named file is still checked and reports its diagnostics (#105).
 
 ## 0.3.15 — 2026-12-21
 

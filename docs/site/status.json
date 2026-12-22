@@ -80,9 +80,9 @@
   "limits": [
     "One integer type",
     "Checked arithmetic by default",
-    "Strong cycles leak",
+    "Strong cycles leak by default",
     "TLS servers are thread-per-connection",
-    "No cycle collector, no cancellation, no `shared` classes",
+    "No cancellation, no default cycle collection, no `shared` classes",
     "Package dependencies are paths",
     "No debug information",
     "No C FFI",
