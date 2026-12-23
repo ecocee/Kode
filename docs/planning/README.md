@@ -14,5 +14,6 @@ restate the measured status.
 - [VS Code extension plan](PLAN-vscode-extension.md)
 - [Website plan](PLAN-website.md)
 - [Language decisions for 0.4](PROPOSAL-0.4-language-decisions.md)
+- [Performance plan: beat C++](PLAN-performance.md)
 - [HTTP concurrency fix](plan-fix-http-concurrency.md)
 - [Restructure tracker](restructure.md)
