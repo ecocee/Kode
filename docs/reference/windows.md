@@ -166,10 +166,13 @@ already finds on `PATH` instead of installing one.
 - [ ] Download it and `SHA256SUMS.txt` from the latest GitHub release; the value
       from `Get-FileHash .\Kode-Setup.exe` matches the manifest.
 - [ ] Run it. Note whether SmartScreen prompts (the binary is not code-signed).
-- [ ] Choose option 1. It finishes and reports `clang` and `gcc` configured.
+- [ ] Choose option 1. It finishes and reports `clang` and `gcc` configured. It
+      can also say that they are configured but `kode doctor` did not pass; if so,
+      run `kode doctor` in a new terminal and note which piece is missing.
 - [ ] In a **new** terminal, `where.exe kode` points at the directory above, and
       `kode --version` and `kode doctor` succeed.
-- [ ] Run it again and choose option 5 (uninstall); the directory is removed.
+- [ ] Run it again and choose option 5 (uninstall). It asks for confirmation;
+      answer `y`, and the directory is removed.
 - [ ] Check what is left in the user `Path`, `KODE_CLANG` and `KODE_CC`. The
       installer's uninstall only deletes its directory, so remove these by hand
       before the next route and note what you found.
@@ -224,8 +227,8 @@ cd "Kode-$v"
       again, and confirm there is no `memory leak` message and `$LASTEXITCODE` is
       `0`. Then `Remove-Item Env:KODE_LEAK_CHECK`.
 - [ ] Save the following as `check.kode` and run `kode test check.kode` in both
-      Windows Terminal and `cmd.exe`. Both report `1 passed, 0 failed`; note any
-      difference in colour or characters.
+      Windows Terminal and `cmd.exe`. Both print `PASS adds` and then
+      `1 passed, 0 failed`; note any difference in colour or characters.
 
 ```kode
 test "adds" {
