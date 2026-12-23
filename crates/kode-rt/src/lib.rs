@@ -15,10 +15,14 @@
 //!
 //! `crates/kode-rt/README.md` lists the dependencies and the ABI surface.
 
+// Some helpers are only called from the modules `net` turns on.
+#![cfg_attr(not(feature = "net"), allow(dead_code))]
+
 mod collections;
 mod core;
 mod json;
 mod net;
+#[cfg(feature = "net")]
 mod pg;
 mod system;
 mod text;
@@ -42,6 +46,13 @@ pub extern "C" fn kode_rt_abi_0006() {}
 #[no_mangle]
 pub static KODE_RT_LAYOUT: [u8; kode_target::LAYOUT_TAG.len() + 1] =
     *b"kode-layout/abi=0006/layout=3/hdr=16/rc=0/kind=8/refmask=16/weakmask=24/weakrc=32/field=40/mask=bitset64/ext=16/list=list-v1/len=16/cap=24/data=32/map=map-v1/mapptr=16\0";
+
+/// Clang for the MSVC target, the default on Windows, refers to this marker from
+/// every object that uses floating point. Microsoft's C runtime defines it and GNU
+/// ld makes it up; LLD does neither, so a C library built that way needs it here.
+#[cfg(all(windows, target_env = "gnu"))]
+#[no_mangle]
+pub static _fltused: i32 = 0;
 
 /// Called once when the program ends. With `KODE_LEAK_CHECK=1` it reports
 /// objects that were never freed (used by the test suite).

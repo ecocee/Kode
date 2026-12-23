@@ -132,6 +132,7 @@ impl Linker {
                 #[cfg(windows)]
                 if target.exe_format == kode_target::ExeFormat::Coff {
                     args.extend(crate::mingw::spaced_path_args(&self.program));
+                    args.extend(crate::mingw::lld_args());
                 }
             }
             LinkerKind::Lld => match target.exe_format {

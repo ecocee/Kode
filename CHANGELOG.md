@@ -5,6 +5,10 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ## Unreleased
 
+### Changed
+
+- **Windows programs are much smaller.** Hello world with `--release` is 286 KB instead of 2.07 MB, and a web server 887 KB instead of 2.07 MB. Programs that use no HTTP, TLS or PostgreSQL link a runtime built without them, and the link uses LLVM's `ld.lld` when it is installed, so unused functions are dropped. `kode.exe` shrinks from 13.8 MB to 11.3 MB (ADR 0068, #111).
+
 ### Fixed
 
 - **Windows paths with a space.** `kode build` and `kode run` failed at the link step when MinGW-w64 was installed under a folder with a space, which is where winget puts it for a user such as `C:\Users\First Last`: GCC passes `default-manifest.o` to `ld` without quoting it. Kode now gives GCC the short (8.3) form of that folder. Building Kode itself from, or into, a folder with a space also works: the build script removed the space from the runtime's path (#111).
