@@ -71,6 +71,25 @@ fn build_and_run(
 }
 
 #[test]
+fn neg_min_aborts_for_both_optimization_levels() {
+    let dir = std::env::temp_dir().join(format!("kode-arith-neg-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let src = dir.join("neg.kode");
+    std::fs::write(&src, "min = -9223372036854775808\nprint(-min)\n").unwrap();
+    for (tag, extra) in [("optimized", &[][..]), ("unoptimized", &["--opt=none"][..])] {
+        let out = build_and_run(&src, &dir.join(format!("neg-{tag}")), extra);
+        assert!(!out.status.success(), "{tag}: -INT_MIN must not succeed");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.contains("integer overflow in unary `-`"),
+            "{tag}: got:\n{stderr}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn if_convert_matches_opt_none_for_trapping_branches() {
     let dir = std::env::temp_dir().join(format!("kode-arith-if-convert-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
