@@ -226,9 +226,9 @@ fn build_runtime(workspace: &Path, triple: &str, profile: &str) -> Result<PathBu
     let mut found: Vec<PathBuf> = Vec::new();
 
     for line in stdout.lines() {
-        // cargo prints one compact JSON object per line; whitespace is not
-        // significant, so compare against a compacted copy.
-        let compact: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+        // cargo prints one compact JSON object per line. Whitespace between
+        // tokens is not significant, so compare against a compacted copy.
+        let compact = compact_json(line);
 
         if !compact.contains("\"reason\":\"compiler-artifact\"")
             || !compact.contains("\"name\":\"kode_rt\"")
@@ -239,13 +239,7 @@ fn build_runtime(workspace: &Path, triple: &str, profile: &str) -> Result<PathBu
         let Some(at) = compact.find("\"filenames\":[") else {
             continue;
         };
-        let rest = &compact[at + "\"filenames\":[".len()..];
-        let Some(end) = rest.find(']') else {
-            continue;
-        };
-
-        for part in rest[..end].split(',') {
-            let name = part.trim().trim_matches('"');
+        for name in json_strings(&compact[at + "\"filenames\":[".len()..]) {
             if name.ends_with(".a") || name.ends_with(".lib") {
                 found.push(PathBuf::from(name));
             }
@@ -265,6 +259,50 @@ fn build_runtime(workspace: &Path, triple: &str, profile: &str) -> Result<PathBu
              ambiguous: {found:?}"
         )),
     }
+}
+
+/// `line` without the whitespace between JSON tokens. Whitespace inside a string
+/// is part of the value: a checkout under `C:\Users\First Last` has it in every path.
+fn compact_json(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let (mut in_string, mut escaped) = (false, false);
+    for c in line.chars() {
+        if in_string || !c.is_whitespace() {
+            out.push(c);
+        }
+        match c {
+            _ if escaped => escaped = false,
+            '\\' if in_string => escaped = true,
+            '"' => in_string = !in_string,
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The strings of a JSON array of strings, given the text after its `[`. Reads
+/// the escapes a path can hold; a `,` or `]` inside a string does not end it.
+fn json_strings(array: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut chars = array.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            ']' => break,
+            '"' => {
+                let mut value = String::new();
+                while let Some(c) = chars.next() {
+                    match c {
+                        '"' => break,
+                        '\\' => value.extend(chars.next()),
+                        _ => value.push(c),
+                    }
+                }
+                found.push(value);
+            }
+            _ => {}
+        }
+    }
+    found
 }
 
 /// Refuse an archive that cannot be the runtime this compiler emits against.
