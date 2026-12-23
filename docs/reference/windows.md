@@ -71,34 +71,56 @@ MSVC (`cl.exe`) is **not** supported: it needs a different object format setup
 and a `.lib` runtime. The error message says so instead of failing with a linker
 dump.
 
+### A space in the MinGW path
+
+winget installs WinLibs under `%LOCALAPPDATA%`, so a Windows user name with a
+space puts a space in GCC's own path. GCC does not quote one file it adds to
+every link, and `ld` stops with `cannot find C:/Users/First`. `kode build` works
+around this by passing GCC the short (8.3) form of that folder. It cannot on a
+volume with short names turned off; install MinGW-w64 in a folder without a
+space there, such as `C:\mingw64`.
+
+Building Kode **from source** also links through that GCC, but cargo starts it,
+not `kode`. Use a MinGW-w64 in a folder without a space, or pass the same option
+yourself before running cargo:
+
+```powershell
+$lib = "<mingw64 folder>\x86_64-w64-mingw32\lib"
+$short = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($lib).ShortPath
+$env:CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS = "-C link-arg=-B$($short -replace '\\', '/')"
+```
+
 ## Expected binary sizes
 
 Sizes below are for `examples/basics/hello.kode` (`print("hello world")`), measured on
 the host that built them. macOS numbers are from this repository's own
-measurements; the Windows number is what a tester recorded on a Windows machine
-with the MinGW toolchain Kode installs.
+measurements; the Windows numbers were recorded on a Windows 11 machine (build
+26300) with a release build of Kode 0.3.15 from source, clang 23.1.7 and WinLibs
+GCC 16.2.0.
 
 | Host | `kode build` (unstripped) | `kode build --release` (stripped) | Linking |
 |---|---|---|---|
 | macOS (arm64) | ~392 KB | ~302 KB | dynamic against `libSystem`, `-dead_strip` |
-| Windows (x86_64) | ~6.86 MB | not yet measured | fully static (`-static`), MinGW runtime baked in |
+| Windows (x86_64) | ~6.78 MB (6,778,336 bytes) | ~2.07 MB (2,070,016 bytes) | fully static (`-static`), MinGW runtime baked in |
 
 Why the gap: macOS links dynamically against the system C library and strips
 unused code; Windows links statically so the resulting `.exe` runs on a machine
 with no MinGW DLLs. Two further factors on Windows:
 
 - The runtime archive split (`core`/`net`) that keeps hello world small on
-  macOS/Linux has **not** been verified on COFF. `build.rs` now attempts it
-  with the LLVM tools (`llvm-ar`/`llvm-nm`) that ship with Clang, falling back
-  to the whole archive on failure, but no Windows build has confirmed it works
-  or measured its effect yet.
+  macOS/Linux does not help here yet. A release build of Kode does split the
+  archive on COFF, but linking against `core` alone fails: the runtime's own
+  object has one `.text` section holding everything, TLS callers included, so
+  even hello world is left with undefined `ring_core_*` symbols. `kode` then
+  retries with `core` and `net` together. In a debug build of Kode the split
+  itself also fails, because the object names overflow a Windows command line;
+  the build warns and embeds the whole archive.
 - MinGW objects are not as aggressively sectioned as the Mach-O ones, so
   `--gc-sections` reclaims less.
 
 `--release` only strips symbols; it does not change which runtime objects are
-linked, so it will not close the whole gap on its own. Closing it fully needs
-the archive split to succeed on Windows (measured after the next Windows build)
-and possibly compiling the runtime with `-ffunction-sections`.
+linked, so it does not close the whole gap on its own. That needs a runtime whose
+functions sit in sections of their own, so that `core` can link alone.
 
 Fully static linking is retained deliberately: a single `.exe` with no runtime
 DLL dependency is the distribution promise documented in `docs/guides/install.md`.
@@ -109,7 +131,10 @@ driver, not the `-static` flag.
 
 - A `windows-latest` CI job exists (GNU toolchain + MinGW-w64) and runs the full
   suite, so the compiler and linker are exercised there. The job runs on the latest release commit, but the linked binaries are still
-  mostly not run on Windows by hand. Treat Windows as a preview until that check is recorded here.
+  mostly not run on Windows by hand. A source build was: on 2026-12-23, on Windows 11 (build 26300), the full test
+  suite passed with the leak checker on, and `kode doctor`, hello world, the tour, pipeline, ledger and web API
+  examples, `kode test` (PowerShell 5.1 and `cmd.exe`) and paths with spaces and accented letters all worked. The
+  published release and its installers were not part of that. Treat Windows as a preview until they are recorded here.
 - Cross-compiling *to* Windows from macOS/Linux needs a MinGW-w64 cross
   toolchain (`x86_64-w64-mingw32-gcc`) and `KODE_CC` set to it. The runtime
   archive is built for the host, so a cross build is not wired up yet.

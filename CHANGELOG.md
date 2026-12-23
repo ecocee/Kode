@@ -5,6 +5,10 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ## Unreleased
 
+### Fixed
+
+- **Windows paths with a space.** `kode build` and `kode run` failed at the link step when MinGW-w64 was installed under a folder with a space, which is where winget puts it for a user such as `C:\Users\First Last`: GCC passes `default-manifest.o` to `ld` without quoting it. Kode now gives GCC the short (8.3) form of that folder. Building Kode itself from, or into, a folder with a space also works: the build script removed the space from the runtime's path (#111).
+
 ## 0.3.16 — 2026-12-22
 
 ### Added
