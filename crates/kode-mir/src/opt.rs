@@ -374,10 +374,8 @@ fn validate_borrow(
         for inst in &f.blocks[b].insts {
             match inst {
                 Inst::Store { .. } | Inst::CallIndirect { .. } => return false,
-                Inst::Call { callee, .. } => {
-                    if !read_only_callee(std_names, callee) {
-                        return false;
-                    }
+                Inst::Call { callee, .. } if !read_only_callee(std_names, callee) => {
+                    return false;
                 }
                 _ => {}
             }
@@ -470,10 +468,8 @@ fn validate_borrow(
                     return false;
                 }
             }
-            Terminator::Return(Some(o)) => {
-                if op_is(o, v) || op_is(o, item) {
-                    return false;
-                }
+            Terminator::Return(Some(o)) if op_is(o, v) || op_is(o, item) => {
+                return false;
             }
             _ => {}
         }

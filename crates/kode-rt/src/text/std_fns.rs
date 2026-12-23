@@ -146,7 +146,6 @@ pub extern "C" fn kode_now_ms() -> i64 {
     clock_time::now_ms()
 }
 
-#[no_mangle]
 /// One ASCII character as a static string object: `[rc=-1][kind=STR][len=1][byte]`.
 #[repr(C)]
 #[derive(Clone, Copy)]

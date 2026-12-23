@@ -104,12 +104,12 @@ pub extern "C" fn kode_list_new(items_are_refs: i64) -> *mut Header {
 /// # Safety
 /// The caller must pass items that match `items_are_refs`: when true, every item
 /// is an owned heap handle the new list takes over.
-pub(crate) unsafe fn list_from_vec(mut items: Vec<u64>, items_are_refs: bool) -> *mut Header {
+pub(crate) unsafe fn list_from_vec(items: Vec<u64>, items_are_refs: bool) -> *mut Header {
     let kind = LIST | if items_are_refs { ITEMS_ARE_REFS } else { 0 };
     let p = alloc_object(SIZE, kind);
     let r = Raw(p);
-    let mut v = ManuallyDrop::new(std::mem::take(&mut items));
-    *r.ptr() = v.as_mut_ptr();
+    let v = ManuallyDrop::new(items);
+    *r.ptr() = v.as_ptr() as *mut u64;
     *r.len() = v.len() as i64;
     *r.cap() = v.capacity() as i64;
     p
