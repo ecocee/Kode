@@ -129,6 +129,10 @@ impl Linker {
                 for flag in platform_args(target, strip) {
                     args.push(flag.into());
                 }
+                #[cfg(windows)]
+                if target.exe_format == kode_target::ExeFormat::Coff {
+                    args.extend(crate::mingw::spaced_path_args(&self.program));
+                }
             }
             LinkerKind::Lld => match target.exe_format {
                 kode_target::ExeFormat::MachO => {

@@ -25,6 +25,7 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ### Fixed
 
+- **Windows paths with a space.** `kode build` and `kode run` failed at the link step when MinGW-w64 was installed under a folder with a space, which is where winget puts it for a user such as `C:\Users\First Last`: GCC passes `default-manifest.o` to `ld` without quoting it. Kode now gives GCC the short (8.3) form of that folder. Building Kode itself from, or into, a folder with a space also works: the build script removed the space from the runtime's path (#111).
 - **Bare `kode test` skips invalid fixtures.** Folder discovery now runs only files that declare a test block, so `tests/compile-fail/**`, `selfhost/spec/**` snippets, `tools/kode-codegen/test-profiles.kode` and the deliberate `tests/kode-test/failing.kode` fixture no longer fail a folder run. An explicitly named file is still checked and reports its diagnostics (#105).
 
 ## 0.3.15 — 2026-12-21

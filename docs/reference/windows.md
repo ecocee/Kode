@@ -71,6 +71,25 @@ MSVC (`cl.exe`) is **not** supported: it needs a different object format setup
 and a `.lib` runtime. The error message says so instead of failing with a linker
 dump.
 
+### A space in the MinGW path
+
+winget installs WinLibs under `%LOCALAPPDATA%`, so a Windows user name with a
+space puts a space in GCC's own path. GCC does not quote one file it adds to
+every link, and `ld` stops with `cannot find C:/Users/First`. `kode build` works
+around this by passing GCC the short (8.3) form of that folder. It cannot on a
+volume with short names turned off; install MinGW-w64 in a folder without a
+space there, such as `C:\mingw64`.
+
+Building Kode **from source** also links through that GCC, but cargo starts it,
+not `kode`. Use a MinGW-w64 in a folder without a space, or pass the same option
+yourself before running cargo:
+
+```powershell
+$lib = "<mingw64 folder>\x86_64-w64-mingw32\lib"
+$short = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($lib).ShortPath
+$env:CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS = "-C link-arg=-B$($short -replace '\\', '/')"
+```
+
 ## Expected binary sizes
 
 Sizes below are for `examples/basics/hello.kode` (`print("hello world")`), measured on
