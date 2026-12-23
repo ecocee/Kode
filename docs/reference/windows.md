@@ -11,7 +11,7 @@ start: a C toolchain and linker, no Visual Studio project files.
 | Step | macOS / Linux | Windows |
 |---|---|---|
 | Compile to an object | works | works (same LLVM backend) |
-| Link | `cc` | `gcc` from MinGW-w64, with `-static` and the Windows system libraries |
+| Link | `cc` | `gcc` from MinGW-w64, driving LLVM's `ld.lld` when present, with `-static` and the Windows system libraries |
 | Run the result | works | expected to work; see "What is not tested" |
 | Paths in diagnostics | `/` | `\` and `/` both accepted |
 
@@ -95,32 +95,26 @@ $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS = "-C link-arg=-B$($short -rep
 Sizes below are for `examples/basics/hello.kode` (`print("hello world")`), measured on
 the host that built them. macOS numbers are from this repository's own
 measurements; the Windows numbers were recorded on a Windows 11 machine (build
-26300) with a release build of Kode 0.3.15 from source, clang 23.1.7 and WinLibs
+26300) with a release build of Kode from source, clang 23.1.7 and WinLibs
 GCC 16.2.0.
 
 | Host | `kode build` (unstripped) | `kode build --release` (stripped) | Linking |
 |---|---|---|---|
 | macOS (arm64) | ~392 KB | ~302 KB | dynamic against `libSystem`, `-dead_strip` |
-| Windows (x86_64) | ~6.78 MB (6,778,336 bytes) | ~2.07 MB (2,070,016 bytes) | fully static (`-static`), MinGW runtime baked in |
+| Windows (x86_64) | ~417 KB (416,768 bytes) | ~286 KB (286,208 bytes) | fully static (`-static`), MinGW runtime baked in |
 
-Why the gap: macOS links dynamically against the system C library and strips
-unused code; Windows links statically so the resulting `.exe` runs on a machine
-with no MinGW DLLs. Two further factors on Windows:
+Windows links statically, so the resulting `.exe` runs on a machine with no
+MinGW DLLs. It stays small because (ADR 0068):
 
-- The runtime archive split (`core`/`net`) that keeps hello world small on
-  macOS/Linux does not help here yet. A release build of Kode does split the
-  archive on COFF, but linking against `core` alone fails: the runtime's own
-  object has one `.text` section holding everything, TLS callers included, so
-  even hello world is left with undefined `ring_core_*` symbols. `kode` then
-  retries with `core` and `net` together. In a debug build of Kode the split
-  itself also fails, because the object names overflow a Windows command line;
-  the build warns and embeds the whole archive.
-- MinGW objects are not as aggressively sectioned as the Mach-O ones, so
-  `--gc-sections` reclaims less.
+- `kode` links a runtime built without HTTP, TLS and PostgreSQL first, and the
+  whole runtime only when the program needs it. A web program is ~887 KB.
+- The link uses LLVM's `ld.lld` when it is beside `clang` or on `PATH`, which can
+  drop every unused function. With GNU `ld` the same program is about 559 KB.
+- Without `-g`, the debug information of Rust's own libraries is left out. A
+  build without `--release` still has its symbol names.
 
-`--release` only strips symbols; it does not change which runtime objects are
-linked, so it does not close the whole gap on its own. That needs a runtime whose
-functions sit in sections of their own, so that `core` can link alone.
+A **debug** build of Kode embeds an unoptimized runtime, so its programs are
+larger: about 1.3 MB for hello world with `--release`.
 
 Fully static linking is retained deliberately: a single `.exe` with no runtime
 DLL dependency is the distribution promise documented in `docs/guides/install.md`.

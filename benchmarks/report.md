@@ -147,6 +147,18 @@ size differs.
 - `hello (examples/basics/hello.kode)`: 311 KB (318840 bytes)
 - `hello (examples/basics/hello.kode, stripped again)`: 311 KB (318848 bytes)
 
+### Windows (measured by hand, ADR 0068)
+
+`run.sh` does not cover Windows. These come from a release build of Kode on
+Windows 11 (build 26300), Rust 1.100.1, clang 23.1.7 and WinLibs GCC 16.2.0, with
+`kode build <program> --release` before and after the change, in bytes.
+
+| Program | Before | After |
+|---|---|---|
+| `examples/basics/hello.kode` | 2,070,016 | 286,208 |
+| `examples/concurrency/pipeline.kode` | 2,071,040 | 317,440 |
+| `examples/web/api.kode` | 2,071,040 | 886,784 |
+
 ## Compilation time (ms)
 
 Median of 3 builds per program, measured on the machine above: `kode build

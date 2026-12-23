@@ -1,5 +1,11 @@
-//! A workaround for MinGW-w64 installed under a path that contains a space.
+//! What a link through MinGW-w64 GCC needs on Windows beyond the usual flags.
 //!
+//! **LLD instead of GNU ld.** GNU ld's PE script keeps all unwind data, and that
+//! data refers to every function, so `--gc-sections` removes almost nothing. LLD
+//! drops the unwind data of a function with the function. It ships in the LLVM
+//! package that already provides clang (ADR 0068).
+//!
+//! **MinGW-w64 under a path that contains a space.**
 //! GCC adds `default-manifest.o` to every link through a spec that does not
 //! quote the path it finds. Under `C:\Users\First Last\...`, where winget puts
 //! WinLibs, `ld` receives two halves of one path and the link fails with
@@ -12,6 +18,28 @@ use std::ffi::OsString;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+const LLD: &str = "ld.lld.exe";
+
+/// The options that make GCC link with LLD, when there is one: beside clang
+/// first, since winget does not put LLVM on PATH, then on PATH. Without it GCC
+/// uses its own linker and the program is only larger.
+pub(crate) fn lld_args() -> Vec<OsString> {
+    let clang = crate::Codegen::resolve().program;
+    let beside = clang.parent().map(Path::to_path_buf);
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let Some(dir) = find_lld(beside.into_iter().chain(std::env::split_paths(&path))) else {
+        return Vec::new();
+    };
+    let mut search = OsString::from("-B");
+    search.push(dir);
+    vec!["-fuse-ld=lld".into(), search]
+}
+
+fn find_lld(mut dirs: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
+    // A bare `clang` has an empty parent, which would mean the current folder.
+    dirs.find(|dir| dir.is_absolute() && dir.join(LLD).is_file())
+}
 
 const MANIFEST: &str = "default-manifest.o";
 
@@ -75,6 +103,18 @@ mod tests {
         // which `spaced_path_args` refuses.
         let name = short.unwrap().file_name().unwrap().to_os_string();
         assert!(!has_space(Path::new(&name)) || name == dir.file_name().unwrap());
+    }
+
+    #[test]
+    fn lld_is_found_in_the_first_absolute_folder_that_has_it() {
+        let dir = std::env::temp_dir().join(format!("kode lld {}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(LLD), b"").unwrap();
+        let dirs = [PathBuf::new(), dir.join("missing"), dir.clone()];
+        let found = find_lld(dirs.into_iter());
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(found, Some(dir));
+        assert_eq!(find_lld([PathBuf::new()].into_iter()), None);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use kode_toolchain::Linker;
+use kode_toolchain::{Linker, LinkerKind};
 
 /// A name for the linker, for messages and for `kode doctor`.
 pub fn cc_program() -> String {
@@ -78,6 +78,13 @@ pub fn link_for_with(
         // Keep the debug map so dsymutil can find the object while it runs.
         args.push("-Wl,-no_deduplicate".into());
     }
+    // GCC on Windows strips in the link (`-s`), and `strip` afterwards only pads.
+    let mingw = target.exe_format == kode_target::ExeFormat::Coff && tool.kind == LinkerKind::Cc;
+    if mingw && !debug && !strip {
+        // PE keeps DWARF in the executable, and Rust's own libraries bring 2 MB
+        // of it into hello world. Symbol names stay, and `-g` skips this.
+        args.push("-Wl,--strip-debug".into());
+    }
     for arg in extra_args {
         args.push(arg.clone().into());
     }
@@ -122,7 +129,7 @@ pub fn link_for_with(
             if debug && target.exe_format == kode_target::ExeFormat::MachO {
                 debug_result = make_dsym(output);
             }
-            if debug_result.is_ok() && strip {
+            if debug_result.is_ok() && strip && !mingw {
                 strip_symbols(output);
             }
             debug_result
