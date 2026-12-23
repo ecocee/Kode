@@ -250,8 +250,10 @@ SmartScreen would still prompt.
 needs PowerShell 5.1+. The binary is not code-signed, so SmartScreen may ask
 once. The Windows installer is exercised in CI against a synthetic release
 (download, checksum, extraction, version check, install, user `PATH`, checksum
-failure, uninstall, dry run, offline `-From`), but has not been run against a
-real released binary or under Windows PowerShell 5.1; see
+failure, uninstall, dry run, offline `-From`). `Kode-Setup.exe` from a published
+release has also installed Kode, passed `kode doctor` and built and run hello by
+hand on Windows 11. The PowerShell installers (`setup.ps1`, `install.ps1`) have
+not been run against a real release or under Windows PowerShell 5.1; see
 [windows.md](../reference/windows.md).
 
 ## For package maintainers

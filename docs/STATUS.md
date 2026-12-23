@@ -56,7 +56,7 @@ describes.
 | Concurrency (`spawn`/`await`, channels) | Experimental | sendable payloads only; no cancellation or `shared` classes |
 | HTTP/TLS server and client, PostgreSQL client | Experimental | TLS servers are thread-per-connection; PostgreSQL is built in today |
 | LSP and editor integration | Experimental | diagnostics, hover, formatting and code actions; not a full IDE server |
-| Windows x86-64 | Experimental (preview) | CI builds; release binary unsigned and rarely run by hand |
+| Windows x86-64 | Experimental (preview) | CI builds; `Kode-Setup.exe` install, `kode doctor` and hello build/run passed by hand on Windows 11; binary unsigned |
 | Self-hosted compiler | Partial | lexer, parser, checker, MIR, the runtime ABI table and a first LLVM IR emitter slice in Kode; no full code generator or bootstrap |
 | Runtime packs and managed SDK | Partial | packs exist for listed targets; automatic SDK release is not enabled |
 | Cycle collector (opt-in) | Experimental | `KODE_CYCLE_COLLECT=1`; trial deletion at exit; single-threaded class cycles only |
