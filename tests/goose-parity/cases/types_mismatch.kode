@@ -1,0 +1,3 @@
+// Compiler/type-checking group: arithmetic on int and string must be rejected.
+x = 1 + "a"
+print(x)

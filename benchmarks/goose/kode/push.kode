@@ -1,0 +1,35 @@
+// Goose bench/goose/push.goose translated to Kode.
+// A class instance is Kode's reference type; keeping every 64th object
+// reference preserves the pointer-stability shape of the Goose workload.
+from "common" import xs_next, xs_mod
+
+N = 1000000 // BENCH_N
+
+class Item {
+    key: int
+    val: int
+}
+
+items: [Item] = []
+marks: [Item] = []
+r = 12345
+for i in 0..N {
+    r = xs_next(r)
+    e = Item(key: xs_mod(r, 1000000), val: i % 97)
+    items.add(e)
+    if i % 64 == 0 {
+        marks.add(e)
+    }
+}
+total = 0
+for it in items {
+    total += it.key
+}
+mt = 0
+for m in marks {
+    mt += m.val
+}
+print(len(items))
+print(len(marks))
+print(total)
+print(mt)

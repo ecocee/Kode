@@ -1,0 +1,2 @@
+// Compiler/type-checking group: an undeclared name must be rejected.
+print(missing_name)

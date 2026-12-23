@@ -1,0 +1,22 @@
+// Concurrency/thread safety: spawn a worker and pass values through channels;
+// adapted from Goose runtime/thread tests and Kode channel tests.
+jobs: Channel<int> = channel()
+done: Channel<string> = channel()
+
+fn produce(out: Channel<int>, last: Channel<string>) {
+    for i in 0..8 {
+        send(out, i * 3)
+    }
+    send(last, "finished")
+}
+
+t = spawn produce(jobs, done)
+total = 0
+for i in 0..8 {
+    total += recv(jobs)
+}
+print(recv(done))
+await t
+print(total)
+close(jobs)
+close(done)

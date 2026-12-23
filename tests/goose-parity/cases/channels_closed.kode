@@ -1,0 +1,10 @@
+// Concurrency/thread safety: receive on a closed channel is a catchable error.
+ch: Channel<int> = channel()
+send(ch, 7)
+print(recv(ch))
+close(ch)
+try {
+    print(recv(ch))
+} catch e {
+    print("closed")
+}

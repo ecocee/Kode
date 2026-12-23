@@ -1,0 +1,173 @@
+// Goose bench/goose/lru.goose translated to Kode.
+// Lists of ints form the node arena and open-addressed table; links are arena
+// indices instead of pool-relative references, and freed indices go on a list.
+from "common" import xs_next, xs_mod, u_lshr, u_mul, u_add, u64_str
+
+N = 2000000 // BENCH_N
+CAP = N / 8
+KEYS = CAP * 2
+
+class Cache {
+    keys: [int] = []
+    vals: [int] = []
+    prev: [int] = []
+    next: [int] = []
+    free: [int] = []
+    skey: [int] = []
+    snode: [int] = []
+    mask: int = 0
+}
+
+fn next_pow2(x: int) -> int {
+    p = 1
+    while p < x {
+        p = p * 2
+    }
+    return p
+}
+
+fn home(c: Cache, key: int) -> int {
+    mixed = u_mul(key, -7046029254386353131)
+    return u_lshr(mixed, 24) & c.mask
+}
+
+fn find_slot(c: Cache, key: int) -> int {
+    i = home(c, key)
+    while c.snode[i] != -1 and c.skey[i] != key {
+        i = (i + 1) & c.mask
+    }
+    return i
+}
+
+fn map_remove(c: Cache, at: int) -> int {
+    i = at
+    j = i
+    while true {
+        j = (j + 1) & c.mask
+        if c.snode[j] == -1 {
+            break
+        }
+        h = home(c, c.skey[j])
+        if (i < j and (h <= i or h > j)) or (i > j and h <= i and h > j) {
+            c.skey[i] = c.skey[j]
+            c.snode[i] = c.snode[j]
+            i = j
+        }
+    }
+    c.snode[i] = -1
+    return 0
+}
+
+fn unlink(c: Cache, n: int) {
+    p = c.prev[n]
+    q = c.next[n]
+    c.next[p] = q
+    c.prev[q] = p
+}
+
+fn link_front(c: Cache, head: int, n: int) {
+    q = c.next[head]
+    c.prev[n] = head
+    c.next[n] = q
+    c.prev[q] = n
+    c.next[head] = n
+}
+
+fn alloc_node(c: Cache, key: int, val: int) -> int {
+    idx = -1
+    if len(c.free) > 0 {
+        idx = c.free.pop()
+        c.keys[idx] = key
+        c.vals[idx] = val
+        c.prev[idx] = 0
+        c.next[idx] = 0
+    } else {
+        idx = len(c.keys)
+        c.keys.add(key)
+        c.vals.add(val)
+        c.prev.add(0)
+        c.next.add(0)
+    }
+    return idx
+}
+
+fn free_node(c: Cache, n: int) {
+    c.free.add(n)
+}
+
+c = Cache()
+nslots = next_pow2(CAP * 2)
+if nslots < 16 {
+    nslots = 16
+}
+c.mask = nslots - 1
+for i in 0..nslots {
+    c.skey.add(0)
+    c.snode.add(-1)
+}
+hi = alloc_node(c, -1, 0)
+ti = alloc_node(c, -1, 0)
+c.next[hi] = ti
+c.prev[ti] = hi
+count = 0
+hits = 0
+misses = 0
+removes = 0
+r = 12345
+for op in 0..N {
+    r = xs_next(r)
+    a = xs_mod(r, KEYS)
+    key = (a * a) / KEYS
+    at = find_slot(c, key)
+    f = c.snode[at]
+    if xs_mod(u_lshr(r, 40), 16) == 0 {
+        if f != -1 {
+            unlink(c, f)
+            map_remove(c, at)
+            free_node(c, f)
+            count -= 1
+            removes += 1
+        }
+        continue
+    }
+    if f != -1 {
+        c.vals[f] += 1
+        unlink(c, f)
+        link_front(c, hi, f)
+        hits += 1
+        continue
+    }
+    misses += 1
+    ins = at
+    if count == CAP {
+        lru = c.prev[ti]
+        unlink(c, lru)
+        lat = find_slot(c, c.keys[lru])
+        map_remove(c, lat)
+        free_node(c, lru)
+        count -= 1
+        ins = find_slot(c, key)
+    }
+    ni = alloc_node(c, key, key % 1000)
+    c.skey[ins] = key
+    c.snode[ins] = ni
+    link_front(c, hi, ni)
+    count += 1
+}
+walk = 0
+vals_total = 0
+cur = c.next[hi]
+while true {
+    if c.keys[cur] < 0 {
+        break
+    }
+    walk = u_add(u_mul(walk, 31), c.keys[cur])
+    vals_total += c.vals[cur]
+    cur = c.next[cur]
+}
+print(hits)
+print(misses)
+print(removes)
+print(count)
+print(u64_str(walk))
+print(vals_total)

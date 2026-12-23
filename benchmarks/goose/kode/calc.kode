@@ -1,0 +1,286 @@
+// Goose bench/goose/calc.goose translated to Kode.
+// A class holds parser state, [CalcNode] is the per-input AST arena, and the
+// error code replaces Goose's `return ... from`. Evaluation uses unsigned
+// 64-bit bit-pattern helpers, matching Goose's wrapping u64 arithmetic.
+from "common" import xs_next, xs_mod, u_lshr, u_add, u_sub, u_mul, u_neg, u_div, u64_str
+
+N = 100000 // BENCH_N
+
+const E_EOF = 1
+const E_PAREN = 2
+const E_TOKEN = 3
+const E_DIV0 = 4
+
+class Calc {
+    text: [int] = []
+    pos: int = 0
+    nodes: int = 0
+    err: int = 0
+}
+
+class CalcNode {
+    kind: int = 0
+    v: int = 0
+    op: int = 0
+    l: int = -1
+    r: int = -1
+    of: int = -1
+}
+
+fn emit_num(out: [int], v: int) {
+    if v >= 10 {
+        out.add(48 + v / 10)
+    }
+    out.add(48 + v % 10)
+}
+
+fn gen(c: Calc, depth: int, seed: int) -> int {
+    r = xs_next(seed)
+    k = xs_mod(r, 8)
+    if depth == 0 or k == 0 {
+        emit_num(c.text, 1 + xs_mod(u_lshr(r, 8), 99))
+        return r
+    }
+    if k == 1 {
+        c.text.add(45)
+        return gen(c, depth - 1, r)
+    }
+    if k == 2 {
+        c.text.add(40)
+        r = gen(c, depth - 1, r)
+        c.text.add(41)
+        return r
+    }
+    r = gen(c, depth - 1, r)
+    op = xs_mod(u_lshr(r, 16), 4)
+    c.text.add(32)
+    if op == 0 {
+        c.text.add(43)
+    } else if op == 1 {
+        c.text.add(45)
+    } else if op == 2 {
+        c.text.add(42)
+    } else {
+        c.text.add(47)
+    }
+    c.text.add(32)
+    return gen(c, depth - 1, xs_next(r))
+}
+
+fn corrupt(c: Calc, seed: int) {
+    kind = xs_mod(seed, 16)
+    if kind == 0 {
+        i = len(c.text)
+        while i > 0 {
+            i -= 1
+            if c.text[i] == 41 {
+                c.text[i] = 32
+                return
+            }
+        }
+        c.text[0] = 35
+        return
+    }
+    if kind == 1 {
+        idx = xs_mod(u_lshr(seed, 8), len(c.text))
+        c.text[idx] = 35
+        return
+    }
+    if kind == 2 {
+        target = len(c.text) / 2
+        while len(c.text) > target {
+            c.text.pop()
+        }
+        return
+    }
+    if kind == 3 {
+        c.text.add(32)
+        c.text.add(47)
+        c.text.add(32)
+        c.text.add(48)
+    }
+}
+
+fn skip(c: Calc) {
+    while c.pos < len(c.text) and c.text[c.pos] == 32 {
+        c.pos += 1
+    }
+}
+
+fn parse_expr(c: Calc, pool: [CalcNode]) -> int {
+    lhs = parse_term(c, pool)
+    if c.err != 0 {
+        return -1
+    }
+    while true {
+        skip(c)
+        if not (c.pos < len(c.text) and (c.text[c.pos] == 43 or c.text[c.pos] == 45)) {
+            break
+        }
+        op = c.text[c.pos]
+        c.pos += 1
+        rhs = parse_term(c, pool)
+        if c.err != 0 {
+            return -1
+        }
+        c.nodes += 1
+        pool.add(CalcNode(kind: 3, op: op, l: lhs, r: rhs))
+        lhs = len(pool) - 1
+    }
+    return lhs
+}
+
+fn parse_term(c: Calc, pool: [CalcNode]) -> int {
+    lhs = parse_factor(c, pool)
+    if c.err != 0 {
+        return -1
+    }
+    while true {
+        skip(c)
+        if not (c.pos < len(c.text) and (c.text[c.pos] == 42 or c.text[c.pos] == 47)) {
+            break
+        }
+        op = c.text[c.pos]
+        c.pos += 1
+        rhs = parse_factor(c, pool)
+        if c.err != 0 {
+            return -1
+        }
+        c.nodes += 1
+        pool.add(CalcNode(kind: 3, op: op, l: lhs, r: rhs))
+        lhs = len(pool) - 1
+    }
+    return lhs
+}
+
+fn parse_factor(c: Calc, pool: [CalcNode]) -> int {
+    skip(c)
+    if c.pos >= len(c.text) {
+        c.err = E_EOF
+        return -1
+    }
+    ch = c.text[c.pos]
+    if ch >= 48 and ch <= 57 {
+        v = 0
+        while c.pos < len(c.text) and c.text[c.pos] >= 48 and c.text[c.pos] <= 57 {
+            v = v * 10 + (c.text[c.pos] - 48)
+            c.pos += 1
+        }
+        c.nodes += 1
+        pool.add(CalcNode(kind: 0, v: v))
+        return len(pool) - 1
+    }
+    if ch == 45 {
+        c.pos += 1
+        f = parse_factor(c, pool)
+        if c.err != 0 {
+            return -1
+        }
+        c.nodes += 1
+        pool.add(CalcNode(kind: 1, of: f))
+        return len(pool) - 1
+    }
+    if ch != 40 {
+        c.err = E_TOKEN
+        return -1
+    }
+    c.pos += 1
+    e = parse_expr(c, pool)
+    if c.err != 0 {
+        return -1
+    }
+    skip(c)
+    if not (c.pos < len(c.text) and c.text[c.pos] == 41) {
+        c.err = E_PAREN
+        return -1
+    }
+    c.pos += 1
+    c.nodes += 1
+    pool.add(CalcNode(kind: 2, of: e))
+    return len(pool) - 1
+}
+
+fn eval(c: Calc, pool: [CalcNode], idx: int) -> int {
+    n = pool[idx]
+    if n.kind == 0 {
+        return n.v
+    }
+    if n.kind == 1 {
+        a = eval(c, pool, n.of)
+        if c.err != 0 {
+            return 0
+        }
+        return u_neg(a)
+    }
+    if n.kind == 2 {
+        return eval(c, pool, n.of)
+    }
+    a = eval(c, pool, n.l)
+    if c.err != 0 {
+        return 0
+    }
+    b = eval(c, pool, n.r)
+    if c.err != 0 {
+        return 0
+    }
+    if n.op == 43 {
+        return u_add(a, b)
+    }
+    if n.op == 45 {
+        return u_sub(a, b)
+    }
+    if n.op == 42 {
+        return u_mul(a, b)
+    }
+    if b == 0 {
+        c.err = E_DIV0
+        return 0
+    }
+    return u_div(a, b)
+}
+
+fn run_one(c: Calc) -> int {
+    pool: [CalcNode] = []
+    c.pos = 0
+    c.err = 0
+    root = parse_expr(c, pool)
+    if c.err != 0 {
+        return 0
+    }
+    skip(c)
+    if c.pos != len(c.text) {
+        c.err = E_TOKEN
+        return 0
+    }
+    return eval(c, pool, root)
+}
+
+c = Calc()
+seed = 12345
+ok = 0
+errs: [int] = [0, 0, 0, 0, 0]
+sum = 0
+chars = 0
+for i in 0..N {
+    seed = xs_next(seed)
+    c.text.clear()
+    depth = 3 + xs_mod(seed, 4)
+    s = gen(c, depth, u_lshr(seed, 8))
+    corrupt(c, s)
+    chars += len(c.text)
+    v = run_one(c)
+    if c.err == 0 {
+        ok += 1
+        sum = u_add(u_mul(sum, 31), v)
+    } else {
+        errs[c.err] += 1
+    }
+}
+print(chars)
+print(c.nodes)
+print(ok)
+print(errs[E_EOF])
+print(errs[E_PAREN])
+print(errs[E_TOKEN])
+print(errs[E_DIV0])
+print(u64_str(sum))
