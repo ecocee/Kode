@@ -1,0 +1,47 @@
+// Reference bench/reference/particles.reference translated to Kode.
+// Kode float is 64-bit. Reference's binary32 arithmetic is exact for these values,
+// so the same operation order in double gives the same integer checksum.
+from "common" import xs_next, xs_mod, u_lshr
+
+N = 100000 // BENCH_N
+STEPS = 200
+
+class Particle {
+    x: float
+    y: float
+    z: float
+    vx: float
+    vy: float
+    vz: float
+}
+
+ps: [Particle] = []
+r = 12345
+for i in 0..N {
+    r = xs_next(r)
+    px = float(xs_mod(r, 1024))
+    py = float(xs_mod(u_lshr(r, 12), 1024))
+    pz = float(xs_mod(u_lshr(r, 24), 1024))
+    vx = float(xs_mod(u_lshr(r, 36), 256) - 128) / 16.0
+    vy = float(xs_mod(u_lshr(r, 44), 256) - 128) / 16.0
+    vz = float(xs_mod(u_lshr(r, 52), 256) - 128) / 16.0
+    ps.add(Particle(x: px, y: py, z: pz, vx: vx, vy: vy, vz: vz))
+}
+for s in 0..STEPS {
+    for p in ps {
+        p.vy = p.vy - 0.0625
+        p.x = p.x + p.vx
+        p.y = p.y + p.vy
+        p.z = p.z + p.vz
+        if p.y < 0.0 {
+            p.y = 0.0 - p.y
+            p.vy = 0.0 - p.vy * 0.5
+        }
+    }
+}
+total = 0
+for p in ps {
+    total += int(p.x * 16.0) + int(p.y * 16.0) + int(p.z * 16.0)
+}
+print(len(ps))
+print(total)
