@@ -74,6 +74,10 @@ pub enum Rvalue {
     Use(Operand),
     Unary(UnOp, Operand),
     Binary(BinOp, Operand, Operand),
+    /// Wrapping `add`/`sub`/`mul` for speculative execution of a checked arm.
+    Wrapping(BinOp, Operand, Operand),
+    /// True when the wrapping `add`/`sub`/`mul` overflowed.
+    Overflow(BinOp, Operand, Operand),
     Cast(CastKind, Operand),
     /// `cond ? a : b` without a branch.
     Select(Operand, Operand, Operand),

@@ -200,9 +200,10 @@ pub fn emit_with_debug(
         debug,
         filename: filename.to_string(),
         directory: directory.to_string(),
-        next_md: 4,
+        next_md: 14,
         debug_funcs: Vec::new(),
         debug_locs: Vec::new(),
+        wrap_cache: None,
     };
     e.module()?;
     Ok(e.out)
@@ -222,6 +223,9 @@ struct Emitter<'a> {
     debug_funcs: Vec<(usize, String, u32)>,
     /// (metadata id, line, subprogram id)
     debug_locs: Vec<(usize, u32, usize)>,
+    /// The `with.overflow` pair emitted by the previous wrapping assignment,
+    /// so its companion overflow flag reuses the same arithmetic.
+    wrap_cache: Option<(BinOp, Operand, Operand, String)>,
 }
 
 impl<'a> Emitter<'a> {
@@ -302,6 +306,15 @@ impl<'a> Emitter<'a> {
         if self.debug {
             self.debug_metadata();
         }
+        // Header fields and item storage live in different allocations.
+        // Header accesses use scope !1 (list !0); item accesses carry
+        // `!noalias !0`, so LLVM can hoist header loads out of loops.
+        let _ = writeln!(self.out, "!0 = !{{!1}}");
+        let _ = writeln!(
+            self.out,
+            "!1 = distinct !{{!1, !2, !\"kode object header\"}}"
+        );
+        let _ = writeln!(self.out, "!2 = distinct !{{!2, !\"kode objects\"}}");
         Ok(())
     }
 
@@ -338,7 +351,7 @@ impl<'a> Emitter<'a> {
             self.out,
             "attributes #0 = {{ \"frame-pointer\"=\"all\" uwtable }}"
         );
-        let _ = writeln!(self.out, "!llvm.dbg.cu = !{{!0}}");
+        let _ = writeln!(self.out, "!llvm.dbg.cu = !{{!10}}");
         let _ = writeln!(
             self.out,
             "!llvm.module.flags = !{{!{flags}, !{}, !{}}}",
@@ -347,20 +360,20 @@ impl<'a> Emitter<'a> {
         );
         let _ = writeln!(
             self.out,
-            "!0 = distinct !DICompileUnit(language: DW_LANG_C99, file: !1, producer: \"kode\", isOptimized: false, runtimeVersion: 0, emissionKind: FullDebug)"
+            "!10 = distinct !DICompileUnit(language: DW_LANG_C99, file: !11, producer: \"kode\", isOptimized: false, runtimeVersion: 0, emissionKind: FullDebug)"
         );
         let _ = writeln!(
             self.out,
-            "!1 = !DIFile(filename: \"{}\", directory: \"{}\")",
+            "!11 = !DIFile(filename: \"{}\", directory: \"{}\")",
             escape_md(&self.filename),
             escape_md(&self.directory)
         );
-        let _ = writeln!(self.out, "!2 = !{{null}}");
-        let _ = writeln!(self.out, "!3 = !DISubroutineType(types: !2)");
+        let _ = writeln!(self.out, "!12 = !{{null}}");
+        let _ = writeln!(self.out, "!13 = !DISubroutineType(types: !12)");
         for (id, name, line) in &self.debug_funcs {
             let _ = writeln!(
                 self.out,
-                "!{id} = distinct !DISubprogram(name: \"{}\", scope: !1, file: !1, line: {line}, type: !3, scopeLine: {line}, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !{{}})",
+                "!{id} = distinct !DISubprogram(name: \"{}\", scope: !11, file: !11, line: {line}, type: !13, scopeLine: {line}, spFlags: DISPFlagDefinition, unit: !10, retainedNodes: !{{}})",
                 escape_md(name)
             );
         }
@@ -469,6 +482,10 @@ impl<'a> Emitter<'a> {
         let _ = writeln!(
             self.out,
             "declare {{ i64, i1 }} @llvm.smul.with.overflow.i64(i64, i64)"
+        );
+        let _ = writeln!(
+            self.out,
+            "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)"
         );
         for s in &self.p.std_sigs {
             if !seen.insert(s.name) {
@@ -644,11 +661,19 @@ impl<'a> Emitter<'a> {
     fn inst(&mut self, inst: &Inst) -> Result<(), String> {
         match inst {
             Inst::Assign { dst, rv } => {
+                if !matches!(rv, Rvalue::Overflow(..)) {
+                    self.wrap_cache = None;
+                }
                 let (v, t) = self.rvalue(rv)?;
+                if matches!(rv, Rvalue::Overflow(..)) {
+                    self.wrap_cache = None;
+                }
                 self.store_local(*dst, &v, t);
             }
             Inst::Call { dst, callee, args } => {
-                if !self.try_inline_list(dst, callee, args)? {
+                if !self.try_inline_list(dst, callee, args)?
+                    && !self.try_inline_std(dst, callee, args)?
+                {
                     self.call(dst, callee, args)?;
                 }
             }
@@ -784,7 +809,10 @@ impl<'a> Emitter<'a> {
                     self.out,
                     "  {at} = getelementptr i8, ptr {p}, i64 {len_off}"
                 );
-                let _ = writeln!(self.out, "  {len} = load i64, ptr {at}, align 8");
+                let _ = writeln!(
+                    self.out,
+                    "  {len} = load i64, ptr {at}, align 8, !alias.scope !0"
+                );
                 self.store_local(dst.unwrap(), &len, Ty::Int);
                 Ok(true)
             }
@@ -798,12 +826,15 @@ impl<'a> Emitter<'a> {
                 let raw = self.tmp();
                 let _ = writeln!(self.out, "  {p} = inttoptr i64 {addr} to ptr");
                 let value = if packed {
-                    let _ = writeln!(self.out, "  {raw} = load i8, ptr {p}");
+                    let _ = writeln!(self.out, "  {raw} = load i8, ptr {p}, !noalias !0");
                     let wide = self.tmp();
                     let _ = writeln!(self.out, "  {wide} = zext i8 {raw} to i64");
                     wide
                 } else {
-                    let _ = writeln!(self.out, "  {raw} = load i64, ptr {p}, align 8");
+                    let _ = writeln!(
+                        self.out,
+                        "  {raw} = load i64, ptr {p}, align 8, !noalias !0"
+                    );
                     raw
                 };
                 self.store_local(dst.unwrap(), &value, Ty::Int);
@@ -824,7 +855,36 @@ impl<'a> Emitter<'a> {
                 let addr = self.checked_item_addr(&list, &idx, &line, 0);
                 let p = self.tmp();
                 let _ = writeln!(self.out, "  {p} = inttoptr i64 {addr} to ptr");
-                let _ = writeln!(self.out, "  store i8 {narrow}, ptr {p}");
+                let _ = writeln!(self.out, "  store i8 {narrow}, ptr {p}, !noalias !0");
+                Ok(true)
+            }
+            RtFn::BytesSet => {
+                let (list, _) = self.operand(&args[0]);
+                let (idx, _) = self.operand(&args[1]);
+                let (value, _) = self.operand(&args[2]);
+                let (line, _) = self.operand(&args[3]);
+                let tag = self.n;
+                let bad_value = self.tmp();
+                let _ = writeln!(self.out, "  {bad_value} = icmp ugt i64 {value}, 255");
+                let _ = writeln!(
+                    self.out,
+                    "  br i1 {bad_value}, label %bytes{tag}.slow, label %bytes{tag}.check"
+                );
+                let _ = writeln!(self.out, "bytes{tag}.check:");
+                let addr = self.checked_item_addr(&list, &idx, &line, 0);
+                let narrow = self.tmp();
+                let p = self.tmp();
+                let _ = writeln!(self.out, "  {narrow} = trunc i64 {value} to i8");
+                let _ = writeln!(self.out, "  {p} = inttoptr i64 {addr} to ptr");
+                let _ = writeln!(self.out, "  store i8 {narrow}, ptr {p}, !noalias !0");
+                let _ = writeln!(self.out, "  br label %bytes{tag}.join");
+                let _ = writeln!(self.out, "bytes{tag}.slow:");
+                let _ = writeln!(
+                    self.out,
+                    "  call void @\"kode_bytes_set\"(i64 {list}, i64 {idx}, i64 {value}, i64 {line})"
+                );
+                let _ = writeln!(self.out, "  unreachable");
+                let _ = writeln!(self.out, "bytes{tag}.join:");
                 Ok(true)
             }
             // Items that are heap values must release the old item: use the
@@ -837,7 +897,7 @@ impl<'a> Emitter<'a> {
                 let addr = self.checked_item_addr(&list, &idx, &line, 3);
                 let p = self.tmp();
                 let _ = writeln!(self.out, "  {p} = inttoptr i64 {addr} to ptr");
-                let _ = writeln!(self.out, "  store i64 {raw}, ptr {p}, align 8");
+                let _ = writeln!(self.out, "  store i64 {raw}, ptr {p}, align 8, !noalias !0");
                 Ok(true)
             }
             RtFn::ListPush | RtFn::ListPush8 => {
@@ -873,8 +933,14 @@ impl<'a> Emitter<'a> {
                     self.out,
                     "  {cap_at} = getelementptr i8, ptr {head}, i64 {cap_off}"
                 );
-                let _ = writeln!(self.out, "  {len} = load i64, ptr {len_at}, align 8");
-                let _ = writeln!(self.out, "  {cap} = load i64, ptr {cap_at}, align 8");
+                let _ = writeln!(
+                    self.out,
+                    "  {len} = load i64, ptr {len_at}, align 8, !alias.scope !0"
+                );
+                let _ = writeln!(
+                    self.out,
+                    "  {cap} = load i64, ptr {cap_at}, align 8, !alias.scope !0"
+                );
                 let full = self.tmp();
                 let _ = writeln!(self.out, "  {full} = icmp uge i64 {len}, {cap}");
                 let _ = writeln!(
@@ -889,7 +955,10 @@ impl<'a> Emitter<'a> {
                     "  {data_at} = getelementptr i8, ptr {head}, i64 {}",
                     kode_target::LIST_DATA_OFFSET
                 );
-                let _ = writeln!(self.out, "  {data} = load i64, ptr {data_at}, align 8");
+                let _ = writeln!(
+                    self.out,
+                    "  {data} = load i64, ptr {data_at}, align 8, !alias.scope !0"
+                );
                 let off = if packed {
                     len.clone()
                 } else {
@@ -902,13 +971,19 @@ impl<'a> Emitter<'a> {
                 let _ = writeln!(self.out, "  {addr} = add i64 {data}, {off}");
                 let _ = writeln!(self.out, "  {slot} = inttoptr i64 {addr} to ptr");
                 if packed {
-                    let _ = writeln!(self.out, "  store i8 {narrow}, ptr {slot}");
+                    let _ = writeln!(self.out, "  store i8 {narrow}, ptr {slot}, !noalias !0");
                 } else {
-                    let _ = writeln!(self.out, "  store i64 {wide}, ptr {slot}, align 8");
+                    let _ = writeln!(
+                        self.out,
+                        "  store i64 {wide}, ptr {slot}, align 8, !noalias !0"
+                    );
                 }
                 let newlen = self.tmp();
                 let _ = writeln!(self.out, "  {newlen} = add i64 {len}, 1");
-                let _ = writeln!(self.out, "  store i64 {newlen}, ptr {len_at}, align 8");
+                let _ = writeln!(
+                    self.out,
+                    "  store i64 {newlen}, ptr {len_at}, align 8, !alias.scope !0"
+                );
                 let _ = writeln!(self.out, "  br label %push{tag}.join");
                 let _ = writeln!(self.out, "push{tag}.slow:");
                 let _ = writeln!(
@@ -922,6 +997,224 @@ impl<'a> Emitter<'a> {
                 );
                 let _ = writeln!(self.out, "  br label %push{tag}.join");
                 let _ = writeln!(self.out, "push{tag}.join:");
+                Ok(true)
+            }
+            RtFn::BufferPush if self.target.exe_format != kode_target::ExeFormat::Wasm => {
+                let tag = self.n;
+                let (builder, _) = self.operand(&args[0]);
+                let (text, _) = self.operand(&args[1]);
+                let head = self.tmp();
+                let len_at = self.tmp();
+                let cap_at = self.tmp();
+                let b_len = self.tmp();
+                let b_cap = self.tmp();
+                let _ = writeln!(self.out, "  {head} = inttoptr i64 {builder} to ptr");
+                let _ = writeln!(
+                    self.out,
+                    "  {len_at} = getelementptr i8, ptr {head}, i64 {}",
+                    kode_target::LIST_LEN_OFFSET
+                );
+                let _ = writeln!(
+                    self.out,
+                    "  {cap_at} = getelementptr i8, ptr {head}, i64 {}",
+                    kode_target::LIST_CAP_OFFSET
+                );
+                let _ = writeln!(
+                    self.out,
+                    "  {b_len} = load i64, ptr {len_at}, align 8, !alias.scope !0"
+                );
+                let _ = writeln!(
+                    self.out,
+                    "  {b_cap} = load i64, ptr {cap_at}, align 8, !alias.scope !0"
+                );
+                let str_head = self.tmp();
+                let str_len_at = self.tmp();
+                let s_len = self.tmp();
+                let _ = writeln!(self.out, "  {str_head} = inttoptr i64 {text} to ptr");
+                let _ = writeln!(
+                    self.out,
+                    "  {str_len_at} = getelementptr i8, ptr {str_head}, i64 {}",
+                    kode_target::STR_LEN_OFFSET
+                );
+                let _ = writeln!(
+                    self.out,
+                    "  {s_len} = load i64, ptr {str_len_at}, align 8, !alias.scope !0"
+                );
+                let cap_ok = self.tmp();
+                let room = self.tmp();
+                let fits_len = self.tmp();
+                let fits = self.tmp();
+                let _ = writeln!(self.out, "  {cap_ok} = icmp uge i64 {b_cap}, {b_len}");
+                let _ = writeln!(self.out, "  {room} = sub i64 {b_cap}, {b_len}");
+                let _ = writeln!(self.out, "  {fits_len} = icmp ule i64 {s_len}, {room}");
+                let _ = writeln!(self.out, "  {fits} = and i1 {cap_ok}, {fits_len}");
+                let _ = writeln!(
+                    self.out,
+                    "  br i1 {fits}, label %buf{tag}.fast, label %buf{tag}.slow"
+                );
+                let _ = writeln!(self.out, "buf{tag}.fast:");
+                let data_at = self.tmp();
+                let b_data = self.tmp();
+                let s_data = self.tmp();
+                let dst_addr = self.tmp();
+                let dst = self.tmp();
+                let src = self.tmp();
+                let _ = writeln!(
+                    self.out,
+                    "  {data_at} = getelementptr i8, ptr {head}, i64 {}",
+                    kode_target::LIST_DATA_OFFSET
+                );
+                let _ = writeln!(
+                    self.out,
+                    "  {b_data} = load i64, ptr {data_at}, align 8, !alias.scope !0"
+                );
+                let _ = writeln!(
+                    self.out,
+                    "  {s_data} = add i64 {text}, {}",
+                    kode_target::STR_DATA_OFFSET
+                );
+                let _ = writeln!(self.out, "  {dst_addr} = add i64 {b_data}, {b_len}");
+                let _ = writeln!(self.out, "  {dst} = inttoptr i64 {dst_addr} to ptr");
+                let _ = writeln!(self.out, "  {src} = inttoptr i64 {s_data} to ptr");
+                // One-character pushes are the common text-building case: copy
+                // the byte directly and skip the memcpy call.
+                let one = self.tmp();
+                let _ = writeln!(self.out, "  {one} = icmp eq i64 {s_len}, 1");
+                let _ = writeln!(
+                    self.out,
+                    "  br i1 {one}, label %buf{tag}.one, label %buf{tag}.copy"
+                );
+                let _ = writeln!(self.out, "buf{tag}.one:");
+                let byte = self.tmp();
+                let _ = writeln!(self.out, "  {byte} = load i8, ptr {src}, !noalias !0");
+                let _ = writeln!(self.out, "  store i8 {byte}, ptr {dst}, !noalias !0");
+                let _ = writeln!(self.out, "  br label %buf{tag}.copied");
+                let _ = writeln!(self.out, "buf{tag}.copy:");
+                let _ = writeln!(
+                    self.out,
+                    "  call void @llvm.memcpy.p0.p0.i64(ptr {dst}, ptr {src}, i64 {s_len}, i1 false)"
+                );
+                let _ = writeln!(self.out, "  br label %buf{tag}.copied");
+                let _ = writeln!(self.out, "buf{tag}.copied:");
+                let newlen = self.tmp();
+                let _ = writeln!(self.out, "  {newlen} = add i64 {b_len}, {s_len}");
+                let _ = writeln!(
+                    self.out,
+                    "  store i64 {newlen}, ptr {len_at}, align 8, !alias.scope !0"
+                );
+                let _ = writeln!(self.out, "  br label %buf{tag}.join");
+                let _ = writeln!(self.out, "buf{tag}.slow:");
+                let _ = writeln!(
+                    self.out,
+                    "  call void @\"kode_buffer_push\"(i64 {builder}, i64 {text})"
+                );
+                let _ = writeln!(self.out, "  br label %buf{tag}.join");
+                let _ = writeln!(self.out, "buf{tag}.join:");
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
+
+    /// Inline the cheap string accessors (`s.size()` and `s.byte_at(i)`), whose
+    /// verified string layout is `[rc][kind][byte length][bytes...]`.
+    fn try_inline_std(
+        &mut self,
+        dst: &Option<LocalId>,
+        callee: &Callee,
+        args: &[Operand],
+    ) -> Result<bool, String> {
+        let Callee::Std(i) = callee else {
+            return Ok(false);
+        };
+        if self.target.exe_format == kode_target::ExeFormat::Wasm {
+            return Ok(false);
+        }
+        let name = self.p.std_sigs[*i].name.to_string();
+        match name.as_str() {
+            "kode_int_add_wrap" | "kode_int_sub_wrap" | "kode_int_mul_wrap" => {
+                let (a, _) = self.operand(&args[0]);
+                let (b, _) = self.operand(&args[1]);
+                let out = self.tmp();
+                let op = match name.as_str() {
+                    "kode_int_add_wrap" => "add",
+                    "kode_int_sub_wrap" => "sub",
+                    _ => "mul",
+                };
+                let _ = writeln!(self.out, "  {out} = {op} i64 {a}, {b}");
+                self.store_local(dst.unwrap(), &out, Ty::Int);
+                Ok(true)
+            }
+            "kode_int_neg_wrap" => {
+                let (a, _) = self.operand(&args[0]);
+                let out = self.tmp();
+                let _ = writeln!(self.out, "  {out} = sub i64 0, {a}");
+                self.store_local(dst.unwrap(), &out, Ty::Int);
+                Ok(true)
+            }
+            "kode_str_size" => {
+                let (s, _) = self.operand(&args[0]);
+                let head = self.tmp();
+                let at = self.tmp();
+                let len = self.tmp();
+                let _ = writeln!(self.out, "  {head} = inttoptr i64 {s} to ptr");
+                let _ = writeln!(
+                    self.out,
+                    "  {at} = getelementptr i8, ptr {head}, i64 {}",
+                    kode_target::STR_LEN_OFFSET
+                );
+                let _ = writeln!(
+                    self.out,
+                    "  {len} = load i64, ptr {at}, align 8, !alias.scope !0"
+                );
+                self.store_local(dst.unwrap(), &len, Ty::Int);
+                Ok(true)
+            }
+            "kode_str_byte_at" => {
+                let (s, _) = self.operand(&args[0]);
+                let (idx, _) = self.operand(&args[1]);
+                let tag = self.n;
+                let head = self.tmp();
+                let len_at = self.tmp();
+                let len = self.tmp();
+                let _ = writeln!(self.out, "  {head} = inttoptr i64 {s} to ptr");
+                let _ = writeln!(
+                    self.out,
+                    "  {len_at} = getelementptr i8, ptr {head}, i64 {}",
+                    kode_target::STR_LEN_OFFSET
+                );
+                let _ = writeln!(
+                    self.out,
+                    "  {len} = load i64, ptr {len_at}, align 8, !alias.scope !0"
+                );
+                let oob = self.tmp();
+                let _ = writeln!(self.out, "  {oob} = icmp uge i64 {idx}, {len}");
+                let _ = writeln!(
+                    self.out,
+                    "  br i1 {oob}, label %strb{tag}.slow, label %strb{tag}.ok"
+                );
+                let _ = writeln!(self.out, "strb{tag}.slow:");
+                let _ = writeln!(
+                    self.out,
+                    "  call i64 @\"kode_str_byte_at\"(i64 {s}, i64 {idx})"
+                );
+                let _ = writeln!(self.out, "  unreachable");
+                let _ = writeln!(self.out, "strb{tag}.ok:");
+                let data_addr = self.tmp();
+                let addr = self.tmp();
+                let p = self.tmp();
+                let raw = self.tmp();
+                let wide = self.tmp();
+                let _ = writeln!(
+                    self.out,
+                    "  {data_addr} = add i64 {s}, {}",
+                    kode_target::STR_DATA_OFFSET
+                );
+                let _ = writeln!(self.out, "  {addr} = add i64 {data_addr}, {idx}");
+                let _ = writeln!(self.out, "  {p} = inttoptr i64 {addr} to ptr");
+                let _ = writeln!(self.out, "  {raw} = load i8, ptr {p}, !noalias !0");
+                let _ = writeln!(self.out, "  {wide} = zext i8 {raw} to i64");
+                self.store_local(dst.unwrap(), &wide, Ty::Int);
                 Ok(true)
             }
             _ => Ok(false),
@@ -941,7 +1234,10 @@ impl<'a> Emitter<'a> {
             "  {len_at} = getelementptr i8, ptr {head}, i64 {}",
             kode_target::LIST_LEN_OFFSET
         );
-        let _ = writeln!(self.out, "  {len} = load i64, ptr {len_at}, align 8");
+        let _ = writeln!(
+            self.out,
+            "  {len} = load i64, ptr {len_at}, align 8, !alias.scope !0"
+        );
         let oob = self.tmp();
         let _ = writeln!(self.out, "  {oob} = icmp uge i64 {idx}, {len}");
         let _ = writeln!(self.out, "  br i1 {oob}, label %oob{tag}, label %ok{tag}");
@@ -958,7 +1254,10 @@ impl<'a> Emitter<'a> {
             self.out,
             "  {data_at} = getelementptr i8, ptr {head}, i64 32"
         );
-        let _ = writeln!(self.out, "  {data} = load i64, ptr {data_at}, align 8");
+        let _ = writeln!(
+            self.out,
+            "  {data} = load i64, ptr {data_at}, align 8, !alias.scope !0"
+        );
         let off = if shift == 0 {
             idx.to_string()
         } else {
@@ -1169,6 +1468,59 @@ impl<'a> Emitter<'a> {
                     ty(at)
                 );
                 (out, at)
+            }
+            Rvalue::Wrapping(op, x, y) => {
+                let name = match op {
+                    BinOp::Add => "sadd",
+                    BinOp::Sub => "ssub",
+                    BinOp::Mul => "smul",
+                    _ => return Err(format!("bad wrapping operation {op:?}")),
+                };
+                let (a, _) = self.operand(x);
+                let (b, _) = self.operand(y);
+                let a = self.widen(&a, Ty::Int);
+                let b = self.widen(&b, Ty::Int);
+                let pair = self.tmp();
+                let out = self.tmp();
+                let _ = writeln!(
+                    self.out,
+                    "  {pair} = call {{ i64, i1 }} @llvm.{name}.with.overflow.i64(i64 {a}, i64 {b})"
+                );
+                let _ = writeln!(self.out, "  {out} = extractvalue {{ i64, i1 }} {pair}, 0");
+                self.wrap_cache = Some((*op, x.clone(), y.clone(), pair));
+                (out, Ty::Int)
+            }
+            Rvalue::Overflow(op, x, y) => {
+                if let Some((cop, cx, cy, pair)) = self.wrap_cache.take() {
+                    if cop == *op && cx == *x && cy == *y {
+                        let bit = self.tmp();
+                        let out = self.tmp();
+                        let _ =
+                            writeln!(self.out, "  {bit} = extractvalue {{ i64, i1 }} {pair}, 1");
+                        let _ = writeln!(self.out, "  {out} = zext i1 {bit} to i8");
+                        return Ok((out, Ty::Bool));
+                    }
+                }
+                let name = match op {
+                    BinOp::Add => "sadd",
+                    BinOp::Sub => "ssub",
+                    BinOp::Mul => "smul",
+                    _ => return Err(format!("bad overflow operation {op:?}")),
+                };
+                let (a, _) = self.operand(x);
+                let (b, _) = self.operand(y);
+                let a = self.widen(&a, Ty::Int);
+                let b = self.widen(&b, Ty::Int);
+                let pair = self.tmp();
+                let bit = self.tmp();
+                let out = self.tmp();
+                let _ = writeln!(
+                    self.out,
+                    "  {pair} = call {{ i64, i1 }} @llvm.{name}.with.overflow.i64(i64 {a}, i64 {b})"
+                );
+                let _ = writeln!(self.out, "  {bit} = extractvalue {{ i64, i1 }} {pair}, 1");
+                let _ = writeln!(self.out, "  {out} = zext i1 {bit} to i8");
+                (out, Ty::Bool)
             }
             Rvalue::Binary(op, x, y) => self.binary(*op, x, y)?,
         })

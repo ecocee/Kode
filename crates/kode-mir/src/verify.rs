@@ -190,7 +190,9 @@ fn verify_func(f: &MirFunc, p: &MirProgram) -> Result<(), String> {
                             }
                             check_op(a)?;
                         }
-                        Rvalue::Binary(_, a, c) => {
+                        Rvalue::Binary(_, a, c)
+                        | Rvalue::Wrapping(_, a, c)
+                        | Rvalue::Overflow(_, a, c) => {
                             for o in [a, c] {
                                 if let Operand::Local(i) = o {
                                     use_local(&mut state, *i, bi)?;

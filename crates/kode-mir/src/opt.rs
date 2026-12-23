@@ -16,8 +16,11 @@ pub fn optimize(p: &mut MirProgram) {
 
     // `KODE_RC_ELIM=0` turns this off, so a regression can be bisected without a
     // rebuild of the compiler. `KODE_RC_STATS=1` reports how much it removed.
+    let std_names: Vec<String> = p.std_sigs.iter().map(|s| s.name.to_string()).collect();
+
     if std::env::var_os("KODE_RC_ELIM").is_none_or(|v| v != "0") {
         let mut removed = 0;
+        let mut borrowed = 0;
 
         for f in p
             .funcs
@@ -27,15 +30,18 @@ pub fn optimize(p: &mut MirProgram) {
             .chain(p.fnvals.iter_mut())
         {
             removed += rc_elim(f);
+            borrowed += borrow_loop_vars(f, &std_names);
         }
 
         if std::env::var_os("KODE_RC_STATS").is_some() {
-            eprintln!("rc_elim: removed {removed} retain/release operations");
+            eprintln!(
+                "rc_elim: removed {removed} retain/release operations, borrowed {borrowed} loop items"
+            );
         }
     }
 
     for f in p.funcs.iter_mut().chain(p.thunks.iter_mut()) {
-        for _ in 0..3 {
+        for _ in 0..32 {
             if !if_convert(f) {
                 break;
             }
@@ -50,7 +56,9 @@ fn is_local(o: &Operand, l: LocalId) -> bool {
 fn rv_uses(rv: &Rvalue, l: LocalId) -> bool {
     match rv {
         Rvalue::Use(a) | Rvalue::Unary(_, a) | Rvalue::Cast(_, a) => is_local(a, l),
-        Rvalue::Binary(_, a, b) => is_local(a, l) || is_local(b, l),
+        Rvalue::Binary(_, a, b) | Rvalue::Wrapping(_, a, b) | Rvalue::Overflow(_, a, b) => {
+            is_local(a, l) || is_local(b, l)
+        }
         Rvalue::Select(c, a, b) => is_local(c, l) || is_local(a, l) || is_local(b, l),
     }
 }
@@ -190,6 +198,289 @@ fn rc_elim(f: &mut MirFunc) -> usize {
     removed
 }
 
+/// Calls that only read their arguments and cannot mutate a collection.
+fn read_only_callee(std_names: &[String], callee: &Callee) -> bool {
+    match callee {
+        Callee::Rt(rt) => matches!(
+            rt,
+            RtFn::ListGet
+                | RtFn::ListGet8
+                | RtFn::ListLen
+                | RtFn::MapGet
+                | RtFn::MapHas
+                | RtFn::MapLen
+                | RtFn::MapKeyAt
+                | RtFn::MapValAt
+                | RtFn::MapKeys
+                | RtFn::StrLen
+                | RtFn::StrEq
+                | RtFn::Repr
+                | RtFn::PrintStr
+                | RtFn::PrintInt
+                | RtFn::PrintFloat
+                | RtFn::PrintBool
+                | RtFn::PrintNl
+                | RtFn::IntToStr
+                | RtFn::FloatToStr
+                | RtFn::BoolToStr
+                | RtFn::ErrPending
+        ),
+        Callee::Std(i) => {
+            let name = std_names.get(*i).map(|s| s.as_str()).unwrap_or("");
+            name.starts_with("kode_str_")
+                || name.starts_with("kode_int_")
+                || name.starts_with("kode_float_")
+                || matches!(
+                    name,
+                    "kode_chr" | "kode_repr" | "kode_bool_to_str" | "kode_utf8_"
+                )
+        }
+        _ => false,
+    }
+}
+
+fn op_is(o: &Operand, l: LocalId) -> bool {
+    matches!(o, Operand::Local(id) if *id == l)
+}
+
+/// Borrow a `for x in collection` reference variable inside a loop that cannot
+/// mutate any collection or escape `x`.
+///
+/// The loop holder already keeps the collection alive and, with no mutation or
+/// escaping calls reachable from the loop body, its items stay alive until the
+/// loop ends. The item then needs no per-iteration `retain x` / `release x`
+/// pair and no ownership of its own: the loop variable is a read-only borrow.
+fn borrow_loop_vars(f: &mut MirFunc, std_names: &[String]) -> usize {
+    let types: Vec<Ty> = f.locals.iter().map(|l| l.ty).collect();
+    let mut candidates: Vec<(LocalId, LocalId, usize, usize, usize)> = Vec::new();
+
+    for (bi, block) in f.blocks.iter().enumerate() {
+        for i in 0..block.insts.len().saturating_sub(2) {
+            let Inst::Retain(Operand::Local(item)) = &block.insts[i] else {
+                continue;
+            };
+            let Inst::Release(Operand::Local(v)) = &block.insts[i + 1] else {
+                continue;
+            };
+            let Inst::Assign {
+                dst,
+                rv: Rvalue::Use(Operand::Local(src)),
+            } = &block.insts[i + 2]
+            else {
+                continue;
+            };
+            if dst != v || src != item || item == v {
+                continue;
+            }
+            if types[*item] != Ty::Ref || types[*v] != Ty::Ref {
+                continue;
+            }
+            let call_i = (0..i).rev().find(|&j| {
+                matches!(
+                    &block.insts[j],
+                    Inst::Call {
+                        dst: Some(d),
+                        callee: Callee::Rt(RtFn::ListGet | RtFn::MapKeyAt),
+                        ..
+                    } if d == item
+                )
+            });
+            let Some(call_i) = call_i else {
+                continue;
+            };
+            candidates.push((*v, *item, bi, call_i, i));
+        }
+    }
+
+    let mut valid: Vec<(LocalId, LocalId, usize, usize, usize)> = Vec::new();
+    for cand in &candidates {
+        // Keep the proof simple: one pattern per loop variable and item.
+        if candidates.iter().filter(|c| c.0 == cand.0).count() != 1
+            || candidates.iter().filter(|c| c.1 == cand.1).count() != 1
+        {
+            continue;
+        }
+        if validate_borrow(f, *cand, std_names) {
+            valid.push(*cand);
+        }
+    }
+    if valid.is_empty() {
+        return 0;
+    }
+
+    let mut delete: HashSet<(usize, usize)> = HashSet::new();
+    for &(v, item, bi, call_i, pat_i) in &valid {
+        delete.insert((bi, pat_i));
+        delete.insert((bi, pat_i + 1));
+        if call_i < pat_i {
+            // The ListGet/MapKeyAt call stays; only the retain/release go.
+        }
+        for (b, block) in f.blocks.iter().enumerate() {
+            for (k, inst) in block.insts.iter().enumerate() {
+                if matches!(inst, Inst::Release(Operand::Local(x)) if *x == v) {
+                    delete.insert((b, k));
+                }
+            }
+        }
+        let _ = item;
+    }
+    let removed = delete.len();
+    for (b, block) in f.blocks.iter_mut().enumerate() {
+        let mut kept_insts = Vec::with_capacity(block.insts.len());
+        let mut kept_lines = Vec::with_capacity(block.lines.len());
+        for (k, (inst, line)) in std::mem::take(&mut block.insts)
+            .into_iter()
+            .zip(std::mem::take(&mut block.lines))
+            .enumerate()
+        {
+            if !delete.contains(&(b, k)) {
+                kept_insts.push(inst);
+                kept_lines.push(line);
+            }
+        }
+        block.insts = kept_insts;
+        block.lines = kept_lines;
+    }
+    removed
+}
+
+fn validate_borrow(
+    f: &MirFunc,
+    cand: (LocalId, LocalId, usize, usize, usize),
+    std_names: &[String],
+) -> bool {
+    let (v, item, bi, call_i, pat_i) = cand;
+    let nblocks = f.blocks.len();
+
+    // Every block reachable from the loop body must be read-only: no heap
+    // stores, no mutating runtime calls, no user code that could reach one.
+    let mut seen = vec![false; nblocks];
+    let mut stack = vec![bi];
+    while let Some(b) = stack.pop() {
+        if b >= nblocks || seen[b] {
+            continue;
+        }
+        seen[b] = true;
+        match &f.blocks[b].term {
+            Terminator::Goto(t) => stack.push(*t),
+            Terminator::Branch {
+                then_bb, else_bb, ..
+            } => {
+                stack.push(*then_bb);
+                stack.push(*else_bb);
+            }
+            Terminator::Return(_) | Terminator::Unreachable => {}
+        }
+        for inst in &f.blocks[b].insts {
+            match inst {
+                Inst::Store { .. } | Inst::CallIndirect { .. } => return false,
+                Inst::Call { callee, .. } => {
+                    if !read_only_callee(std_names, callee) {
+                        return false;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    for (b, block) in f.blocks.iter().enumerate() {
+        for (k, inst) in block.insts.iter().enumerate() {
+            match inst {
+                Inst::Assign { dst, rv } => {
+                    let is_pat_assign = b == bi && k == pat_i + 2;
+                    let is_init = b == 0 && matches!(rv, Rvalue::Use(Operand::NullRef));
+                    if *dst == v {
+                        if is_pat_assign {
+                            if !matches!(rv, Rvalue::Use(Operand::Local(src)) if *src == item) {
+                                return false;
+                            }
+                        } else if !is_init {
+                            return false;
+                        }
+                    } else if rv_uses(rv, v) {
+                        return false;
+                    }
+                    if *dst == item && !is_pat_assign && !is_init {
+                        return false;
+                    }
+                    if rv_uses(rv, item) && !is_pat_assign {
+                        return false;
+                    }
+                }
+                Inst::Call { dst, callee, args } => {
+                    if *dst == Some(v) {
+                        return false;
+                    }
+                    if *dst == Some(item) && !(b == bi && k == call_i) {
+                        return false;
+                    }
+                    for a in args {
+                        if op_is(a, item) {
+                            return false;
+                        }
+                        if op_is(a, v) && !read_only_callee(std_names, callee) {
+                            return false;
+                        }
+                    }
+                }
+                Inst::CallIndirect { dst, callee, args } => {
+                    if *dst == Some(v)
+                        || *dst == Some(item)
+                        || op_is(callee, v)
+                        || op_is(callee, item)
+                    {
+                        return false;
+                    }
+                    if args.iter().any(|a| op_is(a, v) || op_is(a, item)) {
+                        return false;
+                    }
+                }
+                Inst::Load { dst, base, .. } => {
+                    if *dst == v || *dst == item || op_is(base, v) || op_is(base, item) {
+                        return false;
+                    }
+                }
+                Inst::Store { base, value, .. } => {
+                    if op_is(base, v) || op_is(base, item) || op_is(value, v) || op_is(value, item)
+                    {
+                        return false;
+                    }
+                }
+                Inst::Retain(a) => {
+                    if op_is(a, v) {
+                        return false;
+                    }
+                    if op_is(a, item) && !(b == bi && k == pat_i) {
+                        return false;
+                    }
+                }
+                Inst::Release(a) => {
+                    if op_is(a, item) {
+                        return false;
+                    }
+                    // Releasing v is allowed: it is the loop reassignment's old
+                    // value or the exit cleanup, both removed by the caller.
+                }
+            }
+        }
+        match &block.term {
+            Terminator::Branch { cond, .. } => {
+                if op_is(cond, v) || op_is(cond, item) {
+                    return false;
+                }
+            }
+            Terminator::Return(Some(o)) => {
+                if op_is(o, v) || op_is(o, item) {
+                    return false;
+                }
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
 /// Can this instruction run on a path where it would not have run before?
 fn speculable(f: &MirFunc, inst: &Inst) -> bool {
     let Inst::Assign { dst, rv } = inst else {
@@ -204,13 +495,17 @@ fn speculable(f: &MirFunc, inst: &Inst) -> bool {
         Rvalue::Unary(UnOp::Neg, _) => false,
         Rvalue::Unary(UnOp::Not | UnOp::BitNot, _) => true,
         Rvalue::Cast(..) => true,
-        // Checked `+`, `-` and `*` trap on overflow, so they cannot be speculable.
-        Rvalue::Binary(BinOp::Add | BinOp::Sub | BinOp::Mul, _, _) => false,
+        // Checked `+`, `-` and `*` are speculated as a wrapping value plus
+        // an overflow flag; if the selected arm's flag is set, the original
+        // branch runs so the checked trap still happens.
+        Rvalue::Binary(BinOp::Add | BinOp::Sub | BinOp::Mul, x, y) => {
+            f.operand_ty(x) == Ty::Int && f.operand_ty(y) == Ty::Int
+        }
         // division can trap, so it must stay behind its branch
         Rvalue::Binary(BinOp::Div | BinOp::Rem, _, d) => {
             matches!(d, Operand::Int(k) if *k != 0 && *k != -1)
         }
-        Rvalue::Binary(..) => true,
+        Rvalue::Binary(..) | Rvalue::Wrapping(..) | Rvalue::Overflow(..) => true,
     }
 }
 
@@ -226,28 +521,75 @@ fn map_rv(rv: &Rvalue, m: &HashMap<LocalId, LocalId>) -> Rvalue {
         Rvalue::Use(a) => Rvalue::Use(map_op(a, m)),
         Rvalue::Unary(u, a) => Rvalue::Unary(*u, map_op(a, m)),
         Rvalue::Binary(b, x, y) => Rvalue::Binary(*b, map_op(x, m), map_op(y, m)),
+        Rvalue::Wrapping(b, x, y) => Rvalue::Wrapping(*b, map_op(x, m), map_op(y, m)),
+        Rvalue::Overflow(b, x, y) => Rvalue::Overflow(*b, map_op(x, m), map_op(y, m)),
         Rvalue::Cast(c, a) => Rvalue::Cast(*c, map_op(a, m)),
         Rvalue::Select(c, a, b) => Rvalue::Select(map_op(c, m), map_op(a, m), map_op(b, m)),
     }
 }
 
-/// Run an arm's instructions into fresh locals. Returns the new instructions and the
-/// map from each assigned local to the fresh local that holds its new value.
-fn speculate(f: &mut MirFunc, insts: &[Inst]) -> (Vec<Inst>, HashMap<LocalId, LocalId>) {
+fn new_local(f: &mut MirFunc, ty: Ty) -> LocalId {
+    f.locals.push(LocalDecl { ty, name: None });
+    f.locals.len() - 1
+}
+
+/// Run an arm's instructions into fresh locals. Returns the new instructions, the
+/// map from each assigned local to its fresh value, and the arm's combined
+/// overflow flag when the arm contains checked arithmetic.
+fn speculate(
+    f: &mut MirFunc,
+    insts: &[Inst],
+) -> (Vec<Inst>, HashMap<LocalId, LocalId>, Option<LocalId>) {
     let mut map: HashMap<LocalId, LocalId> = HashMap::new();
     let mut out = Vec::new();
+    let mut overflow: Option<LocalId> = None;
     for inst in insts {
         let Inst::Assign { dst, rv } = inst else {
             unreachable!("checked by speculable")
         };
         let rv = map_rv(rv, &map);
         let ty = f.locals[*dst].ty;
-        f.locals.push(LocalDecl { ty, name: None });
-        let fresh = f.locals.len() - 1;
-        map.insert(*dst, fresh);
-        out.push(Inst::Assign { dst: fresh, rv });
+        match rv {
+            Rvalue::Binary(op @ (BinOp::Add | BinOp::Sub | BinOp::Mul), x, y) => {
+                let fresh = new_local(f, ty);
+                out.push(Inst::Assign {
+                    dst: fresh,
+                    rv: Rvalue::Wrapping(op, x.clone(), y.clone()),
+                });
+                let flag = new_local(f, Ty::Bool);
+                out.push(Inst::Assign {
+                    dst: flag,
+                    rv: Rvalue::Overflow(op, x, y),
+                });
+                let combined = match overflow {
+                    None => flag,
+                    Some(prev) => {
+                        let both = new_local(f, Ty::Bool);
+                        out.push(Inst::Assign {
+                            dst: both,
+                            rv: Rvalue::Select(
+                                Operand::Local(prev),
+                                Operand::Bool(true),
+                                Operand::Local(flag),
+                            ),
+                        });
+                        both
+                    }
+                };
+                overflow = Some(combined);
+                map.insert(*dst, fresh);
+            }
+            other => {
+                let fresh = new_local(f, ty);
+                map.insert(*dst, fresh);
+                out.push(Inst::Assign {
+                    dst: fresh,
+                    rv: other,
+                });
+            }
+        }
     }
-    (out, map)
+    (out, map, overflow)
 }
 
 fn if_convert(f: &mut MirFunc) -> bool {
@@ -311,8 +653,32 @@ fn if_convert(f: &mut MirFunc) -> bool {
         {
             continue;
         }
-        let (t_code, t_map) = speculate(f, &then_insts);
-        let (e_code, e_map) = speculate(f, &else_insts);
+        let has_checked = then_insts.iter().chain(else_insts.iter()).any(|i| {
+            matches!(
+                i,
+                Inst::Assign {
+                    rv: Rvalue::Binary(BinOp::Add | BinOp::Sub | BinOp::Mul, ..),
+                    ..
+                }
+            )
+        });
+        let has_sub = then_insts.iter().chain(else_insts.iter()).any(|i| {
+            matches!(
+                i,
+                Inst::Assign {
+                    rv: Rvalue::Binary(BinOp::Sub, ..),
+                    ..
+                }
+            )
+        });
+        // Checked arithmetic in an arm needs the cold overflow fallback. Only do
+        // that for sign-mask style arms that also subtract; a hot add/multiply
+        // arm (such as a Collatz step) is cheaper as its original branch.
+        if has_checked && !has_sub {
+            continue;
+        }
+        let (t_code, t_map, t_flag) = speculate(f, &then_insts);
+        let (e_code, e_map, e_flag) = speculate(f, &else_insts);
         let mut assigned: Vec<LocalId> = t_map.keys().chain(e_map.keys()).copied().collect();
         assigned.sort_unstable();
         assigned.dedup();
@@ -321,28 +687,119 @@ fn if_convert(f: &mut MirFunc) -> bool {
                 continue; // a select would overwrite its own condition
             }
         }
-        let blk = &mut f.blocks[bi];
+        let has_checked = t_flag.is_some() || e_flag.is_some();
+        if !has_checked {
+            let nt = t_code.len();
+            let ne = e_code.len();
+            let blk = &mut f.blocks[bi];
+            blk.insts.extend(t_code);
+            blk.lines.extend(std::iter::repeat_n(0, nt));
+            blk.insts.extend(e_code);
+            blk.lines.extend(std::iter::repeat_n(0, ne));
+            for d in assigned {
+                let a = Operand::Local(*t_map.get(&d).unwrap_or(&d));
+                let b = Operand::Local(*e_map.get(&d).unwrap_or(&d));
+                blk.insts.push(Inst::Assign {
+                    dst: d,
+                    rv: Rvalue::Select(cond.clone(), a, b),
+                });
+                blk.lines.push(0);
+            }
+            blk.term = Terminator::Goto(join);
+            // the arms are now dead
+            for arm in [then_arm, else_arm].into_iter().flatten() {
+                f.blocks[arm].insts.clear();
+                f.blocks[arm].lines.clear();
+                f.blocks[arm].term = Terminator::Unreachable;
+            }
+            changed = true;
+            break; // block numbers and predecessor counts changed: start over
+        }
+
+        // One arm has checked arithmetic. Compute both arms wrapping, select the
+        // values and the selected arm's overflow flag, and keep the original
+        // branch as a cold fallback: if the taken arm overflowed, it runs and
+        // reports the exact checked error. The fallback runs from the original
+        // locals, so the fast values are held in fresh locals until after the
+        // flag branch.
+        let flag_local = new_local(f, Ty::Bool);
+        let flag_rv = match (t_flag, e_flag) {
+            (Some(tf), Some(ef)) => {
+                Rvalue::Select(cond.clone(), Operand::Local(tf), Operand::Local(ef))
+            }
+            (Some(tf), None) => {
+                Rvalue::Select(cond.clone(), Operand::Local(tf), Operand::Bool(false))
+            }
+            (None, Some(ef)) => {
+                Rvalue::Select(cond.clone(), Operand::Bool(false), Operand::Local(ef))
+            }
+            (None, None) => unreachable!(),
+        };
+        let mut selects: Vec<Inst> = Vec::new();
+        let mut selected: Vec<(LocalId, LocalId)> = Vec::new();
+        for &d in &assigned {
+            let dt = f.locals[d].ty;
+            let sel = new_local(f, dt);
+            let a = Operand::Local(*t_map.get(&d).unwrap_or(&d));
+            let b = Operand::Local(*e_map.get(&d).unwrap_or(&d));
+            selects.push(Inst::Assign {
+                dst: sel,
+                rv: Rvalue::Select(cond.clone(), a, b),
+            });
+            selected.push((d, sel));
+        }
+        let slow_bb = f.blocks.len();
+        let fast_bb = slow_bb + 1;
         let nt = t_code.len();
         let ne = e_code.len();
+        let blk = &mut f.blocks[bi];
         blk.insts.extend(t_code);
         blk.lines.extend(std::iter::repeat_n(0, nt));
         blk.insts.extend(e_code);
         blk.lines.extend(std::iter::repeat_n(0, ne));
-        for d in assigned {
-            let a = Operand::Local(*t_map.get(&d).unwrap_or(&d));
-            let b = Operand::Local(*e_map.get(&d).unwrap_or(&d));
-            blk.insts.push(Inst::Assign {
+        let ns = selects.len();
+        blk.insts.extend(selects);
+        blk.lines.extend(std::iter::repeat_n(0, ns));
+        blk.insts.push(Inst::Assign {
+            dst: flag_local,
+            rv: flag_rv,
+        });
+        blk.lines.push(0);
+        blk.term = Terminator::Branch {
+            cond: Operand::Local(flag_local),
+            then_bb: slow_bb,
+            else_bb: fast_bb,
+        };
+        let mut fast_insts = Vec::with_capacity(selected.len());
+        for (d, sel) in selected {
+            fast_insts.push(Inst::Assign {
                 dst: d,
-                rv: Rvalue::Select(cond.clone(), a, b),
+                rv: Rvalue::Use(Operand::Local(sel)),
             });
-            blk.lines.push(0);
         }
-        blk.term = Terminator::Goto(join);
-        // the arms are now dead
-        for arm in [then_arm, else_arm].into_iter().flatten() {
-            f.blocks[arm].insts.clear();
-            f.blocks[arm].lines.clear();
-            f.blocks[arm].term = Terminator::Unreachable;
+        let fast_lines = vec![0; fast_insts.len()];
+        f.blocks.push(Block {
+            insts: Vec::new(),
+            lines: Vec::new(),
+            term: Terminator::Branch {
+                cond,
+                then_bb,
+                else_bb,
+            },
+            term_line: 0,
+        });
+        f.blocks.push(Block {
+            insts: fast_insts,
+            lines: fast_lines,
+            term: Terminator::Goto(join),
+            term_line: 0,
+        });
+        // Mark the slow arm so this branch is never if-converted again.
+        if let Some(arm) = then_arm.or(else_arm) {
+            f.blocks[arm]
+                .insts
+                .insert(0, Inst::Retain(Operand::NullRef));
+            f.blocks[arm].lines.insert(0, 0);
         }
         changed = true;
         break; // block numbers and predecessor counts changed: start over
@@ -355,15 +812,36 @@ fn if_convert(f: &mut MirFunc) -> bool {
 // ---------------------------------------------------------------------------
 
 const MAX_CALLEE_BLOCKS: usize = 8;
-const MAX_CALLEE_INSTS: usize = 24;
-const MAX_CALLER_INSTS: usize = 700;
+const MAX_CALLEE_INSTS: usize = 48;
+const MAX_CALLER_INSTS: usize = 1500;
 
-fn inst_count(f: &MirFunc) -> usize {
-    f.blocks.iter().map(|b| b.insts.len() + 1).sum()
+fn is_trivial_init(inst: &Inst) -> bool {
+    let Inst::Assign {
+        rv: Rvalue::Use(op),
+        ..
+    } = inst
+    else {
+        return false;
+    };
+    match op {
+        Operand::Int(0) | Operand::Bool(false) | Operand::NullRef => true,
+        Operand::Float(v) if *v == 0.0 => true,
+        _ => false,
+    }
+}
+
+/// Instruction count without the entry zero/null initializers that every
+/// local gets. Those are dead after liveness and should not stop inlining a
+/// small hot helper such as the PRNG shift helpers.
+fn real_inst_count(f: &MirFunc) -> usize {
+    f.blocks
+        .iter()
+        .map(|b| b.insts.iter().filter(|i| !is_trivial_init(i)).count() + 1)
+        .sum()
 }
 
 fn inlinable(f: &MirFunc) -> bool {
-    f.blocks.len() <= MAX_CALLEE_BLOCKS && inst_count(f) <= MAX_CALLEE_INSTS
+    f.blocks.len() <= MAX_CALLEE_BLOCKS && real_inst_count(f) <= MAX_CALLEE_INSTS
 }
 
 fn shift_op(o: &Operand, loff: usize) -> Operand {
@@ -379,6 +857,8 @@ fn shift_rv(rv: &Rvalue, loff: usize) -> Rvalue {
         Rvalue::Use(a) => Rvalue::Use(s(a)),
         Rvalue::Unary(u, a) => Rvalue::Unary(*u, s(a)),
         Rvalue::Binary(b, x, y) => Rvalue::Binary(*b, s(x), s(y)),
+        Rvalue::Wrapping(b, x, y) => Rvalue::Wrapping(*b, s(x), s(y)),
+        Rvalue::Overflow(b, x, y) => Rvalue::Overflow(*b, s(x), s(y)),
         Rvalue::Cast(c, a) => Rvalue::Cast(*c, s(a)),
         Rvalue::Select(c, a, b) => Rvalue::Select(s(c), s(a), s(b)),
     }
@@ -499,8 +979,46 @@ fn inline_one(
     boff..f.blocks.len()
 }
 
+fn recursive_funcs(funcs: &[MirFunc]) -> Vec<bool> {
+    let n = funcs.len();
+    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for (i, f) in funcs.iter().enumerate() {
+        for block in &f.blocks {
+            for inst in &block.insts {
+                if let Inst::Call {
+                    callee: Callee::User(g),
+                    ..
+                } = inst
+                {
+                    if *g < n {
+                        adj[i].push(*g);
+                    }
+                }
+            }
+        }
+    }
+    let mut rec = vec![false; n];
+    for i in 0..n {
+        let mut seen = vec![false; n];
+        let mut stack = adj[i].clone();
+        while let Some(j) = stack.pop() {
+            if j == i {
+                rec[i] = true;
+                break;
+            }
+            if seen[j] {
+                continue;
+            }
+            seen[j] = true;
+            stack.extend(adj[j].iter().copied());
+        }
+    }
+    rec
+}
+
 fn inline_calls(p: &mut MirProgram) {
     let snapshot: Vec<MirFunc> = p.funcs.clone();
+    let recursive = recursive_funcs(&snapshot);
     for fi in 0..p.funcs.len() {
         let mut skip: Vec<std::ops::Range<BlockId>> = Vec::new();
         let mut bi = 0;
@@ -521,12 +1039,16 @@ fn inline_calls(p: &mut MirProgram) {
                 let g = *g;
                 if g == p.entry
                     || !inlinable(&snapshot[g])
-                    || inst_count(&p.funcs[fi]) > MAX_CALLER_INSTS
+                    || real_inst_count(&p.funcs[fi]) > MAX_CALLER_INSTS
                 {
                     continue;
                 }
                 let range = inline_one(&mut p.funcs[fi], &snapshot[g], bi, ii);
-                skip.push(range);
+                // A recursive body is copied once and left opaque; a normal
+                // body is rescanned so its own small helper calls inline too.
+                if recursive[g] {
+                    skip.push(range);
+                }
                 inlined = true;
                 break; // this block was split: its tail now lives in a new block
             }

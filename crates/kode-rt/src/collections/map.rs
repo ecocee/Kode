@@ -2,6 +2,7 @@
 //! `[rc][kind = MAP | flags][pointer to MapInner]`.
 
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 
 use crate::collections::list::{kode_list_new, kode_list_push};
 use crate::core::error::fatal;
@@ -10,10 +11,32 @@ use crate::core::object::{
 };
 use crate::text::string::bytes;
 
+/// Small, fast hash for string keys. FNV-1a avoids the generic SipHash cost on
+/// the short keys that maps usually hold. Maps keep insertion order separately.
+#[derive(Default)]
+struct KeyHasher(u64);
+
+impl Hasher for KeyHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        let mut h = 0xcbf29ce484222325u64;
+        for &b in bytes {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x100000001b3);
+        }
+        self.0 = h;
+    }
+
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+type KeyMap = HashMap<Vec<u8>, usize, BuildHasherDefault<KeyHasher>>;
+
 struct MapInner {
     keys: Vec<*mut Header>,
     vals: Vec<u64>,
-    index: HashMap<Vec<u8>, usize>,
+    index: KeyMap,
 }
 
 unsafe fn inner<'a>(p: *const Header) -> &'a mut MapInner {
@@ -44,7 +67,7 @@ pub extern "C" fn kode_map_new(items_are_refs: i64) -> *mut Header {
         let b = Box::new(MapInner {
             keys: Vec::new(),
             vals: Vec::new(),
-            index: HashMap::new(),
+            index: KeyMap::default(),
         });
         *((p as *mut *mut MapInner).add(2)) = Box::into_raw(b);
         p
@@ -74,22 +97,22 @@ pub unsafe fn drop_map(p: *mut Header) {
 #[no_mangle]
 pub unsafe extern "C" fn kode_map_set(p: *mut Header, key: *mut Header, raw: i64) {
     let m = inner(p);
-    let kb = bytes(key).to_vec();
-    match m.index.get(&kb) {
-        Some(&i) => {
-            let old = m.vals[i];
-            m.vals[i] = raw as u64;
-            if is_refs(p) {
-                kode_release(old as *mut Header);
-            }
+    let k = bytes(key);
+    // Look up first with the borrowed bytes. Copying the key for a map that
+    // already holds it would allocate on every update of an existing entry.
+    if let Some(&i) = m.index.get(k) {
+        let old = m.vals[i];
+        m.vals[i] = raw as u64;
+        if is_refs(p) {
+            kode_release(old as *mut Header);
         }
-        None => {
-            kode_retain(key);
-            m.index.insert(kb, m.keys.len());
-            m.keys.push(key);
-            m.vals.push(raw as u64);
-        }
+        return;
     }
+    let kb = k.to_vec();
+    kode_retain(key);
+    m.index.insert(kb, m.keys.len());
+    m.keys.push(key);
+    m.vals.push(raw as u64);
 }
 
 /// # Safety
