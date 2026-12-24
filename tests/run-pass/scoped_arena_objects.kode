@@ -17,4 +17,3 @@ for p in pts {
 }
 print(len(pts))
 print(sum_x)
-
