@@ -67,12 +67,7 @@ const RT: &[(RtFn, &str, &[&str], Option<&str>)] = &[
     (RtFn::BufferPush, "kode_buffer_push", &[I64, I64], None),
     (RtFn::BufferBuild, "kode_buffer_build", &[I64], Some(I64)),
     (RtFn::ListPush8, "kode_list_push8", &[I64, I64], None),
-    (
-        RtFn::ListFill8,
-        "kode_list_fill8",
-        &[I64, I64, I64],
-        None,
-    ),
+    (RtFn::ListFill8, "kode_list_fill8", &[I64, I64, I64], None),
     (
         RtFn::ListPushWide,
         "kode_list_push_wide",
@@ -206,16 +201,11 @@ pub fn emit_with_debug(
         debug,
         filename: filename.to_string(),
         directory: directory.to_string(),
-        next_md: 9,
+        next_md: 4,
         debug_funcs: Vec::new(),
         debug_locs: Vec::new(),
     };
     e.module()?;
-    let _ = writeln!(e.out, "!4 = !{{!\"kode TBAA\"}}");
-    let _ = writeln!(e.out, "!5 = !{{!\"kode.list.hdr\", !4, i64 0}}");
-    let _ = writeln!(e.out, "!6 = !{{!\"kode.list.elem\", !4, i64 0}}");
-    let _ = writeln!(e.out, "!7 = !{{!5, !5, i64 0}}");
-    let _ = writeln!(e.out, "!8 = !{{!6, !6, i64 0}}");
     Ok(e.out)
 }
 
@@ -810,12 +800,12 @@ impl<'a> Emitter<'a> {
                 let raw = self.tmp();
                 let _ = writeln!(self.out, "  {p} = inttoptr i64 {addr} to ptr");
                 let value = if packed {
-                    let _ = writeln!(self.out, "  {raw} = load i8, ptr {p}, !tbaa !8");
+                    let _ = writeln!(self.out, "  {raw} = load i8, ptr {p}");
                     let wide = self.tmp();
                     let _ = writeln!(self.out, "  {wide} = zext i8 {raw} to i64");
                     wide
                 } else {
-                    let _ = writeln!(self.out, "  {raw} = load i64, ptr {p}, align 8, !tbaa !8");
+                    let _ = writeln!(self.out, "  {raw} = load i64, ptr {p}, align 8");
                     raw
                 };
                 self.store_local(dst.unwrap(), &value, Ty::Int);
@@ -836,7 +826,7 @@ impl<'a> Emitter<'a> {
                 let addr = self.checked_item_addr(&list, &idx, &line, 0);
                 let p = self.tmp();
                 let _ = writeln!(self.out, "  {p} = inttoptr i64 {addr} to ptr");
-                let _ = writeln!(self.out, "  store i8 {narrow}, ptr {p}, !tbaa !8");
+                let _ = writeln!(self.out, "  store i8 {narrow}, ptr {p}");
                 Ok(true)
             }
             // Items that are heap values must release the old item: use the
@@ -849,7 +839,7 @@ impl<'a> Emitter<'a> {
                 let addr = self.checked_item_addr(&list, &idx, &line, 3);
                 let p = self.tmp();
                 let _ = writeln!(self.out, "  {p} = inttoptr i64 {addr} to ptr");
-                let _ = writeln!(self.out, "  store i64 {raw}, ptr {p}, align 8, !tbaa !8");
+                let _ = writeln!(self.out, "  store i64 {raw}, ptr {p}, align 8");
                 Ok(true)
             }
             RtFn::ListPush | RtFn::ListPush8 => {
@@ -885,24 +875,13 @@ impl<'a> Emitter<'a> {
                     self.out,
                     "  {cap_at} = getelementptr i8, ptr {head}, i64 {cap_off}"
                 );
-                let _ = writeln!(
-                    self.out,
-                    "  {len} = load i64, ptr {len_at}, align 8, !tbaa !7"
-                );
-                let _ = writeln!(
-                    self.out,
-                    "  {cap} = load i64, ptr {cap_at}, align 8, !tbaa !7"
-                );
+                let _ = writeln!(self.out, "  {len} = load i64, ptr {len_at}, align 8");
+                let _ = writeln!(self.out, "  {cap} = load i64, ptr {cap_at}, align 8");
                 let full = self.tmp();
-                let cold_full = self.tmp();
                 let _ = writeln!(self.out, "  {full} = icmp uge i64 {len}, {cap}");
                 let _ = writeln!(
                     self.out,
-                    "  {cold_full} = call i1 @llvm.expect.i1(i1 {full}, i1 false)"
-                );
-                let _ = writeln!(
-                    self.out,
-                    "  br i1 {cold_full}, label %push{tag}.slow, label %push{tag}.fast"
+                    "  br i1 {full}, label %push{tag}.slow, label %push{tag}.fast"
                 );
                 let _ = writeln!(self.out, "push{tag}.fast:");
                 let data_at = self.tmp();
@@ -912,10 +891,7 @@ impl<'a> Emitter<'a> {
                     "  {data_at} = getelementptr i8, ptr {head}, i64 {}",
                     kode_target::LIST_DATA_OFFSET
                 );
-                let _ = writeln!(
-                    self.out,
-                    "  {data} = load i64, ptr {data_at}, align 8, !tbaa !7"
-                );
+                let _ = writeln!(self.out, "  {data} = load i64, ptr {data_at}, align 8");
                 let off = if packed {
                     len.clone()
                 } else {
@@ -928,19 +904,13 @@ impl<'a> Emitter<'a> {
                 let _ = writeln!(self.out, "  {addr} = add i64 {data}, {off}");
                 let _ = writeln!(self.out, "  {slot} = inttoptr i64 {addr} to ptr");
                 if packed {
-                    let _ = writeln!(self.out, "  store i8 {narrow}, ptr {slot}, !tbaa !8");
+                    let _ = writeln!(self.out, "  store i8 {narrow}, ptr {slot}");
                 } else {
-                    let _ = writeln!(
-                        self.out,
-                        "  store i64 {wide}, ptr {slot}, align 8, !tbaa !8"
-                    );
+                    let _ = writeln!(self.out, "  store i64 {wide}, ptr {slot}, align 8");
                 }
                 let newlen = self.tmp();
                 let _ = writeln!(self.out, "  {newlen} = add i64 {len}, 1");
-                let _ = writeln!(
-                    self.out,
-                    "  store i64 {newlen}, ptr {len_at}, align 8, !tbaa !7"
-                );
+                let _ = writeln!(self.out, "  store i64 {newlen}, ptr {len_at}, align 8");
                 let _ = writeln!(self.out, "  br label %push{tag}.join");
                 let _ = writeln!(self.out, "push{tag}.slow:");
                 let _ = writeln!(
@@ -973,21 +943,10 @@ impl<'a> Emitter<'a> {
             "  {len_at} = getelementptr i8, ptr {head}, i64 {}",
             kode_target::LIST_LEN_OFFSET
         );
-        let _ = writeln!(
-            self.out,
-            "  {len} = load i64, ptr {len_at}, align 8, !tbaa !7"
-        );
+        let _ = writeln!(self.out, "  {len} = load i64, ptr {len_at}, align 8");
         let oob = self.tmp();
-        let cold_oob = self.tmp();
         let _ = writeln!(self.out, "  {oob} = icmp uge i64 {idx}, {len}");
-        let _ = writeln!(
-            self.out,
-            "  {cold_oob} = call i1 @llvm.expect.i1(i1 {oob}, i1 false)"
-        );
-        let _ = writeln!(
-            self.out,
-            "  br i1 {cold_oob}, label %oob{tag}, label %ok{tag}"
-        );
+        let _ = writeln!(self.out, "  br i1 {oob}, label %oob{tag}, label %ok{tag}");
         let _ = writeln!(self.out, "oob{tag}:");
         let _ = writeln!(
             self.out,
@@ -1001,10 +960,7 @@ impl<'a> Emitter<'a> {
             self.out,
             "  {data_at} = getelementptr i8, ptr {head}, i64 32"
         );
-        let _ = writeln!(
-            self.out,
-            "  {data} = load i64, ptr {data_at}, align 8, !tbaa !7"
-        );
+        let _ = writeln!(self.out, "  {data} = load i64, ptr {data_at}, align 8");
         let off = if shift == 0 {
             idx.to_string()
         } else {
@@ -1029,10 +985,31 @@ impl<'a> Emitter<'a> {
                 self.p.funcs[*i].ret,
             ),
             Callee::Rt(r) => (rt_entry(*r).0.to_string(), ret_ty(*r)),
-            Callee::Std(i) => (
-                self.p.std_sigs[*i].name.to_string(),
-                self.p.std_sigs[*i].ret,
-            ),
+            Callee::Std(i) => {
+                let name = self.p.std_sigs[*i].name;
+                if let Some(d) = *dst {
+                    let op_res = match (name, args) {
+                        ("kode_int_add_wrap", [a, b]) => Some(("add", a, Some(b))),
+                        ("kode_int_sub_wrap", [a, b]) => Some(("sub", a, Some(b))),
+                        ("kode_int_mul_wrap", [a, b]) => Some(("mul", a, Some(b))),
+                        ("kode_int_neg_wrap", [a]) => Some(("neg", a, None)),
+                        _ => None,
+                    };
+                    if let Some((op, a, b)) = op_res {
+                        let (av, _) = self.operand(a);
+                        let res = self.tmp();
+                        if let Some(b) = b {
+                            let (bv, _) = self.operand(b);
+                            let _ = writeln!(self.out, "  {res} = {op} i64 {av}, {bv}");
+                        } else {
+                            let _ = writeln!(self.out, "  {res} = sub i64 0, {av}");
+                        }
+                        self.store_local(d, &res, Ty::Int);
+                        return Ok(());
+                    }
+                }
+                (name.to_string(), self.p.std_sigs[*i].ret)
+            }
             Callee::Extern(name) => {
                 let sig = self
                     .p
