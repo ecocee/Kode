@@ -1234,6 +1234,18 @@ impl<'a> Emitter<'a> {
                 ),
                 Ty::Int,
             ),
+            BinOp::AddNsw => {
+                let _ = writeln!(self.out, "  {out} = add nsw i64 {a}, {b}");
+                (out, Ty::Int)
+            }
+            BinOp::SubNsw => {
+                let _ = writeln!(self.out, "  {out} = sub nsw i64 {a}, {b}");
+                (out, Ty::Int)
+            }
+            BinOp::MulNsw => {
+                let _ = writeln!(self.out, "  {out} = mul nsw i64 {a}, {b}");
+                (out, Ty::Int)
+            }
             BinOp::Div | BinOp::Rem => (self.divide(op == BinOp::Rem, a, b, y), Ty::Int),
             BinOp::BitAnd => {
                 let _ = writeln!(self.out, "  {out} = and i64 {a}, {b}");

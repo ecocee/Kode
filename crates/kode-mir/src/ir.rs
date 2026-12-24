@@ -37,6 +37,10 @@ pub enum BinOp {
     Add,
     Sub,
     Mul,
+    /// Proven non-overflowing signed ops emitted by `opt::elide_loop_overflow`.
+    AddNsw,
+    SubNsw,
+    MulNsw,
     Div,
     Rem,
     Eq,
