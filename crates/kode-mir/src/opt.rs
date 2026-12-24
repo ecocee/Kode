@@ -41,6 +41,130 @@ pub fn optimize(p: &mut MirProgram) {
             }
         }
         elide_loop_overflow(f);
+        fold_packed_fill_loops(f);
+    }
+}
+
+/// Fold `for i in 0..N { list.add(const_bool) }` on packed `[bool]` lists into
+/// a single `rt::ListFill8(list, N, val)` call (exact allocation + `memset`).
+fn fold_packed_fill_loops(f: &mut MirFunc) {
+    let n_blocks = f.blocks.len();
+    for hdr in 0..n_blocks {
+        let (cond_local, body_bb, exit_bb) = match f.blocks[hdr].term {
+            Terminator::Branch {
+                cond: Operand::Local(c),
+                then_bb,
+                else_bb,
+            } => (c, then_bb, else_bb),
+            _ => continue,
+        };
+        if !matches!(f.blocks[0].term, Terminator::Goto(t) if t == hdr) {
+            continue;
+        }
+        // Match `cond = lt idx, bound`.
+        let mut cmp = None;
+        for inst in &f.blocks[hdr].insts {
+            if let Inst::Assign {
+                dst,
+                rv: Rvalue::Binary(BinOp::Lt, Operand::Local(idx), bound),
+            } = inst
+            {
+                if *dst == cond_local {
+                    cmp = Some((*idx, bound.clone()));
+                }
+            }
+        }
+        let Some((idx, bound_op)) = cmp else {
+            continue;
+        };
+        // `idx` must start at `0` in bb0.
+        let mut idx_is_zero = false;
+        for inst in &f.blocks[0].insts {
+            if let Inst::Assign { dst, rv } = inst {
+                if *dst == idx {
+                    idx_is_zero = matches!(rv, Rvalue::Use(Operand::Int(0)));
+                }
+            }
+        }
+        if !idx_is_zero {
+            continue;
+        }
+        // Match `body_bb -> latch_bb -> hdr`, where latch only does `idx = add idx, 1`.
+        let latch_bb = match f.blocks[body_bb].term {
+            Terminator::Goto(next) if next < n_blocks => next,
+            _ => continue,
+        };
+        if !matches!(f.blocks[latch_bb].term, Terminator::Goto(target) if target == hdr) {
+            continue;
+        }
+        let is_unit_latch = f.blocks[latch_bb].insts.len() == 1
+            && matches!(
+                &f.blocks[latch_bb].insts[0],
+                Inst::Assign {
+                    dst,
+                    rv: Rvalue::Binary(BinOp::Add | BinOp::AddNsw, Operand::Local(l), Operand::Int(1)),
+                } if *dst == idx && *l == idx
+            );
+        if !is_unit_latch {
+            continue;
+        }
+        // Ensure `hdr` has exactly predecessors `{0, latch_bb}`.
+        let header_preds = f
+            .blocks
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| match b.term {
+                Terminator::Goto(t) => t == hdr,
+                Terminator::Branch {
+                    then_bb, else_bb, ..
+                } => then_bb == hdr || else_bb == hdr,
+                _ => false,
+            })
+            .map(|(bi, _)| bi)
+            .collect::<Vec<_>>();
+        if header_preds.len() != 2
+            || !header_preds.contains(&0)
+            || !header_preds.contains(&latch_bb)
+        {
+            continue;
+        }
+        // Match body: optional `tmp = cast BoolToInt const_bool` + `call rt::ListPush8(list, val)`.
+        let (list_op, fill_val) = match f.blocks[body_bb].insts.as_slice() {
+            [Inst::Assign {
+                dst,
+                rv: Rvalue::Cast(CastKind::BoolToInt, Operand::Bool(b)),
+            }, Inst::Call {
+                dst: None,
+                callee: Callee::Rt(RtFn::ListPush8),
+                args,
+            }] if args.len() == 2 && matches!(args[1], Operand::Local(l) if l == *dst) => {
+                (args[0].clone(), i64::from(*b))
+            }
+            [Inst::Call {
+                dst: None,
+                callee: Callee::Rt(RtFn::ListPush8),
+                args,
+            }] if args.len() == 2 => match args[1] {
+                Operand::Int(v) => (args[0].clone(), v),
+                Operand::Bool(b) => (args[0].clone(), i64::from(b)),
+                _ => continue,
+            },
+            _ => continue,
+        };
+        if !matches!(list_op, Operand::Local(_)) {
+            continue;
+        }
+        if matches!(&bound_op, Operand::Local(bl) if *bl == idx) {
+            continue;
+        }
+
+        // Replace body with a single `ListFill8(list, bound, val)` and jump to exit.
+        f.blocks[body_bb].insts = vec![Inst::Call {
+            dst: None,
+            callee: Callee::Rt(RtFn::ListFill8),
+            args: vec![list_op, bound_op, Operand::Int(fill_val)],
+        }];
+        f.blocks[body_bb].term = Terminator::Goto(exit_bb);
     }
 }
 

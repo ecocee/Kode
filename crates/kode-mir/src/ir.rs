@@ -123,6 +123,7 @@ pub enum RtFn {
     /// The text built so far, as a new string.
     BufferBuild,
     ListPush8,
+    ListFill8,
     ListGet8,
     ListSet8,
     /// A copy of a range of items (`xs[a..b]`).
@@ -368,6 +369,7 @@ impl RtFn {
             | Self::ListSlice8
             | Self::ListSliceWide
             | Self::ListPushWide
+            | Self::ListFill8
             | Self::MapSet
             | Self::MapGet
             | Self::ListOob
@@ -398,6 +400,7 @@ impl RtFn {
                 | Self::BufferPush
                 | Self::ListPush8
                 | Self::ListPushWide
+                | Self::ListFill8
                 | Self::ListSet8
                 | Self::ListSetWide
                 | Self::MapSet
