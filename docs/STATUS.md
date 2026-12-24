@@ -141,8 +141,10 @@ Recorded here because it is real, not because it is scheduled.
   candidates. They are cohesive today; splitting them without an ownership
   boundary would only add indirection.
 - **The documentation site is hand-rolled.** `docs/site/build.sh` renders
-  Markdown with AWK and is not run by CI, so a broken link there is found by a
-  reader. `docs/` itself is plain Markdown and is reviewed with the code.
+  Markdown with AWK. `scripts/check-links.py` builds it in a temporary directory
+  and checks `index.html` and its internal links, but the layout and renderer are
+  still mostly checked by hand. `docs/` itself is plain Markdown and is reviewed
+  with the code.
 
 ## Repository layout
 
