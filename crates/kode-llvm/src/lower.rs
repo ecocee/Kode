@@ -462,6 +462,7 @@ impl<'a> Emitter<'a> {
             self.out,
             "declare {{ i64, i1 }} @llvm.sadd.with.overflow.i64(i64, i64)"
         );
+        let _ = writeln!(self.out, "declare i1 @llvm.expect.i1(i1, i1)");
         let _ = writeln!(
             self.out,
             "declare {{ i64, i1 }} @llvm.ssub.with.overflow.i64(i64, i64)"
@@ -1084,13 +1085,18 @@ impl<'a> Emitter<'a> {
                     (UnOp::Neg, Ty::Int) => {
                         let tag = self.n;
                         let is_min = self.tmp();
+                        let cold = self.tmp();
                         let _ = writeln!(
                             self.out,
                             "  {is_min} = icmp eq i64 {v}, -9223372036854775808"
                         );
                         let _ = writeln!(
                             self.out,
-                            "  br i1 {is_min}, label %neg{tag}.trap, label %neg{tag}.ok"
+                            "  {cold} = call i1 @llvm.expect.i1(i1 {is_min}, i1 false)"
+                        );
+                        let _ = writeln!(
+                            self.out,
+                            "  br i1 {cold}, label %neg{tag}.trap, label %neg{tag}.ok"
                         );
                         let _ = writeln!(self.out, "neg{tag}.trap:");
                         let _ = writeln!(self.out, "  call i64 @kode_int_neg_checked(i64 {v})");
@@ -1228,7 +1234,7 @@ impl<'a> Emitter<'a> {
                 ),
                 Ty::Int,
             ),
-            BinOp::Div | BinOp::Rem => (self.divide(op == BinOp::Rem, a, b), Ty::Int),
+            BinOp::Div | BinOp::Rem => (self.divide(op == BinOp::Rem, a, b, y), Ty::Int),
             BinOp::BitAnd => {
                 let _ = writeln!(self.out, "  {out} = and i64 {a}, {b}");
                 (out, Ty::Int)
@@ -1311,6 +1317,7 @@ impl<'a> Emitter<'a> {
         let pair = self.tmp();
         let val = self.tmp();
         let ovf = self.tmp();
+        let cold = self.tmp();
         let _ = writeln!(
             self.out,
             "  {pair} = call {{ i64, i1 }} @{intrinsic}(i64 {a}, i64 {b})"
@@ -1319,7 +1326,11 @@ impl<'a> Emitter<'a> {
         let _ = writeln!(self.out, "  {ovf} = extractvalue {{ i64, i1 }} {pair}, 1");
         let _ = writeln!(
             self.out,
-            "  br i1 {ovf}, label %ovf{tag}.trap, label %ovf{tag}.ok"
+            "  {cold} = call i1 @llvm.expect.i1(i1 {ovf}, i1 false)"
+        );
+        let _ = writeln!(
+            self.out,
+            "  br i1 {cold}, label %ovf{tag}.trap, label %ovf{tag}.ok"
         );
         let _ = writeln!(self.out, "ovf{tag}.trap:");
         let _ = writeln!(self.out, "  call i64 @{trap_fn}(i64 {a}, i64 {b})");
@@ -1329,14 +1340,29 @@ impl<'a> Emitter<'a> {
     }
 
     /// Signed division that never crashes: a zero divisor stops with the
-    /// runtime's message, and `MIN / -1` wraps like the reference lowering.
-    fn divide(&mut self, remainder: bool, a: &str, b: &str) -> String {
+    /// runtime's message, and `MIN / -1` traps while `MIN % -1` yields 0.
+    /// When the divisor is a compile-time constant other than 0 or -1, emit
+    /// `sdiv`/`srem` directly so LLVM lowers `/ 2` and `% 2` to shifts/masks.
+    fn divide(&mut self, remainder: bool, a: &str, b: &str, y: &Operand) -> String {
+        if let Operand::Int(d) = y {
+            if *d != 0 && *d != -1 {
+                let out = self.tmp();
+                let ins = if remainder { "srem" } else { "sdiv" };
+                let _ = writeln!(self.out, "  {out} = {ins} i64 {a}, {d}");
+                return out;
+            }
+        }
         let tag = self.n;
         let is_zero = self.tmp();
+        let cold_zero = self.tmp();
         let _ = writeln!(self.out, "  {is_zero} = icmp eq i64 {b}, 0");
         let _ = writeln!(
             self.out,
-            "  br i1 {is_zero}, label %div{t}.trap, label %div{t}.ok",
+            "  {cold_zero} = call i1 @llvm.expect.i1(i1 {is_zero}, i1 false)"
+        );
+        let _ = writeln!(
+            self.out,
+            "  br i1 {cold_zero}, label %div{t}.trap, label %div{t}.ok",
             t = tag
         );
         let _ = writeln!(self.out, "div{tag}.trap:");
@@ -1354,11 +1380,16 @@ impl<'a> Emitter<'a> {
         // Only division INT_MIN / -1 overflows; modulo INT_MIN % -1 stays 0.
         if !remainder {
             let ovf = self.tmp();
+            let cold_ovf = self.tmp();
             let _ = writeln!(self.out, "  {ovf} = and i1 {is_m1}, {is_min}");
+            let _ = writeln!(
+                self.out,
+                "  {cold_ovf} = call i1 @llvm.expect.i1(i1 {ovf}, i1 false)"
+            );
             let tag2 = self.n;
             let _ = writeln!(
                 self.out,
-                "  br i1 {ovf}, label %divovf{t}.trap, label %divovf{t}.ok",
+                "  br i1 {cold_ovf}, label %divovf{t}.trap, label %divovf{t}.ok",
                 t = tag2
             );
             let _ = writeln!(self.out, "divovf{tag2}.trap:");
