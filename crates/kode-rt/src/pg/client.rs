@@ -31,9 +31,9 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate::collections::list::{kode_list_get, kode_list_len, kode_list_new, kode_list_push};
-use crate::collections::map::{kode_map_new, kode_map_set};
+use crate::collections::map::{kode_map_new, kode_map_set_owned};
 use crate::core::error::throw_msg;
-use crate::core::object::{kode_release, Header};
+use crate::core::object::Header;
 use crate::json::value::{
     bool_of, float_of, int_of, kind_of, make_bool, make_float, make_int, make_null, make_string,
     string_of, wrap_list, wrap_map, BOOL, FLOAT, INT, NULL, STR,
@@ -628,8 +628,7 @@ unsafe fn cell(oid: u32, value: Option<&[u8]>) -> *mut Header {
 
 unsafe fn set(map: *mut Header, key: &str, value: *mut Header) {
     let key = from_bytes(key.as_bytes());
-    kode_map_set(map, key, value as i64);
-    kode_release(key);
+    kode_map_set_owned(map, key, value as i64);
 }
 
 /// Build the JSON object a `pg.exec` or `pg.query` call returns.
@@ -655,8 +654,7 @@ unsafe fn outcome_json(out: &Outcome) -> *mut Header {
         let object = kode_map_new(1);
         for (column, value) in out.columns.iter().zip(row.iter()) {
             let key = from_bytes(column.name.as_bytes());
-            kode_map_set(object, key, cell(column.oid, value.as_deref()) as i64);
-            kode_release(key);
+            kode_map_set_owned(object, key, cell(column.oid, value.as_deref()) as i64);
         }
         kode_list_push(rows, wrap_map(object) as i64);
     }

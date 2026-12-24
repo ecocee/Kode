@@ -434,8 +434,10 @@ fn validate_borrow(
                         return false;
                     }
                 }
-                Inst::Load { dst, base, .. } => {
-                    if *dst == v || *dst == item || op_is(base, v) || op_is(base, item) {
+                Inst::Load { dst, .. } => {
+                    // Reading a field of the borrowed item is fine: the item stays
+                    // alive for the whole loop and the collection is not mutated.
+                    if *dst == v || *dst == item {
                         return false;
                     }
                 }

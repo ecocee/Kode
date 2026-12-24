@@ -123,6 +123,12 @@ const RT: &[(RtFn, &str, &[&str], Option<&str>)] = &[
     ),
     (RtFn::MapNew, "kode_map_new", &[I64], Some(I64)),
     (RtFn::MapSet, "kode_map_set", &[I64, I64, I64], None),
+    (
+        RtFn::MapSetOwned,
+        "kode_map_set_owned",
+        &[I64, I64, I64],
+        None,
+    ),
     (RtFn::MapGet, "kode_map_get", &[I64, I64, I64], Some(I64)),
     (RtFn::MapHas, "kode_map_has", &[I64, I64], Some(I64)),
     (RtFn::MapLen, "kode_map_len", &[I64], Some(I64)),

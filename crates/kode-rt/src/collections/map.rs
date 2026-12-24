@@ -90,7 +90,8 @@ pub unsafe fn drop_map(p: *mut Header) {
 }
 
 /// Insert or replace. The map retains the key and takes ownership of `raw`
-/// if its values are heap values.
+/// if its values are heap values. A key that is already present is not
+/// retained (the passed key is left for the caller to release).
 ///
 /// # Safety
 /// `p` must be a valid map and `key` a valid string.
@@ -110,6 +111,32 @@ pub unsafe extern "C" fn kode_map_set(p: *mut Header, key: *mut Header, raw: i64
     }
     let kb = k.to_vec();
     kode_retain(key);
+    m.index.insert(kb, m.keys.len());
+    m.keys.push(key);
+    m.vals.push(raw as u64);
+}
+
+/// Insert or replace, taking ownership of `key` (no retain; the caller must
+/// not release it afterwards). On an existing key the passed key is released
+/// here, since it is not stored. Values follow the same ownership rule as
+/// `kode_map_set`.
+///
+/// # Safety
+/// `p` must be a valid map and `key` a valid string.
+#[no_mangle]
+pub unsafe extern "C" fn kode_map_set_owned(p: *mut Header, key: *mut Header, raw: i64) {
+    let m = inner(p);
+    let k = bytes(key);
+    if let Some(&i) = m.index.get(k) {
+        let old = m.vals[i];
+        m.vals[i] = raw as u64;
+        if is_refs(p) {
+            kode_release(old as *mut Header);
+        }
+        kode_release(key);
+        return;
+    }
+    let kb = k.to_vec();
     m.index.insert(kb, m.keys.len());
     m.keys.push(key);
     m.vals.push(raw as u64);

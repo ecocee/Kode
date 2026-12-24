@@ -11,9 +11,9 @@ use std::time::Duration;
 
 use rustls::ClientConfig;
 
-use crate::collections::map::{entries, kode_map_new, kode_map_set};
+use crate::collections::map::{entries, kode_map_new, kode_map_set_owned};
 use crate::core::error::throw_msg;
-use crate::core::object::{kode_obj_new, kode_release, Header};
+use crate::core::object::{kode_obj_new, Header};
 use crate::net::tls::{self, Transport};
 use crate::text::string::{bytes, from_bytes, from_external};
 
@@ -388,8 +388,7 @@ unsafe fn request_inner(
     let map = kode_map_new(1);
     for (name, value) in &fetched.headers {
         let key = from_bytes(name.as_bytes());
-        kode_map_set(map, key, from_external(value.as_bytes()) as i64);
-        kode_release(key);
+        kode_map_set_owned(map, key, from_external(value.as_bytes()) as i64);
     }
     Ok(response(fetched.status as i64, &fetched.body, map))
 }

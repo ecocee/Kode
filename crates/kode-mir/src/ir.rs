@@ -138,6 +138,7 @@ pub enum RtFn {
     ListSliceWide,
     MapNew,
     MapSet,
+    MapSetOwned,
     MapGet,
     MapHas,
     MapLen,
@@ -369,6 +370,7 @@ impl RtFn {
             | Self::ListSliceWide
             | Self::ListPushWide
             | Self::MapSet
+            | Self::MapSetOwned
             | Self::MapGet
             | Self::ListOob
             | Self::ChanSend
@@ -401,6 +403,7 @@ impl RtFn {
                 | Self::ListSet8
                 | Self::ListSetWide
                 | Self::MapSet
+                | Self::MapSetOwned
                 | Self::ErrThrow
                 | Self::Uncaught
                 | Self::UnwrapFail
