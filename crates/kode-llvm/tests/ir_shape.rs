@@ -50,7 +50,10 @@ fn division_calls_the_checked_helper() {
     assert!(text.contains("icmp eq i64"), "{text}");
     let const_text = ir("print(7 / 2)\n");
     assert!(const_text.contains("sdiv i64"), "{const_text}");
-    assert!(!const_text.contains("call void @kode_div_zero()"), "{const_text}");
+    assert!(
+        !const_text.contains("call void @kode_div_zero()"),
+        "{const_text}"
+    );
 }
 
 #[test]
