@@ -20,6 +20,9 @@ the compiler built (`cargo build --workspace`).
 | `basics/tour.kode` | the whole language in one file: values, control flow, functions, generics, interfaces, collections, optionals, errors | `kode run examples/basics/tour.kode` |
 | `basics/fib.kode` | recursion and a loop | `kode run examples/basics/fib.kode` |
 | `basics/bank.kode` | classes, enums with `match`, maps, errors that leave state untouched | `kode run examples/basics/bank.kode` |
+| `basics/const_fn.kode` | compile-time `const fn` functions in `const` declarations and at runtime | `kode run examples/basics/const_fn.kode` |
+| `basics/ffi.kode` | calling C functions with `extern fn` | `kode run examples/basics/ffi.kode` |
+| `basics/wasi.kode` | a small program for the `wasm32-wasi` target | `kode build --target wasm32-wasi examples/basics/wasi.kode -o wasi.wasm` |
 
 ## Data
 
