@@ -19,7 +19,7 @@ describes.
 | Version | 0.3.16 |
 | Rust | 161 files, 49251 lines |
 | Kode in the port | 68 files, 15673 lines |
-| Kode in the port, examples and tests | 20136 lines |
+| Kode in the port, examples and tests | 20174 lines |
 | Run-pass / compile-fail programs | 77 / 138 |
 | Run-pass programs the self-hosted walk lowers end to end | 8 / 77 (69 recorded as out of scope) |
 | Error codes | 106, the same set in the compiler and in `docs/reference/errors/index.md` |

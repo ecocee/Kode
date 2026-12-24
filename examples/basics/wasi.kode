@@ -1,0 +1,8 @@
+// A small program for the wasm32-wasi target (ADR 0064).
+// Build it from the repository root:
+//   kode build --target wasm32-wasi examples/basics/wasi.kode -o wasi.wasm
+// Run wasi.wasm with a WASI preview 1 runtime, for example:
+//   wasmtime wasi.wasm
+print("hello wasi")
+print("sum:", 20 + 22)
+print("checked:", 6 * 7)
