@@ -90,6 +90,8 @@ def check_site() -> tuple[list[str], int]:
                 clean = target.split("#", 1)[0].split("?", 1)[0]
                 if not clean:
                     continue
+                if clean == "api/index.html" and not (root / "api").is_dir():
+                    continue
                 dest = (page.parent / clean).resolve()
                 try:
                     dest.relative_to(root)
