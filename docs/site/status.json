@@ -10,7 +10,7 @@
     "Kode in the port": "68 files, 15673 lines",
     "Kode in the port, examples and tests": "20226 lines",
     "Run-pass / compile-fail programs": "80 / 136",
-    "Run-pass programs the self-hosted walk lowers end to end": "9 / 80 (71 recorded as out of scope)",
+    "Run-pass programs the self-hosted walk lowers end to end": "8 / 80 (72 recorded as out of scope)",
     "Error codes": "106, the same set in the compiler and in `docs/reference/errors/index.md`",
     "Architecture decisions": "67",
     "Spec chapters": "13"

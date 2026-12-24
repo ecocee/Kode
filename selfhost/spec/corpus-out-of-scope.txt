@@ -133,6 +133,7 @@ errors.kode	statement `Throw`
 errors.kode	an expression of kind `Catch`
 errors.kode	statement `Try`
 errors.kode	statement `For`
+extern_fn_llabs.kode	a call to `llabs`, which this slice cannot lower
 file_io.kode	an expression of kind `Coalesce`
 file_io.kode	a call to `write_file`, which this slice cannot lower
 file_io.kode	a call to `read_file`, which this slice cannot lower
