@@ -86,7 +86,8 @@ Never:
 - force-push a shared branch (`main`, or any branch you did not
   create in this session);
 - bypass branch protection or admin enforcement;
-- merge a pull request or approve your own;
+- approve your own pull request;
+- merge a pull request with failing or incomplete required checks;
 - publish a release, upload an installer or tag a version without explicit
   approval;
 - discard working-tree changes you did not make (`git checkout .`, `git reset
@@ -103,7 +104,8 @@ Always:
 - sign every commit (`git commit -s`), so the pull request passes the DCO check.
 
 A task is complete when its dedicated branch is pushed and its pull request is
-open, not when the change is merged. Merging is the maintainer's decision.
+open, or merged to `main` once all required CI checks pass (when requested by
+the maintainer). Never force-merge or bypass branch protection.
 
 If a protection rule blocks an operation, stop and report it. Do not look for a
 way around it, and do not ask for a token that would allow it.
