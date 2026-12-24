@@ -1,0 +1,23 @@
+// Compile-time functions (const fn), ADR 0061.
+// Run it with: kode run examples/basics/const_fn.kode
+const fn double(x: int) -> int => x * 2
+
+const fn fact(n: int) -> int {
+    if n <= 1 {
+        return 1
+    }
+    return n * fact(n - 1)
+}
+
+const fn greet(name: string) -> string => "hi, " + name
+
+const ANSWER = double(21)
+const FACT6 = fact(6)
+const GREETING = greet("kode")
+const EXPR = 1 + 2 * 3
+
+print(ANSWER)
+print(FACT6)
+print(GREETING)
+print(EXPR)
+print("runtime call:", double(15))
