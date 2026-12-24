@@ -1,0 +1,78 @@
+// Reference bench/reference/graph_csr.reference translated to Kode.
+// Same two-pass CSR build and BFS; Kode lists replace fixed-width arrays.
+from "common" import xs_next, xs_mod, u_lshr
+
+V = 100000 // BENCH_N
+DEG = 8
+SOURCES = 4
+
+fn bfs(dist: [int], out: [int], start: [int], src: int, q: [int]) -> int {
+    q.clear()
+    dist[src] = 0
+    q.add(src)
+    total = 0
+    qh = 0
+    while qh < len(q) {
+        u = q[qh]
+        qh += 1
+        d = dist[u]
+        total += d
+        for k in start[u]..start[u + 1] {
+            w = out[k]
+            if dist[w] < 0 {
+                dist[w] = d + 1
+                q.add(w)
+            }
+        }
+    }
+    return total
+}
+
+ne = V * DEG
+dist: [int] = []
+for v in 0..V {
+    dist.add(-1)
+}
+out: [int] = []
+for e in 0..ne {
+    out.add(0)
+}
+start: [int] = []
+for v in 0..V + 1 {
+    start.add(0)
+}
+esrc: [int] = []
+edst: [int] = []
+r = 12345
+for e in 0..ne {
+    r = xs_next(r)
+    u = xs_mod(r, V)
+    esrc.add(u)
+    edst.add(xs_mod(u_lshr(r, 24), V))
+    start[u + 1] = start[u + 1] + 1
+}
+for v in 0..V {
+    start[v + 1] = start[v + 1] + start[v]
+}
+cursor: [int] = []
+for v in 0..V + 1 {
+    cursor.add(start[v])
+}
+for e in 0..ne {
+    s = esrc[e]
+    out[cursor[s]] = edst[e]
+    cursor[s] = cursor[s] + 1
+}
+q: [int] = []
+total = 0
+seed = 999
+for s in 0..SOURCES {
+    seed = xs_next(seed)
+    src = xs_mod(seed, V)
+    for i in 0..V {
+        dist[i] = -1
+    }
+    total += bfs(dist, out, start, src, q)
+}
+print(V + ne)
+print(total)

@@ -1,0 +1,15 @@
+// Runtime correctness/error handling: catch a typed Error and clean up.
+fn might_fail(flag: int) -> int {
+    if flag == 0 {
+        throw Error(message: "missing", code: 404)
+    }
+    return 42
+}
+
+try {
+    print(might_fail(0))
+} catch e {
+    print(e.message, e.code)
+}
+v = might_fail(1) catch e { -1 }
+print(v)
