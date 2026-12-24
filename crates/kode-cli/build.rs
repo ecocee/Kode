@@ -55,17 +55,7 @@ fn main() {
         // An explicit path, for tests and for a release script that already built
         // the runtime. It is verified like any other archive.
         Some(explicit) => PathBuf::from(explicit),
-        None => build_runtime(&workspace, &target_triple, &profile).unwrap_or_else(|why| {
-            panic!(
-                "could not build the Kode runtime for {target_triple} ({profile}): {why}\n\
-                 run `cargo build -p kode-rt{}` and try again",
-                if profile == "release" {
-                    " --release"
-                } else {
-                    ""
-                }
-            )
-        }),
+        None => runtime_or_panic(&workspace, &target_triple, &profile, Half::Whole),
     };
 
     // An archive built for another ABI or another list layout cannot serve this
@@ -90,7 +80,24 @@ fn main() {
     let core_lib = out_dir.join("libkode_rt_core.a");
     let net_lib = out_dir.join("libkode_rt_net.a");
 
-    if let Err(why) = split_archive(&out_dir.join(lib_name), &core_lib, &net_lib) {
+    if target_triple.ends_with("windows-gnu") && env::var_os("KODE_RT_ARCHIVE").is_none() {
+        // Splitting objects cannot separate the halves here: a PE linker reports
+        // undefined symbols before it drops unused sections, so the one object
+        // that holds the runtime always asks for TLS. Core is a build of its own,
+        // without the `net` feature, and the whole runtime is the fallback
+        // (ADR 0068).
+        let core = runtime_or_panic(&workspace, &target_triple, &profile, Half::Core);
+        fs::copy(core, &core_lib).expect("could not copy the core runtime");
+        fs::copy(out_dir.join(lib_name), &net_lib).expect("could not copy the runtime");
+        for lib in [&core_lib, &net_lib] {
+            if profile == "release" {
+                strip_debug(lib);
+            }
+            if let Err(why) = verify_runtime(lib) {
+                panic!("{why}");
+            }
+        }
+    } else if let Err(why) = split_archive(&out_dir.join(lib_name), &core_lib, &net_lib) {
         println!("cargo:warning=could not split the kode runtime ({why}); embedding it whole");
         // One copy, and an empty net archive. Copying the whole archive into both
         // halves embedded the same bytes twice: the linker merged the duplicates,
@@ -104,6 +111,62 @@ fn main() {
         "cargo:rerun-if-changed={}",
         workspace.join("kode-rt").join("Cargo.toml").display()
     );
+}
+
+/// Which runtime to build.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Half {
+    /// Everything.
+    Whole,
+    /// Without the `net` feature: no HTTP, TLS or PostgreSQL.
+    Core,
+}
+
+/// Build one runtime archive, or stop the build with the reason.
+///
+/// Rust puts all the code of an object in one section on `windows-gnu`, which
+/// leaves the linker nothing to drop: hello world was 2.07 MB. The flag that
+/// changes it is unstable, so it is asked for on that target alone, and a
+/// compiler that refuses it still gives a working, larger runtime.
+fn runtime_or_panic(workspace: &Path, triple: &str, profile: &str, half: Half) -> PathBuf {
+    let mut built = Err(String::new());
+    if triple.ends_with("windows-gnu") {
+        built = build_runtime(workspace, triple, profile, half, true);
+        if let Err(why) = &built {
+            let first = why.lines().find(|l| l.contains("error")).unwrap_or(why);
+            println!("cargo:warning=no function sections in the kode runtime ({first}); programs will be larger");
+        }
+    }
+    built
+        .or_else(|_| build_runtime(workspace, triple, profile, half, false))
+        .unwrap_or_else(|why| {
+            panic!(
+                "could not build the Kode runtime for {triple} ({profile}): {why}\n\
+                 run `cargo build -p kode-rt{}` and try again",
+                if profile == "release" {
+                    " --release"
+                } else {
+                    ""
+                }
+            )
+        })
+}
+
+/// Take the DWARF of Rust's own libraries out of an archive: more than half of
+/// it, embedded twice. Only LLVM's tool will do. GNU `strip` loses the COMDAT
+/// groups, and with them the linker's ability to drop unused functions. An
+/// archive that cannot be stripped is only larger.
+fn strip_debug(lib: &Path) {
+    let slim = lib.with_extension("slim");
+    let done = run(std::process::Command::new("llvm-objcopy")
+        .arg("--strip-debug")
+        .arg(lib)
+        .arg(&slim))
+    .and_then(|()| fs::rename(&slim, lib).map_err(|e| e.to_string()));
+    if let Err(why) = done {
+        let _ = fs::remove_file(&slim);
+        println!("cargo:warning=kept debug info in {} ({why})", lib.display());
+    }
 }
 
 /// Symbols only a networked program can reach.
@@ -180,16 +243,23 @@ fn symbols(nm: &str, object: &Path) -> Result<(Vec<String>, Vec<String>), String
 /// A separate target directory is required: cargo holds a lock on the outer one, so
 /// reusing it would deadlock. The artifact path comes from cargo's own JSON rather
 /// than from a directory listing, which is what makes the choice reproducible.
-fn build_runtime(workspace: &Path, triple: &str, profile: &str) -> Result<PathBuf, String> {
+fn build_runtime(
+    workspace: &Path,
+    triple: &str,
+    profile: &str,
+    half: Half,
+    sections: bool,
+) -> Result<PathBuf, String> {
     let cargo = env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
     // A caller-set `CARGO_TARGET_DIR` moves this too, or the archive would land
     // outside the tree that links against it.
     let base = env::var_os("CARGO_TARGET_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| workspace.join("target"));
-    let dir = base
-        .join("runtime-embed")
-        .join(format!("{triple}-{profile}"));
+    let dir = base.join("runtime-embed").join(match half {
+        Half::Whole => format!("{triple}-{profile}"),
+        Half::Core => format!("{triple}-{profile}-core"),
+    });
 
     // Exactly what `cargo build -p kode-rt --release` runs: the workspace profile,
     // the host target, no overrides. The release profile's LTO must stay on — an
@@ -199,7 +269,9 @@ fn build_runtime(workspace: &Path, triple: &str, profile: &str) -> Result<PathBu
     // that lacks one links for nobody: `cargo test -p kode-llvm --test collections`
     // is the check that catches it.
     let mut cmd = std::process::Command::new(&cargo);
-    cmd.arg("build")
+    // `rustc` is `build` plus flags for the last crate alone, which is the one
+    // that generates the code of all of them under LTO.
+    cmd.arg(if sections { "rustc" } else { "build" })
         .arg("-p")
         .arg("kode-rt")
         .arg("--target-dir")
@@ -208,6 +280,13 @@ fn build_runtime(workspace: &Path, triple: &str, profile: &str) -> Result<PathBu
 
     if profile == "release" {
         cmd.arg("--release");
+    }
+    if half == Half::Core {
+        cmd.arg("--no-default-features");
+    }
+    if sections {
+        cmd.args(["--", "-Zfunction-sections=yes"]);
+        cmd.env("RUSTC_BOOTSTRAP", "1");
     }
 
     let out = cmd.output().map_err(|e| format!("cannot run cargo: {e}"))?;
@@ -226,9 +305,9 @@ fn build_runtime(workspace: &Path, triple: &str, profile: &str) -> Result<PathBu
     let mut found: Vec<PathBuf> = Vec::new();
 
     for line in stdout.lines() {
-        // cargo prints one compact JSON object per line; whitespace is not
-        // significant, so compare against a compacted copy.
-        let compact: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+        // cargo prints one compact JSON object per line. Whitespace between
+        // tokens is not significant, so compare against a compacted copy.
+        let compact = compact_json(line);
 
         if !compact.contains("\"reason\":\"compiler-artifact\"")
             || !compact.contains("\"name\":\"kode_rt\"")
@@ -239,13 +318,7 @@ fn build_runtime(workspace: &Path, triple: &str, profile: &str) -> Result<PathBu
         let Some(at) = compact.find("\"filenames\":[") else {
             continue;
         };
-        let rest = &compact[at + "\"filenames\":[".len()..];
-        let Some(end) = rest.find(']') else {
-            continue;
-        };
-
-        for part in rest[..end].split(',') {
-            let name = part.trim().trim_matches('"');
+        for name in json_strings(&compact[at + "\"filenames\":[".len()..]) {
             if name.ends_with(".a") || name.ends_with(".lib") {
                 found.push(PathBuf::from(name));
             }
@@ -265,6 +338,50 @@ fn build_runtime(workspace: &Path, triple: &str, profile: &str) -> Result<PathBu
              ambiguous: {found:?}"
         )),
     }
+}
+
+/// `line` without the whitespace between JSON tokens. Whitespace inside a string
+/// is part of the value: a checkout under `C:\Users\First Last` has it in every path.
+fn compact_json(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let (mut in_string, mut escaped) = (false, false);
+    for c in line.chars() {
+        if in_string || !c.is_whitespace() {
+            out.push(c);
+        }
+        match c {
+            _ if escaped => escaped = false,
+            '\\' if in_string => escaped = true,
+            '"' => in_string = !in_string,
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The strings of a JSON array of strings, given the text after its `[`. Reads
+/// the escapes a path can hold; a `,` or `]` inside a string does not end it.
+fn json_strings(array: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut chars = array.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            ']' => break,
+            '"' => {
+                let mut value = String::new();
+                while let Some(c) = chars.next() {
+                    match c {
+                        '"' => break,
+                        '\\' => value.extend(chars.next()),
+                        _ => value.push(c),
+                    }
+                }
+                found.push(value);
+            }
+            _ => {}
+        }
+    }
+    found
 }
 
 /// Refuse an archive that cannot be the runtime this compiler emits against.

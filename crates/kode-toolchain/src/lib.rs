@@ -22,6 +22,8 @@ use std::path::{Path, PathBuf};
 
 mod codegen;
 mod linker;
+#[cfg(windows)]
+mod mingw;
 mod pack;
 pub mod sha256;
 mod sysroot;

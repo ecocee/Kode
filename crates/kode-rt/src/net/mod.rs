@@ -1,7 +1,12 @@
 pub mod channel;
+#[cfg(feature = "net")]
 pub mod http;
+#[cfg(feature = "net")]
 pub mod http_client;
+#[cfg(feature = "net")]
 pub mod http_wire;
+#[cfg(feature = "net")]
 pub mod router;
 pub mod task;
+#[cfg(feature = "net")]
 pub mod tls;

@@ -1,0 +1,7 @@
+// Calling C from Kode with extern fn (ADR 0062).
+// `llabs` is in the C runtime, so no --link-lib flag is needed.
+// Run it with: kode run examples/basics/ffi.kode
+extern fn llabs(x: int) -> int
+
+print("llabs(-42):", llabs(-42))
+print("llabs(17):", llabs(17))
