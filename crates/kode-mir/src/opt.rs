@@ -35,6 +35,7 @@ pub fn optimize(p: &mut MirProgram) {
     }
 
     for f in p.funcs.iter_mut().chain(p.thunks.iter_mut()) {
+        crate::opt_flat::flatten_scalar_class_lists(f);
         for _ in 0..3 {
             if !if_convert(f) {
                 break;
