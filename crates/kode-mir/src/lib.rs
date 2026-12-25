@@ -9,6 +9,9 @@ pub mod dump;
 pub mod ir;
 pub mod lower;
 pub mod opt;
+mod opt_arena;
+mod opt_flat;
+mod opt_range;
 pub mod verify;
 
 pub use ir::*;

@@ -99,6 +99,22 @@ pub extern "C" fn kode_list_new(items_are_refs: i64) -> *mut Header {
     }
 }
 
+/// Build a wide list from an existing `Vec` without growing it through pushes.
+///
+/// # Safety
+/// The caller must pass items that match `items_are_refs`: when true, every item
+/// is an owned heap handle the new list takes over.
+pub(crate) unsafe fn list_from_vec(items: Vec<u64>, items_are_refs: bool) -> *mut Header {
+    let kind = LIST | if items_are_refs { ITEMS_ARE_REFS } else { 0 };
+    let p = alloc_object(SIZE, kind);
+    let r = Raw(p);
+    let v = ManuallyDrop::new(items);
+    *r.ptr() = v.as_ptr() as *mut u64;
+    *r.len() = v.len() as i64;
+    *r.cap() = v.capacity() as i64;
+    p
+}
+
 pub unsafe fn drop_list(p: *mut Header) {
     let r = Raw(p);
     if (*p).kind & PACKED1 != 0 {
@@ -233,6 +249,29 @@ pub unsafe extern "C" fn kode_list_push8(p: *mut Header, raw: i64) {
         *r.cap() as usize,
     ));
     v.push(raw as u8);
+    *r.ptr() = v.as_mut_ptr() as *mut u64;
+    *r.len() = v.len() as i64;
+    *r.cap() = v.capacity() as i64;
+}
+
+/// Append `count` copies of the low byte of `raw` to a packed `[bool]` list
+/// in one exact allocation + `memset` (`write_bytes`).
+#[no_mangle]
+pub unsafe extern "C" fn kode_list_fill8(p: *mut Header, count: i64, raw: i64) {
+    if count <= 0 {
+        return;
+    }
+    let r = Raw(p);
+    let n = count as usize;
+    let mut v = ManuallyDrop::new(Vec::from_raw_parts(
+        *r.ptr() as *mut u8,
+        *r.len() as usize,
+        *r.cap() as usize,
+    ));
+    v.reserve_exact(n);
+    let old_len = v.len();
+    std::ptr::write_bytes(v.as_mut_ptr().add(old_len), raw as u8, n);
+    v.set_len(old_len + n);
     *r.ptr() = v.as_mut_ptr() as *mut u64;
     *r.len() = v.len() as i64;
     *r.cap() = v.capacity() as i64;

@@ -3,15 +3,16 @@
 # Build the static documentation site into docs/site/out (git-ignored).
 #
 # Renders the specification, ADRs and guides from Markdown with AWK, so the
-# only dependencies are a POSIX shell and the standard Unix tools. Not part of
-# CI: run it by hand after changing the pages it lays out.
+# only dependencies are a POSIX shell and the standard Unix tools.
+# scripts/check-links.py runs it in a temporary directory and checks the
+# generated internal links. Build it by hand after changing the pages it lays out.
 #
 
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
-OUT="$HERE/out"
+OUT="${KODE_SITE_OUT:-$HERE/out}"
 
 VERSION="dev"
 

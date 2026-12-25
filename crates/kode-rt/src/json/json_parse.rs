@@ -5,7 +5,7 @@
 //! a caught parse error never leaks.
 
 use crate::collections::list::{kode_list_new, kode_list_push};
-use crate::collections::map::{kode_map_new, kode_map_set};
+use crate::collections::map::{kode_map_new, kode_map_set_owned};
 use crate::core::object::{kode_release, Header};
 use crate::json::value::{
     make_bool, make_float, make_int, make_null, make_string, wrap_list, wrap_map,
@@ -146,8 +146,7 @@ impl<'a> Parser<'a> {
             let value = self.value()?;
             unsafe {
                 let k = from_bytes(key.as_bytes());
-                kode_map_set(map, k, value as i64);
-                kode_release(k);
+                kode_map_set_owned(map, k, value as i64);
             }
             self.ws();
             match self.peek() {

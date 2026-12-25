@@ -1,0 +1,4 @@
+// LSP/developer tooling: valid source for check --format=json, tokens, ast,
+// mir, fmt --check and explain.
+x = 1 + 2
+print(x)

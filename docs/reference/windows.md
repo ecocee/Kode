@@ -127,14 +127,24 @@ driver, not the `-static` flag.
   suite, so the compiler and linker are exercised there. The job runs on the latest release commit, but the linked binaries are still
   mostly not run on Windows by hand. A source build was: on 2026-12-23, on Windows 11 (build 26300), the full test
   suite passed with the leak checker on, and `kode doctor`, hello world, the tour, pipeline, ledger and web API
-  examples, `kode test` (PowerShell 5.1 and `cmd.exe`) and paths with spaces and accented letters all worked. The
-  published release and its installers were not part of that. Treat Windows as a preview until they are recorded here.
+  examples, `kode test` (PowerShell 5.1 and `cmd.exe`) and paths with spaces and accented letters all worked. That
+  run did not use the published release or the installers.
+- A published installer run was: on 2026-12-23, on another Windows 11 x86-64 machine, `Kode-Setup.exe` installed
+  Kode from the release, `kode doctor` passed, and a `--release` hello build and run worked. The release version,
+  uninstall, the PowerShell installers, Windows 10, PowerShell 7 and the rest of the checklist are not recorded
+  yet. Treat Windows as a preview until they are recorded here.
 - Cross-compiling *to* Windows from macOS/Linux needs a MinGW-w64 cross
   toolchain (`x86_64-w64-mingw32-gcc`) and `KODE_CC` set to it. The runtime
   archive is built for the host, so a cross build is not wired up yet.
 - Console colour: `kode` relies on the terminal reporting itself as a TTY;
   Windows Terminal does, older `cmd.exe` may not.
 - Paths longer than 260 characters are not handled specially.
+
+## Recorded manual runs
+
+| Date | OS | Version | Steps | Result |
+|---|---|---|---|---|
+| 2026-12-23 | Windows 11 x86-64 | release version not recorded | `Kode-Setup.exe` install, `kode doctor`, `kode build --release` and run hello | pass |
 
 ## Releases on Windows
 
@@ -155,13 +165,14 @@ irm https://raw.githubusercontent.com/ecocee/Kode/main/install.ps1 | iex
 `-Version`, `-Update` and `-Uninstall` work as in `docs/guides/install.md`. The binary
 is not code-signed, so SmartScreen may ask once.
 
-**The published Windows artifact has not been run by hand on a Windows
-machine.** It is produced and smoke-tested by CI on `windows-latest` (the
+**The published Windows installer has been run by hand once.** On 2026-12-23, on
+a Windows 11 machine, `Kode-Setup.exe` installed Kode from the release,
+`kode doctor` passed, and building and running a hello program worked. The
+artifact is also produced and smoke-tested by CI on `windows-latest` (the
 workflow runs `kode doctor`, `--version`, and a hello-world build before
-packaging), but that is not the same as a person installing it from the release
-and compiling a real program. Treat Windows as a preview until that check is
-recorded here. Release artifacts live on GitHub Releases; `dist/` is ignored and
-is not a release artifact.
+packaging). Uninstall, the PowerShell installers and the rest of the checklist
+in this page are not recorded yet, so Windows stays a preview. Release artifacts
+live on GitHub Releases; `dist/` is ignored and is not a release artifact.
 
 ## Manual verification checklist
 

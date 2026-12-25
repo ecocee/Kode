@@ -1,0 +1,13 @@
+// Compiler stress seed: valid small program mutated by the parity runner.
+fn f(x: int) -> int {
+    if x <= 1 {
+        return 1
+    }
+    return x * f(x - 1)
+}
+
+xs: [int] = []
+for i in 0..5 {
+    xs.add(f(i))
+}
+print(xs)

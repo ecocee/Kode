@@ -19,7 +19,7 @@ use std::net::TcpListener;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{OnceLock, RwLock};
 
-use crate::collections::map::{kode_map_new, kode_map_set};
+use crate::collections::map::{kode_map_new, kode_map_set_owned};
 use crate::core::error::{fatal, take_err, throw_msg};
 use crate::core::object::{kode_obj_new, kode_release, kode_retain, Header};
 use crate::net::http_wire::{checked_port, event_loop};
@@ -166,8 +166,7 @@ fn parse_query(query: &str) -> Vec<(String, String)> {
 unsafe fn put(map: *mut Header, key: &str, value: &str) {
     let k = from_bytes(key.as_bytes());
     let v = from_bytes(value.as_bytes());
-    kode_map_set(map, k, v as i64);
-    kode_release(k);
+    kode_map_set_owned(map, k, v as i64);
 }
 
 unsafe fn set_field(obj: *mut Header, index: usize, value: *mut Header) {

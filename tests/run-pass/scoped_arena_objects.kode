@@ -1,0 +1,19 @@
+class Point {
+    x: int
+    y: int
+}
+
+pts: [Point] = []
+for i in 0..500 {
+    if i % 2 == 0 {
+        pts.add(Point(x: i, y: i * 2))
+    } else {
+        pts.add(Point(x: i * 3, y: i))
+    }
+}
+sum_x = 0
+for p in pts {
+    sum_x += p.x
+}
+print(len(pts))
+print(sum_x)

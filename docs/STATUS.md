@@ -17,13 +17,13 @@ describes.
 | Measure | Value |
 | --- | --- |
 | Version | 0.3.16 |
-| Rust | 161 files, 49232 lines |
+| Rust | 165 files, 52908 lines |
 | Kode in the port | 68 files, 15673 lines |
-| Kode in the port, examples and tests | 20170 lines |
-| Run-pass / compile-fail programs | 77 / 136 |
-| Run-pass programs the self-hosted walk lowers end to end | 8 / 77 (69 recorded as out of scope) |
+| Kode in the port, examples and tests | 20230 lines |
+| Run-pass / compile-fail programs | 80 / 138 |
+| Run-pass programs the self-hosted walk lowers end to end | 8 / 80 (72 recorded as out of scope) |
 | Error codes | 106, the same set in the compiler and in `docs/reference/errors/index.md` |
-| Architecture decisions | 67 |
+| Architecture decisions | 68 |
 | Spec chapters | 13 |
 <!-- generated:facts:end -->
 
@@ -56,7 +56,7 @@ describes.
 | Concurrency (`spawn`/`await`, channels) | Experimental | sendable payloads only; no cancellation or `shared` classes |
 | HTTP/TLS server and client, PostgreSQL client | Experimental | TLS servers are thread-per-connection; PostgreSQL is built in today |
 | LSP and editor integration | Experimental | diagnostics, hover, formatting and code actions; not a full IDE server |
-| Windows x86-64 | Experimental (preview) | CI builds; release binary unsigned and rarely run by hand |
+| Windows x86-64 | Experimental (preview) | CI builds; `Kode-Setup.exe` install, `kode doctor` and hello build/run passed by hand on Windows 11; binary unsigned |
 | Self-hosted compiler | Partial | lexer, parser, checker, MIR, the runtime ABI table and a first LLVM IR emitter slice in Kode; no full code generator or bootstrap |
 | Runtime packs and managed SDK | Partial | packs exist for listed targets; automatic SDK release is not enabled |
 | Cycle collector (opt-in) | Experimental | `KODE_CYCLE_COLLECT=1`; trial deletion at exit; single-threaded class cycles only |
@@ -141,8 +141,10 @@ Recorded here because it is real, not because it is scheduled.
   candidates. They are cohesive today; splitting them without an ownership
   boundary would only add indirection.
 - **The documentation site is hand-rolled.** `docs/site/build.sh` renders
-  Markdown with AWK and is not run by CI, so a broken link there is found by a
-  reader. `docs/` itself is plain Markdown and is reviewed with the code.
+  Markdown with AWK. `scripts/check-links.py` builds it in a temporary directory
+  and checks `index.html` and its internal links, but the layout and renderer are
+  still mostly checked by hand. `docs/` itself is plain Markdown and is reviewed
+  with the code.
 
 ## Repository layout
 

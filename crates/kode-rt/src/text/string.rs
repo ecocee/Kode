@@ -5,6 +5,23 @@ use crate::core::object::{alloc_object, free_object, Header, STR};
 
 const HEADER: usize = 24;
 
+#[repr(C)]
+#[allow(dead_code)]
+struct InlinedString {
+    rc: i64,
+    kind: i64,
+    len: i64,
+    data: [u8; 0],
+}
+
+const _: () = {
+    use std::mem::{offset_of, size_of};
+    assert!(size_of::<Header>() == 16);
+    assert!(offset_of!(InlinedString, len) as u64 == kode_target::STR_LEN_OFFSET);
+    assert!(offset_of!(InlinedString, data) as u64 == kode_target::STR_DATA_OFFSET);
+    assert!(HEADER as u64 == kode_target::STR_DATA_OFFSET);
+};
+
 unsafe fn len_of(p: *const Header) -> usize {
     *((p as *const i64).add(2)) as usize
 }
