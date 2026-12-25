@@ -313,7 +313,7 @@ pub fn check_callback(ast: Ast, frames: [[Local]], names: Names, sigs: SigTable,
     }
     kind = ast.nodes[arg].kind
     if kind == "Closure" {
-        closure_callback(ast, names, diags, id, arg, name, item)
+        closure_callback(ast, frames, names, sigs, members, diags, id, arg, name, item)
         return
     }
     if kind == "Ident" {
@@ -336,9 +336,10 @@ pub fn check_callback(ast: Ast, frames: [[Local]], names: Names, sigs: SigTable,
 }
 
 /// A closure argument: one parameter of the item type, and a body with a value.
-fn closure_callback(ast: Ast, names: Names, diags: [Diag], id: int, arg: int, name: string, item: Type) {
+fn closure_callback(ast: Ast, frames: [[Local]], names: Names, sigs: SigTable, members: Members, diags: [Diag], id: int, arg: int, name: string, item: Type) {
     quiet: [Diag] = []
     params: [Type] = []
+    closure_locals: [Local] = []
     body = -1
     for kid in ast.nodes[arg].kids {
         kind = ast.nodes[kid].kind
@@ -350,6 +351,7 @@ fn closure_callback(ast: Ast, names: Names, diags: [Diag], id: int, arg: int, na
                 }
             }
             params.add(ty)
+            closure_locals.add(Local(name: ast.attr_text(kid, "name"), ty: ty))
         } else {
             body = kid
         }
@@ -361,8 +363,13 @@ fn closure_callback(ast: Ast, names: Names, diags: [Diag], id: int, arg: int, na
             return
         }
         if body >= 0 {
-            bk = body_kind(ast, names, body)
-            if bk != "int" {
+            all_frames: [[Local]] = []
+            for f in frames {
+                all_frames.add(f)
+            }
+            all_frames.add(closure_locals)
+            bk = value_type(ast, all_frames, names, sigs, members, body).kind
+            if bk != "int" and bk != "any" {
                 diag_help(ast, diags, "E0242", "the function given to `sort` must return an `int`",
                     arg, "return `< 0` to put the first item before the second")
             }
