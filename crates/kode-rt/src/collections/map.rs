@@ -40,18 +40,21 @@ struct MapInner {
 }
 
 unsafe fn inner<'a>(p: *const Header) -> &'a mut MapInner {
-    &mut **((p as *const *mut MapInner).add(2))
+    // SAFETY: `p` points to a valid `MAP` object whose `MapInner` pointer is at offset 16.
+    unsafe { &mut **((p as *const *mut MapInner).add(2)) }
 }
 
 /// Key/value pairs in insertion order. The pointers are borrowed: they are valid
 /// while the map is alive and no item is removed.
 pub(crate) unsafe fn entries(p: *const Header) -> Vec<(*mut Header, u64)> {
-    let m = inner(p);
+    // SAFETY: caller guarantees `p` is a valid map.
+    let m = unsafe { inner(p) };
     m.keys.iter().copied().zip(m.vals.iter().copied()).collect()
 }
 
 unsafe fn is_refs(p: *const Header) -> bool {
-    (*p).kind & ITEMS_ARE_REFS != 0
+    // SAFETY: `p` points to a valid `MAP` object header.
+    unsafe { (*p).kind & ITEMS_ARE_REFS != 0 }
 }
 
 #[no_mangle]
@@ -75,18 +78,21 @@ pub extern "C" fn kode_map_new(items_are_refs: i64) -> *mut Header {
 }
 
 pub unsafe fn drop_map(p: *mut Header) {
-    let refs = is_refs(p);
-    let b = Box::from_raw(*((p as *mut *mut MapInner).add(2)));
-    for k in &b.keys {
-        kode_release(*k);
-    }
-    if refs {
-        for v in &b.vals {
-            kode_release(*v as *mut Header);
+    // SAFETY: `p` is being dropped uniquely; release keys, ref values, `MapInner`, and header.
+    unsafe {
+        let refs = is_refs(p);
+        let b = Box::from_raw(*((p as *mut *mut MapInner).add(2)));
+        for k in &b.keys {
+            kode_release(*k);
         }
+        if refs {
+            for v in &b.vals {
+                kode_release(*v as *mut Header);
+            }
+        }
+        drop(b);
+        free_object(p, 24);
     }
-    drop(b);
-    free_object(p, 24);
 }
 
 /// Insert or replace. The map retains the key and takes ownership of `raw`
@@ -97,23 +103,26 @@ pub unsafe fn drop_map(p: *mut Header) {
 /// `p` must be a valid map and `key` a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_map_set(p: *mut Header, key: *mut Header, raw: i64) {
-    let m = inner(p);
-    let k = bytes(key);
-    // Look up first with the borrowed bytes. Copying the key for a map that
-    // already holds it would allocate on every update of an existing entry.
-    if let Some(&i) = m.index.get(k) {
-        let old = m.vals[i];
-        m.vals[i] = raw as u64;
-        if is_refs(p) {
-            kode_release(old as *mut Header);
+    // SAFETY: caller guarantees `p` is a valid map and `key` is a valid string.
+    unsafe {
+        let m = inner(p);
+        let k = bytes(key);
+        // Look up first with the borrowed bytes. Copying the key for a map that
+        // already holds it would allocate on every update of an existing entry.
+        if let Some(&i) = m.index.get(k) {
+            let old = m.vals[i];
+            m.vals[i] = raw as u64;
+            if is_refs(p) {
+                kode_release(old as *mut Header);
+            }
+            return;
         }
-        return;
+        let kb = k.to_vec();
+        kode_retain(key);
+        m.index.insert(kb, m.keys.len());
+        m.keys.push(key);
+        m.vals.push(raw as u64);
     }
-    let kb = k.to_vec();
-    kode_retain(key);
-    m.index.insert(kb, m.keys.len());
-    m.keys.push(key);
-    m.vals.push(raw as u64);
 }
 
 /// Insert or replace, taking ownership of `key` (no retain; the caller must
@@ -125,33 +134,37 @@ pub unsafe extern "C" fn kode_map_set(p: *mut Header, key: *mut Header, raw: i64
 /// `p` must be a valid map and `key` a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_map_set_owned(p: *mut Header, key: *mut Header, raw: i64) {
-    let m = inner(p);
-    let k = bytes(key);
-    if let Some(&i) = m.index.get(k) {
-        let old = m.vals[i];
-        m.vals[i] = raw as u64;
-        if is_refs(p) {
-            kode_release(old as *mut Header);
+    // SAFETY: caller guarantees `p` is a valid map and `key` is a valid owned string.
+    unsafe {
+        let m = inner(p);
+        let k = bytes(key);
+        if let Some(&i) = m.index.get(k) {
+            let old = m.vals[i];
+            m.vals[i] = raw as u64;
+            if is_refs(p) {
+                kode_release(old as *mut Header);
+            }
+            kode_release(key);
+            return;
         }
-        kode_release(key);
-        return;
+        let kb = k.to_vec();
+        m.index.insert(kb, m.keys.len());
+        m.keys.push(key);
+        m.vals.push(raw as u64);
     }
-    let kb = k.to_vec();
-    m.index.insert(kb, m.keys.len());
-    m.keys.push(key);
-    m.vals.push(raw as u64);
 }
 
 /// # Safety
 /// `p` must be a valid map and `key` a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_map_get(p: *mut Header, key: *mut Header, line: i64) -> i64 {
-    let m = inner(p);
-    match m.index.get(bytes(key)) {
+    // SAFETY: caller guarantees `p` is a valid map and `key` is a valid string.
+    let (m, k) = unsafe { (inner(p), bytes(key)) };
+    match m.index.get(k) {
         Some(&i) => m.vals[i] as i64,
         None => fatal(&format!(
             "key \"{}\" is not in the map at line {line}",
-            String::from_utf8_lossy(bytes(key))
+            String::from_utf8_lossy(k)
         )),
     }
 }
@@ -160,28 +173,32 @@ pub unsafe extern "C" fn kode_map_get(p: *mut Header, key: *mut Header, line: i6
 /// `p` must be a valid map and `key` a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_map_has(p: *mut Header, key: *mut Header) -> i64 {
-    inner(p).index.contains_key(bytes(key)) as i64
+    // SAFETY: caller guarantees `p` is a valid map and `key` is a valid string.
+    unsafe { inner(p).index.contains_key(bytes(key)) as i64 }
 }
 
 /// # Safety
 /// `p` must be a valid map.
 #[no_mangle]
 pub unsafe extern "C" fn kode_map_len(p: *mut Header) -> i64 {
-    inner(p).keys.len() as i64
+    // SAFETY: caller guarantees `p` is a valid map.
+    unsafe { inner(p).keys.len() as i64 }
 }
 
 /// # Safety
 /// `p` must be a valid map and `i` in range.
 #[no_mangle]
 pub unsafe extern "C" fn kode_map_key_at(p: *mut Header, i: i64) -> *mut Header {
-    inner(p).keys[i as usize]
+    // SAFETY: caller guarantees `p` is a valid map and `i` is in bounds.
+    unsafe { inner(p).keys[i as usize] }
 }
 
 /// # Safety
 /// `p` must be a valid map and `i` in range.
 #[no_mangle]
 pub unsafe extern "C" fn kode_map_val_at(p: *mut Header, i: i64) -> i64 {
-    inner(p).vals[i as usize] as i64
+    // SAFETY: caller guarantees `p` is a valid map and `i` is in bounds.
+    unsafe { inner(p).vals[i as usize] as i64 }
 }
 
 /// A new list holding the keys.
@@ -191,9 +208,12 @@ pub unsafe extern "C" fn kode_map_val_at(p: *mut Header, i: i64) -> i64 {
 #[no_mangle]
 pub unsafe extern "C" fn kode_map_keys(p: *mut Header) -> *mut Header {
     let list = kode_list_new(1);
-    for k in &inner(p).keys {
-        kode_retain(*k);
-        kode_list_push(list, *k as i64);
+    // SAFETY: caller guarantees `p` is a valid map; each key is retained before pushing.
+    unsafe {
+        for k in &inner(p).keys {
+            kode_retain(*k);
+            kode_list_push(list, *k as i64);
+        }
     }
     list
 }
@@ -204,15 +224,18 @@ pub unsafe extern "C" fn kode_map_keys(p: *mut Header) -> *mut Header {
 /// `p` must be a valid map.
 #[no_mangle]
 pub unsafe extern "C" fn kode_map_values(p: *mut Header) -> *mut Header {
-    let refs = is_refs(p);
-    let list = kode_list_new(refs as i64);
-    for v in &inner(p).vals {
-        if refs {
-            kode_retain(*v as *mut Header);
+    // SAFETY: caller guarantees `p` is a valid map; ref values are retained before pushing.
+    unsafe {
+        let refs = is_refs(p);
+        let list = kode_list_new(refs as i64);
+        for v in &inner(p).vals {
+            if refs {
+                kode_retain(*v as *mut Header);
+            }
+            kode_list_push(list, *v as i64);
         }
-        kode_list_push(list, *v as i64);
+        list
     }
-    list
 }
 
 /// Remove a key (and release its value). Missing keys are ignored.
@@ -221,19 +244,22 @@ pub unsafe extern "C" fn kode_map_values(p: *mut Header) -> *mut Header {
 /// `p` must be a valid map and `key` a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_map_remove(p: *mut Header, key: *mut Header) {
-    let m = inner(p);
-    let Some(i) = m.index.remove(bytes(key)) else {
-        return;
-    };
-    let k = m.keys.remove(i);
-    let v = m.vals.remove(i);
-    kode_release(k);
-    if is_refs(p) {
-        kode_release(v as *mut Header);
-    }
-    for pos in m.index.values_mut() {
-        if *pos > i {
-            *pos -= 1;
+    // SAFETY: caller guarantees `p` is a valid map and `key` is a valid string.
+    unsafe {
+        let m = inner(p);
+        let Some(i) = m.index.remove(bytes(key)) else {
+            return;
+        };
+        let k = m.keys.remove(i);
+        let v = m.vals.remove(i);
+        kode_release(k);
+        if is_refs(p) {
+            kode_release(v as *mut Header);
+        }
+        for pos in m.index.values_mut() {
+            if *pos > i {
+                *pos -= 1;
+            }
         }
     }
 }

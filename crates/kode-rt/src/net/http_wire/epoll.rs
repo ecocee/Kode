@@ -2,15 +2,14 @@
 //! an epoll instance and a slab of connections, reads whatever arrived, answers
 //! every complete request in one `write`, and never blocks on a slow client.
 
-use std::collections::VecDeque;
-use std::io::{self, Cursor, ErrorKind, Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::io::AsRawFd;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use super::codec::{read_head, write_response, Head};
+use super::codec::{read_head, write_response, Head, WRITE_TIMEOUT};
 use super::*;
 
 const EPOLLIN: u32 = 0x001;

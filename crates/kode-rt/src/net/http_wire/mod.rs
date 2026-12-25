@@ -222,9 +222,7 @@ mod tests;
 mod tests_epoll;
 
 #[cfg(test)]
-pub(crate) use codec::read_request;
-#[cfg(any(test, target_os = "linux"))]
-pub(crate) use codec::write_response;
+pub(crate) use codec::{read_request, write_response};
 #[cfg(test)]
 pub(crate) use stream::serve_stream;
 #[cfg(all(test, target_os = "linux"))]

@@ -63,7 +63,7 @@ pub(super) struct Head {
 }
 
 impl Head {
-    fn into_request(self, body: Vec<u8>) -> Request {
+    pub(super) fn into_request(self, body: Vec<u8>) -> Request {
         Request {
             method: self.method,
             target: self.target,
