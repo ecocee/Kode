@@ -1,0 +1,26 @@
+class Item {
+    key: int
+    val: int
+}
+
+items: [Item] = []
+marks: [Item] = []
+for i in 0..20 {
+    e = Item(key: i * 10, val: i + 1)
+    items.add(e)
+    if i % 5 == 0 {
+        marks.add(e)
+    }
+}
+total = 0
+for it in items {
+    total += it.key
+}
+mt = 0
+for m in marks {
+    mt += m.val
+}
+print(len(items))
+print(len(marks))
+print(total)
+print(mt)

@@ -1,0 +1,8 @@
+// Bounds checking/reference validity: valid list, bytes and string indexes.
+xs: [int] = [10, 20, 30]
+b = bytes(3)
+b.set(0, 1)
+b.set(1, 2)
+b.set(2, 3)
+s = "abc"
+print(xs[0], xs[2], b.get(0), b.get(2), s.byte_at(0), s.byte_at(1))

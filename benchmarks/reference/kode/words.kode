@@ -1,0 +1,52 @@
+// Reference bench/reference/words.reference translated to Kode.
+// Kode maps have string keys; the text generation, split, word list and
+// checksum are the same, but the table is the built-in dictionary rather than
+// a hand-written open-addressed table with a chosen hash.
+from "common" import xs_next, xs_mod
+
+N = 500000 // BENCH_N
+
+vocab = N / 10 + 16
+dict: [string] = []
+r = 12345
+for i in 0..vocab {
+    r = xs_next(r)
+    n = 3 + xs_mod(r, 12)
+    sb = StringBuilder()
+    for j in 0..n {
+        r = xs_next(r)
+        sb.push(chr(97 + xs_mod(r, 26)))
+    }
+    dict.add(sb.build())
+}
+sb2 = StringBuilder()
+for i in 0..N {
+    r = xs_next(r)
+    a = xs_mod(r, vocab)
+    k = (a * a) / vocab
+    sb2.push(dict[k])
+    sb2.push(" ")
+}
+text = sb2.build()
+raw = text.split(" ")
+counts: {string: int} = {}
+distinct = 0
+word_count = 0
+for w in raw {
+    if w.size() > 0 {
+        word_count += 1
+        if w in counts {
+            counts[w] = counts[w] + 1
+        } else {
+            counts[w] = 1
+            distinct += 1
+        }
+    }
+}
+total = 0
+for k in counts.keys() {
+    total += counts[k] * (k.size() + k.byte_at(0))
+}
+print(word_count)
+print(distinct)
+print(total)

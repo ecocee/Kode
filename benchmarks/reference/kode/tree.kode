@@ -1,0 +1,45 @@
+// Reference bench/reference/tree.reference translated to Kode.
+// Kode uses class references for links; the shape is the same complete tree.
+from "common" import xs_next, xs_mod, u_add
+
+DEPTH = 16 // BENCH_N
+PASSES = 8
+
+class TNode {
+    v: int
+    l: TNode? = none
+    r: TNode? = none
+}
+
+fn build(pool: [TNode], depth: int, seed: int) -> TNode {
+    if depth == 0 {
+        n = TNode(v: xs_mod(seed, 1000))
+        pool.add(n)
+        return n
+    }
+    l = build(pool, depth - 1, xs_next(seed))
+    r = build(pool, depth - 1, xs_next(u_add(seed, 1)))
+    n = TNode(v: xs_mod(seed, 1000), l: l, r: r)
+    pool.add(n)
+    return n
+}
+
+fn sum_tree(n: TNode, p: int) -> int {
+    t = n.v ^ p
+    if n.l != none {
+        t += sum_tree(n.l!, p)
+    }
+    if n.r != none {
+        t += sum_tree(n.r!, p)
+    }
+    return t
+}
+
+pool: [TNode] = []
+root = build(pool, DEPTH, 12345)
+total = 0
+for p in 0..PASSES {
+    total += sum_tree(root, p)
+}
+print(len(pool))
+print(total)

@@ -10,7 +10,7 @@ What Kode runs on, what each platform needs, and how each claim was checked.
 | macOS 14+ | arm64 | **supported** | native, macOS 27.2 arm64 (M-series), Apple clang 21.0.0 |
 | Linux (glibc) | arm64 | **supported** | native, Docker on the same arm64 host, Debian clang 19.1.7 |
 | Linux (glibc) | x86-64 | **supported** | native in CI (`test (linux-x86_64)`); by hand only **emulated** (Docker Desktop + Rosetta on arm64), Debian clang 19.1.7 |
-| Windows | x86-64 | **preview** | CI builds, tests and publishes an archive; a source build passed the full suite by hand on Windows 11, the published archive has not been run by hand |
+| Windows | x86-64 | **preview** | CI builds, tests and publishes an archive; a source build passed the full suite by hand on Windows 11; `Kode-Setup.exe` installed, `kode doctor` passed and a hello build/run worked by hand on Windows 11; uninstall and the PowerShell installers are not recorded yet |
 | WASI preview 1 | wasm32 | **preview** | `print("hello wasm")` built with clang + rust-lld and run under Node 24 WASI on macOS arm64; scalar printing and checked `int` arithmetic only (ADR 0064) |
 
 "Emulated" means the compiler and every test ran inside a Linux x86-64 container
@@ -134,9 +134,11 @@ installs. `gcc` (or another `cc`) is needed for linking only.
 Windows is a preview target: the compiler builds and links through MinGW-w64, and
 every release publishes a Windows archive. It has built, linked and run programs
 on GitHub's `windows-latest` runner, and a source build has passed the full suite
-on a user's Windows 11 machine. The published archive has not been run by hand, and the
-standalone Windows SDK does not link with TLS yet (see `docs/guides/toolchain.md`).
-Follow `docs/reference/windows.md`:
+on a user's Windows 11 machine. `Kode-Setup.exe` from a published release has
+installed Kode, passed `kode doctor` and built and run a hello program by hand on
+Windows 11, but uninstall, the PowerShell installers and the rest of the checklist
+have not been recorded, and the standalone Windows SDK does not link with TLS yet
+(see `docs/guides/toolchain.md`). Follow `docs/reference/windows.md`:
 
 ```powershell
 winget install BrechtSanders.WinLibs.POSIX.UCRT   # gcc + linker
@@ -202,9 +204,7 @@ arm64 Linux gate has to run on a self-hosted arm64 runner instead.
   LSP end-to-end test interpolated a `C:\...` path into hand-built JSON, so the
   `didOpen` request was unparseable and the server (correctly) published no
   diagnostics. Clang now targets `x86_64-w64-mingw32`, every command runs on a
-  64 MB thread, and the harness sends a `/`-separated URI. The job is green on
-  the latest release commit; Windows stays in preview because no one has run a
-  released binary by hand on a Windows machine.
+  64 MB thread, and the harness sends a `/`-separated URI. The job is green on the latest release commit; Windows stays in preview because the full manual checklist is not recorded yet. A published `Kode-Setup.exe` has installed Kode and built and run hello by hand on Windows 11.
 - **Linux x86-64** is validated natively by the CI job `test (linux-x86_64)`.
   The by-hand checks on the development machine ran under Rosetta emulation, so
   local timings from them mean nothing; see above.

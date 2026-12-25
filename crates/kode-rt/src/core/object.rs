@@ -42,6 +42,17 @@ static LIVE: AtomicI64 = AtomicI64::new(0);
 /// Count live objects (only for `KODE_LEAK_CHECK`).
 pub static COUNT_LIVE: AtomicBool = AtomicBool::new(false);
 
+/// Adjust the live-object counter when `KODE_LEAK_CHECK=1`.
+pub fn bump_live(delta: i64) {
+    if COUNT_LIVE.load(Ordering::Relaxed) {
+        if delta >= 0 {
+            LIVE.fetch_add(delta, Ordering::Relaxed);
+        } else {
+            LIVE.fetch_sub(-delta, Ordering::Relaxed);
+        }
+    }
+}
+
 // ---- opt-in cycle collector (ADR 0066) ----
 //
 // Trial deletion over a snapshot of the live class instances. It is OFF by

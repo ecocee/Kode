@@ -1,0 +1,11 @@
+data: [int] = []
+for i in 0..100 {
+    data.add(i % 10)
+}
+total = 0
+for p in 0..4 {
+    for x in data {
+        total += x ^ p
+    }
+}
+print(total)

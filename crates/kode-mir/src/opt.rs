@@ -35,9 +35,464 @@ pub fn optimize(p: &mut MirProgram) {
     }
 
     for f in p.funcs.iter_mut().chain(p.thunks.iter_mut()) {
+        crate::opt_flat::flatten_scalar_class_lists(f);
+        crate::opt_arena::arena_allocate_non_escaping(f);
+        crate::opt_range::elide_list_reduction_overflow(f);
         for _ in 0..3 {
             if !if_convert(f) {
                 break;
+            }
+        }
+        elide_loop_overflow(f);
+        fold_packed_fill_loops(f);
+    }
+}
+
+/// Fold `for i in 0..N { list.add(const_bool) }` on packed `[bool]` lists into
+/// a single `rt::ListFill8(list, N, val)` call (exact allocation + `memset`).
+fn fold_packed_fill_loops(f: &mut MirFunc) {
+    let n_blocks = f.blocks.len();
+    for hdr in 0..n_blocks {
+        let (cond_local, body_bb, exit_bb) = match f.blocks[hdr].term {
+            Terminator::Branch {
+                cond: Operand::Local(c),
+                then_bb,
+                else_bb,
+            } => (c, then_bb, else_bb),
+            _ => continue,
+        };
+        if !matches!(f.blocks[0].term, Terminator::Goto(t) if t == hdr) {
+            continue;
+        }
+        // Match `cond = lt idx, bound`.
+        let mut cmp = None;
+        for inst in &f.blocks[hdr].insts {
+            if let Inst::Assign {
+                dst,
+                rv: Rvalue::Binary(BinOp::Lt, Operand::Local(idx), bound),
+            } = inst
+            {
+                if *dst == cond_local {
+                    cmp = Some((*idx, bound.clone()));
+                }
+            }
+        }
+        let Some((idx, bound_op)) = cmp else {
+            continue;
+        };
+        // `idx` must start at `0` in bb0.
+        let mut idx_is_zero = false;
+        for inst in &f.blocks[0].insts {
+            if let Inst::Assign { dst, rv } = inst {
+                if *dst == idx {
+                    idx_is_zero = matches!(rv, Rvalue::Use(Operand::Int(0)));
+                }
+            }
+        }
+        if !idx_is_zero {
+            continue;
+        }
+        // Match `body_bb -> latch_bb -> hdr`, where latch only does `idx = add idx, 1`.
+        let latch_bb = match f.blocks[body_bb].term {
+            Terminator::Goto(next) if next < n_blocks => next,
+            _ => continue,
+        };
+        if !matches!(f.blocks[latch_bb].term, Terminator::Goto(target) if target == hdr) {
+            continue;
+        }
+        let is_unit_latch = f.blocks[latch_bb].insts.len() == 1
+            && matches!(
+                &f.blocks[latch_bb].insts[0],
+                Inst::Assign {
+                    dst,
+                    rv: Rvalue::Binary(BinOp::Add | BinOp::AddNsw, Operand::Local(l), Operand::Int(1)),
+                } if *dst == idx && *l == idx
+            );
+        if !is_unit_latch {
+            continue;
+        }
+        // Ensure `hdr` has exactly predecessors `{0, latch_bb}`.
+        let header_preds = f
+            .blocks
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| match b.term {
+                Terminator::Goto(t) => t == hdr,
+                Terminator::Branch {
+                    then_bb, else_bb, ..
+                } => then_bb == hdr || else_bb == hdr,
+                _ => false,
+            })
+            .map(|(bi, _)| bi)
+            .collect::<Vec<_>>();
+        if header_preds.len() != 2
+            || !header_preds.contains(&0)
+            || !header_preds.contains(&latch_bb)
+        {
+            continue;
+        }
+        // Match body: optional `tmp = cast BoolToInt const_bool` + `call rt::ListPush8(list, val)`.
+        let (list_op, fill_val) = match f.blocks[body_bb].insts.as_slice() {
+            [Inst::Assign {
+                dst,
+                rv: Rvalue::Cast(CastKind::BoolToInt, Operand::Bool(b)),
+            }, Inst::Call {
+                dst: None,
+                callee: Callee::Rt(RtFn::ListPush8),
+                args,
+            }] if args.len() == 2 && matches!(args[1], Operand::Local(l) if l == *dst) => {
+                (args[0].clone(), i64::from(*b))
+            }
+            [Inst::Call {
+                dst: None,
+                callee: Callee::Rt(RtFn::ListPush8),
+                args,
+            }] if args.len() == 2 => match args[1] {
+                Operand::Int(v) => (args[0].clone(), v),
+                Operand::Bool(b) => (args[0].clone(), i64::from(b)),
+                _ => continue,
+            },
+            _ => continue,
+        };
+        if !matches!(list_op, Operand::Local(_)) {
+            continue;
+        }
+        if matches!(&bound_op, Operand::Local(bl) if *bl == idx) {
+            continue;
+        }
+
+        // Replace body with a single `ListFill8(list, bound, val)` and jump to exit.
+        f.blocks[body_bb].insts = vec![Inst::Call {
+            dst: None,
+            callee: Callee::Rt(RtFn::ListFill8),
+            args: vec![list_op, bound_op, Operand::Int(fill_val)],
+        }];
+        f.blocks[body_bb].term = Terminator::Goto(exit_bb);
+    }
+}
+
+/// Prove simple counted `for`/`while` loops cannot overflow using `i128`
+/// interval arithmetic and rewrite `Add`/`Sub`/`Mul` to `AddNsw`/`SubNsw`/`MulNsw`.
+fn elide_loop_overflow(f: &mut MirFunc) {
+    let n_blocks = f.blocks.len();
+    let i64_min = i64::MIN as i128;
+    let i64_max = i64::MAX as i128;
+    let fits_i64 = |lo: i128, hi: i128| lo >= i64_min && hi <= i64_max;
+
+    // Count all assignments per local to identify constants and single-step counters.
+    let mut assign_count: HashMap<LocalId, usize> = HashMap::new();
+    let mut last_const_before_loop: HashMap<LocalId, i64> = HashMap::new();
+    for b in &f.blocks {
+        for inst in &b.insts {
+            if let Inst::Assign { dst, .. } = inst {
+                *assign_count.entry(*dst).or_default() += 1;
+            } else if let Inst::Call { dst: Some(dst), .. }
+            | Inst::CallIndirect { dst: Some(dst), .. }
+            | Inst::Load { dst, .. } = inst
+            {
+                *assign_count.entry(*dst).or_default() += 1;
+            }
+        }
+    }
+
+    // Track constant assignments in entry block (bb0) for loop inits and bounds.
+    if let Some(entry) = f.blocks.first() {
+        for inst in &entry.insts {
+            if let Inst::Assign {
+                dst,
+                rv: Rvalue::Use(Operand::Int(v)),
+            } = inst
+            {
+                last_const_before_loop.insert(*dst, *v);
+            }
+        }
+    }
+
+    let resolve_const = |op: &Operand, consts: &HashMap<LocalId, i64>| -> Option<i128> {
+        match op {
+            Operand::Int(v) => Some(*v as i128),
+            Operand::Local(l) => consts.get(l).map(|v| *v as i128),
+            _ => None,
+        }
+    };
+
+    for hdr in 0..n_blocks {
+        let (cond_local, body_bb) = match f.blocks[hdr].term {
+            Terminator::Branch {
+                cond: Operand::Local(c),
+                then_bb,
+                ..
+            } => (c, then_bb),
+            _ => continue,
+        };
+
+        // Match header comparison: `cond = lt/le idx, bound`.
+        let mut cmp = None;
+        for inst in &f.blocks[hdr].insts {
+            if let Inst::Assign {
+                dst,
+                rv: Rvalue::Binary(op @ (BinOp::Lt | BinOp::Le), Operand::Local(idx), bound),
+            } = inst
+            {
+                if *dst == cond_local {
+                    cmp = Some((*op, *idx, bound.clone()));
+                }
+            }
+        }
+        let Some((cmp_op, idx, bound_op)) = cmp else {
+            continue;
+        };
+        if f.locals.get(idx).map(|l| l.ty) != Some(Ty::Int) {
+            continue;
+        }
+        let Some(&init_val) = last_const_before_loop.get(&idx) else {
+            continue;
+        };
+        let Some(bound_val) = resolve_const(&bound_op, &last_const_before_loop) else {
+            continue;
+        };
+        if let Operand::Local(bl) = bound_op {
+            if assign_count.get(&bl).copied().unwrap_or(0) > 2 {
+                continue;
+            }
+        }
+        let lo = init_val as i128;
+        let hi_incl = if cmp_op == BinOp::Lt {
+            bound_val.checked_sub(1)
+        } else {
+            Some(bound_val)
+        };
+        let Some(hi_incl) = hi_incl else { continue };
+        if lo > hi_incl || !fits_i64(lo, hi_incl) {
+            continue;
+        }
+
+        // Only handle simple single-body -> single-latch -> header loops.
+        let latch_bb = match f.blocks[body_bb].term {
+            Terminator::Goto(next) if next < n_blocks => next,
+            _ => continue,
+        };
+        if !matches!(f.blocks[latch_bb].term, Terminator::Goto(target) if target == hdr) {
+            continue;
+        }
+        if f.blocks[body_bb]
+            .insts
+            .iter()
+            .any(|i| matches!(i, Inst::Assign { dst, .. } if *dst == idx))
+        {
+            continue;
+        }
+
+        // Soundness guard: only transform loops entered directly from bb0
+        // with exactly two predecessors (bb0 and latch_bb).
+        if !matches!(f.blocks[0].term, Terminator::Goto(t) if t == hdr) {
+            continue;
+        }
+        let header_preds = f
+            .blocks
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| match b.term {
+                Terminator::Goto(t) => t == hdr,
+                Terminator::Branch {
+                    then_bb, else_bb, ..
+                } => then_bb == hdr || else_bb == hdr,
+                _ => false,
+            })
+            .map(|(bi, _)| bi)
+            .collect::<Vec<_>>();
+        if header_preds.len() != 2
+            || !header_preds.contains(&0)
+            || !header_preds.contains(&latch_bb)
+        {
+            continue;
+        }
+
+        // Find unique positive constant step `idx = add idx, step` in latch block.
+        let mut step_info = None;
+        for (ii, inst) in f.blocks[latch_bb].insts.iter().enumerate() {
+            if let Inst::Assign {
+                dst,
+                rv: Rvalue::Binary(BinOp::Add, Operand::Local(l), Operand::Int(step)),
+            } = inst
+            {
+                if *dst == idx && *l == idx && *step > 0 {
+                    step_info = Some((ii, *step as i128));
+                }
+            }
+        }
+        let Some((step_idx, step)) = step_info else {
+            continue;
+        };
+        // Ensure `idx` is not mutated anywhere else in latch or header.
+        let other_idx_writes = f.blocks[latch_bb]
+            .insts
+            .iter()
+            .enumerate()
+            .any(|(ii, inst)| {
+                ii != step_idx && matches!(inst, Inst::Assign { dst, .. } if *dst == idx)
+            })
+            || f.blocks[hdr]
+                .insts
+                .iter()
+                .any(|inst| matches!(inst, Inst::Assign { dst, .. } if *dst == idx));
+        if other_idx_writes {
+            continue;
+        }
+        // Only apply when `idx` has no writes outside entry + latch.
+        let body_or_other_writes = f.blocks.iter().enumerate().any(|(bi, b)| {
+            bi != 0
+                && bi != latch_bb
+                && b.insts.iter().any(|inst| match inst {
+                    Inst::Assign { dst, .. }
+                    | Inst::Load { dst, .. }
+                    | Inst::Call { dst: Some(dst), .. }
+                    | Inst::CallIndirect { dst: Some(dst), .. } => *dst == idx,
+                    _ => false,
+                })
+        });
+        if body_or_other_writes {
+            continue;
+        }
+
+        if fits_i64(lo + step, hi_incl + step) {
+            if let Inst::Assign {
+                rv: Rvalue::Binary(op, _, _),
+                ..
+            } = &mut f.blocks[latch_bb].insts[step_idx]
+            {
+                *op = BinOp::AddNsw;
+            }
+        }
+
+        let trips = (hi_incl - lo) / step + 1;
+        let mut ranges: HashMap<LocalId, (i128, i128)> = HashMap::new();
+        ranges.insert(idx, (lo, hi_incl));
+
+        let range_of =
+            |o: &Operand, env: &HashMap<LocalId, (i128, i128)>| -> Option<(i128, i128)> {
+                match o {
+                    Operand::Int(v) => Some((*v as i128, *v as i128)),
+                    Operand::Local(l) => env.get(l).copied(),
+                    _ => None,
+                }
+            };
+
+        // Pass over body instructions in order to prove pure arithmetic and accumulators.
+        let body_len = f.blocks[body_bb].insts.len();
+        for ii in 0..body_len {
+            let inst_clone = f.blocks[body_bb].insts[ii].clone();
+            match inst_clone {
+                Inst::Assign {
+                    dst,
+                    rv: Rvalue::Binary(op @ (BinOp::Add | BinOp::Sub | BinOp::Mul), a, b),
+                } => {
+                    let (ra, rb) = match (range_of(&a, &ranges), range_of(&b, &ranges)) {
+                        (Some(ra), Some(rb)) => (ra, rb),
+                        // Simple accumulator: `tmp = add acc, x; acc = tmp`.
+                        _ if op == BinOp::Add => {
+                            if let (Operand::Local(acc), Some((xmin, xmax))) =
+                                (&a, range_of(&b, &ranges))
+                            {
+                                if let Some(&c0) = last_const_before_loop.get(acc) {
+                                    let is_acc_copy = matches!(
+                                        f.blocks[body_bb].insts.get(ii + 1),
+                                        Some(Inst::Assign {
+                                            dst: next_dst,
+                                            rv: Rvalue::Use(Operand::Local(src)),
+                                        }) if *next_dst == *acc && *src == dst
+                                    );
+                                    let single_acc_update = is_acc_copy
+                                        && f.blocks[body_bb].insts.iter().enumerate().all(
+                                            |(k, ins)| {
+                                                k == ii + 1
+                                                    || !matches!(
+                                                        ins,
+                                                        Inst::Assign { dst: d, .. } if *d == *acc
+                                                    )
+                                            },
+                                        )
+                                        && f.blocks[latch_bb].insts.iter().all(|ins| {
+                                            !matches!(ins, Inst::Assign { dst: d, .. } if *d == *acc)
+                                        });
+                                    if single_acc_update {
+                                        let lo_acc =
+                                            (c0 as i128).saturating_add(trips.saturating_mul(xmin));
+                                        let hi_acc =
+                                            (c0 as i128).saturating_add(trips.saturating_mul(xmax));
+                                        if fits_i64(lo_acc, hi_acc) {
+                                            if let Inst::Assign {
+                                                rv: Rvalue::Binary(op_mut, _, _),
+                                                ..
+                                            } = &mut f.blocks[body_bb].insts[ii]
+                                            {
+                                                *op_mut = BinOp::AddNsw;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            continue;
+                        }
+                        _ => continue,
+                    };
+
+                    let (rlo, rhi, nsw_op) = match op {
+                        BinOp::Add => (ra.0 + rb.0, ra.1 + rb.1, BinOp::AddNsw),
+                        BinOp::Sub => (ra.0 - rb.1, ra.1 - rb.0, BinOp::SubNsw),
+                        BinOp::Mul => {
+                            let p1 = ra.0 * rb.0;
+                            let p2 = ra.0 * rb.1;
+                            let p3 = ra.1 * rb.0;
+                            let p4 = ra.1 * rb.1;
+                            (
+                                p1.min(p2).min(p3).min(p4),
+                                p1.max(p2).max(p3).max(p4),
+                                BinOp::MulNsw,
+                            )
+                        }
+                        _ => unreachable!(),
+                    };
+
+                    if fits_i64(rlo, rhi) {
+                        if let Inst::Assign {
+                            rv: Rvalue::Binary(op_mut, _, _),
+                            ..
+                        } = &mut f.blocks[body_bb].insts[ii]
+                        {
+                            *op_mut = nsw_op;
+                        }
+                        ranges.insert(dst, (rlo, rhi));
+                    }
+                }
+                Inst::Assign {
+                    dst,
+                    rv: Rvalue::Binary(BinOp::Rem, a, Operand::Int(d)),
+                } if d > 0 => {
+                    let d = d as i128;
+                    let r = match range_of(&a, &ranges) {
+                        Some((alo, _)) if alo >= 0 => (0, d - 1),
+                        _ => (-(d - 1), d - 1),
+                    };
+                    ranges.insert(dst, r);
+                }
+                Inst::Assign {
+                    dst,
+                    rv: Rvalue::Use(op),
+                } => {
+                    if let Some(r) = range_of(&op, &ranges) {
+                        ranges.insert(dst, r);
+                    }
+                }
+                _ => {
+                    if let Inst::Assign { dst, .. }
+                    | Inst::Load { dst, .. }
+                    | Inst::Call { dst: Some(dst), .. }
+                    | Inst::CallIndirect { dst: Some(dst), .. } = inst_clone
+                    {
+                        ranges.remove(&dst);
+                    }
+                }
             }
         }
     }
