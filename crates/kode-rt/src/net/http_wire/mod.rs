@@ -225,6 +225,4 @@ mod tests_epoll;
 pub(crate) use codec::{read_request, write_response};
 #[cfg(test)]
 pub(crate) use stream::serve_stream;
-#[cfg(all(test, target_os = "linux"))]
-pub(crate) use stream::tls_event_loop_with_cap;
 pub(crate) use stream::{serve_connection, tls_event_loop};
