@@ -235,6 +235,10 @@ list_slice.kode	an index on a value this slice cannot type
 list_slice.kode	a list whose elements this slice cannot type
 list_slice.kode	a statement that is not a call
 list_slice.kode	a method call `len` on a value this slice cannot type
+list_sort_cmp.kode	a method call `len` on a value this slice cannot type
+list_sort_cmp.kode	a list whose elements this slice cannot type
+list_sort_cmp.kode	a statement that is not a call
+list_sort_cmp.kode	a `for` over a value this slice cannot type
 lists.kode	a statement that is not a call
 lists.kode	a method call `len` on a value this slice cannot type
 lists.kode	an assignment to something other than a name

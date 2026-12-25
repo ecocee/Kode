@@ -49,7 +49,7 @@ allocated stops with a runtime error.
 
 | Lists and maps | |
 |---|---|
-| `xs.sort()` | for `[int]`, `[float]`, `[string]`, `[bool]` |
+| `xs.sort()` `xs.sort(cmp)` | in-place sort; zero-arg for `[int]`, `[float]`, `[string]`, `[bool]`; `cmp: fn(T, T) -> int` (`< 0` puts `a` first, stable) for any `[T]` |
 | `xs.pop()` `xs.clear()` `xs.reverse()` | |
 | `xs.contains(v)` `xs.index_of(v)` | for `[int]`, `[float]`, `[string]`, `[bool]`; `index_of` is -1 when missing |
 | `xs.insert(i, v)` `xs.remove_at(i)` | raise an error when the index is out of range |
