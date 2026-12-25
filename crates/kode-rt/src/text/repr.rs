@@ -86,7 +86,9 @@ fn parse(d: &[u8], i: &mut usize) -> Option<Desc> {
 /// otherwise make the output ambiguous.
 unsafe fn quoted(out: &mut String, p: *const Header) {
     out.push('"');
-    for ch in String::from_utf8_lossy(bytes(p)).chars() {
+    // SAFETY: caller guarantees `p` points to a valid Kode string.
+    let raw = unsafe { bytes(p) };
+    for ch in String::from_utf8_lossy(raw).chars() {
         match ch {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
@@ -104,7 +106,10 @@ unsafe fn write(out: &mut String, raw: u64, d: &Desc) {
         Desc::Int => out.push_str(&(raw as i64).to_string()),
         Desc::Float => out.push_str(&format_float(f64::from_bits(raw))),
         Desc::Bool => out.push_str(if raw != 0 { "true" } else { "false" }),
-        Desc::Str => quoted(out, raw as *const Header),
+        Desc::Str => {
+            // SAFETY: `d` guarantees `raw` is a valid string pointer.
+            unsafe { quoted(out, raw as *const Header) };
+        }
         Desc::OptInt | Desc::OptFloat | Desc::OptBool => {
             // Single optional scalar value: raw is the value; flag unknown here.
             // These only reach repr as list elements, handled by WidePair above.
@@ -112,13 +117,16 @@ unsafe fn write(out: &mut String, raw: u64, d: &Desc) {
         }
         Desc::List(inner) => {
             out.push('[');
-            match items_for_repr(raw as *const Header) {
+            // SAFETY: `d` guarantees `raw` is a valid list pointer.
+            let items = unsafe { items_for_repr(raw as *const Header) };
+            match items {
                 Items::Wide(items) => {
                     for (i, item) in items.iter().enumerate() {
                         if i > 0 {
                             out.push_str(", ");
                         }
-                        write(out, *item, inner);
+                        // SAFETY: each element matches `inner`.
+                        unsafe { write(out, *item, inner) };
                     }
                 }
                 Items::Packed(items) => {
@@ -126,7 +134,8 @@ unsafe fn write(out: &mut String, raw: u64, d: &Desc) {
                         if i > 0 {
                             out.push_str(", ");
                         }
-                        write(out, *item as u64, inner);
+                        // SAFETY: each packed element matches `inner`.
+                        unsafe { write(out, *item as u64, inner) };
                     }
                 }
                 Items::WidePair(items) => {
@@ -158,7 +167,8 @@ unsafe fn write(out: &mut String, raw: u64, d: &Desc) {
                                     out.push_str(if value != 0 { "true" } else { "false" });
                                 }
                             }
-                            _ => write(out, value, inner),
+                            // SAFETY: fallback element matches `inner`.
+                            _ => unsafe { write(out, value, inner) },
                         }
                     }
                 }
@@ -167,13 +177,18 @@ unsafe fn write(out: &mut String, raw: u64, d: &Desc) {
         }
         Desc::Map(inner) => {
             out.push('{');
-            for (i, (key, val)) in map::entries(raw as *const Header).into_iter().enumerate() {
+            // SAFETY: `d` guarantees `raw` is a valid map pointer.
+            let entries = unsafe { map::entries(raw as *const Header) };
+            for (i, (key, val)) in entries.into_iter().enumerate() {
                 if i > 0 {
                     out.push_str(", ");
                 }
-                quoted(out, key);
-                out.push_str(": ");
-                write(out, val, inner);
+                // SAFETY: map keys are valid strings and values match `inner`.
+                unsafe {
+                    quoted(out, key);
+                    out.push_str(": ");
+                    write(out, val, inner);
+                }
             }
             out.push('}');
         }
@@ -186,11 +201,15 @@ unsafe fn write(out: &mut String, raw: u64, d: &Desc) {
 /// `v` must be a valid list or map matching `desc`, and `desc` a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_repr(v: *const Header, desc: *const Header) -> *mut Header {
-    let raw = bytes(desc);
+    // SAFETY: caller guarantees `desc` is a valid string and `v` matches `desc`.
+    let raw = unsafe { bytes(desc) };
     let mut at = 0;
     let mut out = String::new();
     match parse(raw, &mut at) {
-        Some(d) => write(&mut out, v as u64, &d),
+        Some(d) => {
+            // SAFETY: `v` matches parsed descriptor `d`.
+            unsafe { write(&mut out, v as u64, &d) };
+        }
         // The compiler builds the descriptor, so this is unreachable in
         // practice; print something usable instead of crashing.
         None => out.push_str("<unprintable>"),

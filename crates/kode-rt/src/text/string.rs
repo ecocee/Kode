@@ -23,21 +23,25 @@ const _: () = {
 };
 
 unsafe fn len_of(p: *const Header) -> usize {
-    *((p as *const i64).add(2)) as usize
+    // SAFETY: `p` points to a valid `STR` object with length at offset 16.
+    unsafe { *((p as *const i64).add(2)) as usize }
 }
 
 unsafe fn data(p: *const Header) -> *mut u8 {
-    (p as *mut u8).add(HEADER)
+    // SAFETY: `p` points to a valid `STR` object whose payload starts at `HEADER`.
+    unsafe { (p as *mut u8).add(HEADER) }
 }
 
 /// # Safety
 /// `p` must point to a valid string.
 pub unsafe fn bytes<'a>(p: *const Header) -> &'a [u8] {
-    std::slice::from_raw_parts(data(p), len_of(p))
+    // SAFETY: `p` is a valid string with `len_of(p)` initialized bytes at `data(p)`.
+    unsafe { std::slice::from_raw_parts(data(p), len_of(p)) }
 }
 
 pub unsafe fn drop_str(p: *mut Header) {
-    free_object(p, HEADER + len_of(p));
+    // SAFETY: `p` is being dropped uniquely; `HEADER + len_of(p)` is its allocation size.
+    unsafe { free_object(p, HEADER + len_of(p)) };
 }
 
 pub fn from_bytes(b: &[u8]) -> *mut Header {
@@ -101,19 +105,23 @@ pub fn from_external(b: &[u8]) -> *mut Header {
 /// Both pointers must be valid strings.
 #[no_mangle]
 pub unsafe extern "C" fn kode_str_concat(a: *const Header, b: *const Header) -> *mut Header {
-    let (x, y) = (bytes(a), bytes(b));
-    let p = alloc_object(HEADER + x.len() + y.len(), STR);
-    *((p as *mut i64).add(2)) = (x.len() + y.len()) as i64;
-    std::ptr::copy_nonoverlapping(x.as_ptr(), data(p), x.len());
-    std::ptr::copy_nonoverlapping(y.as_ptr(), data(p).add(x.len()), y.len());
-    p
+    // SAFETY: caller guarantees `a` and `b` are valid strings; new allocation has `x.len() + y.len()` bytes.
+    unsafe {
+        let (x, y) = (bytes(a), bytes(b));
+        let p = alloc_object(HEADER + x.len() + y.len(), STR);
+        *((p as *mut i64).add(2)) = (x.len() + y.len()) as i64;
+        std::ptr::copy_nonoverlapping(x.as_ptr(), data(p), x.len());
+        std::ptr::copy_nonoverlapping(y.as_ptr(), data(p).add(x.len()), y.len());
+        p
+    }
 }
 
 /// # Safety
 /// Both pointers must be valid strings.
 #[no_mangle]
 pub unsafe extern "C" fn kode_str_eq(a: *const Header, b: *const Header) -> i64 {
-    (bytes(a) == bytes(b)) as i64
+    // SAFETY: caller guarantees `a` and `b` are valid strings.
+    unsafe { (bytes(a) == bytes(b)) as i64 }
 }
 
 /// Length in characters (not bytes).
@@ -122,7 +130,8 @@ pub unsafe extern "C" fn kode_str_eq(a: *const Header, b: *const Header) -> i64 
 /// `a` must be a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_str_len(a: *const Header) -> i64 {
-    std::str::from_utf8_unchecked(bytes(a)).chars().count() as i64
+    // SAFETY: caller guarantees `a` is a valid UTF-8 Kode string.
+    unsafe { std::str::from_utf8_unchecked(bytes(a)).chars().count() as i64 }
 }
 
 #[no_mangle]
@@ -153,12 +162,15 @@ pub fn format_float(v: f64) -> String {
 /// `s` must be a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_str_lines(s: *const Header) -> *mut Header {
-    let text = std::str::from_utf8_unchecked(bytes(s));
-    let list = crate::collections::list::kode_list_new(1);
-    for line in text.lines() {
-        crate::collections::list::kode_list_push(list, from_bytes(line.as_bytes()) as i64);
+    // SAFETY: caller guarantees `s` is a valid UTF-8 string; `list` holds newly allocated strings.
+    unsafe {
+        let text = std::str::from_utf8_unchecked(bytes(s));
+        let list = crate::collections::list::kode_list_new(1);
+        for line in text.lines() {
+            crate::collections::list::kode_list_push(list, from_bytes(line.as_bytes()) as i64);
+        }
+        list
     }
-    list
 }
 
 /// One character (not byte) of the string, or a catchable error.
@@ -188,7 +200,8 @@ fn empty() -> *mut Header {
 /// `s` must be a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_str_char_at(s: *const Header, idx: i64) -> *mut Header {
-    let text = std::str::from_utf8_unchecked(bytes(s));
+    // SAFETY: caller guarantees `s` is a valid UTF-8 Kode string.
+    let text = unsafe { std::str::from_utf8_unchecked(bytes(s)) };
     let n = text.chars().count() as i64;
     if idx < 0 || idx >= n {
         crate::core::error::throw_msg(&format!("string index {idx} is out of range (length {n})"));
@@ -203,7 +216,8 @@ pub unsafe extern "C" fn kode_str_char_at(s: *const Header, idx: i64) -> *mut He
 /// `s` must be a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_str_is_empty(s: *const Header) -> i64 {
-    bytes(s).is_empty() as i64
+    // SAFETY: caller guarantees `s` is a valid string.
+    unsafe { bytes(s).is_empty() as i64 }
 }
 
 /// Non-overlapping occurrences of `sub`.
@@ -212,7 +226,8 @@ pub unsafe extern "C" fn kode_str_is_empty(s: *const Header) -> i64 {
 /// Both pointers must be valid strings.
 #[no_mangle]
 pub unsafe extern "C" fn kode_str_count(s: *const Header, sub: *const Header) -> i64 {
-    let (hay, needle) = (bytes(s), bytes(sub));
+    // SAFETY: caller guarantees `s` and `sub` are valid strings.
+    let (hay, needle) = unsafe { (bytes(s), bytes(sub)) };
     if needle.is_empty() {
         return 0;
     }
