@@ -78,6 +78,10 @@ pub enum Rvalue {
     Use(Operand),
     Unary(UnOp, Operand),
     Binary(BinOp, Operand, Operand),
+    /// Wrapping `add`/`sub`/`mul` for speculative execution of a checked arm.
+    Wrapping(BinOp, Operand, Operand),
+    /// True when the wrapping `add`/`sub`/`mul` overflowed.
+    Overflow(BinOp, Operand, Operand),
     Cast(CastKind, Operand),
     /// `cond ? a : b` without a branch.
     Select(Operand, Operand, Operand),
@@ -139,6 +143,7 @@ pub enum RtFn {
     ListSliceWide,
     MapNew,
     MapSet,
+    MapSetOwned,
     MapGet,
     MapHas,
     MapLen,
@@ -379,6 +384,7 @@ impl RtFn {
             | Self::ListPushWide
             | Self::ListFill8
             | Self::MapSet
+            | Self::MapSetOwned
             | Self::MapGet
             | Self::ListOob
             | Self::ChanSend
@@ -412,6 +418,7 @@ impl RtFn {
                 | Self::ListSet8
                 | Self::ListSetWide
                 | Self::MapSet
+                | Self::MapSetOwned
                 | Self::ErrThrow
                 | Self::Uncaught
                 | Self::UnwrapFail

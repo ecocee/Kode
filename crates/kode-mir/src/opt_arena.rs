@@ -269,7 +269,9 @@ fn inst_mentions_any(inst: &Inst, set: &HashSet<LocalId>) -> bool {
     match inst {
         Inst::Assign { rv, .. } => match rv {
             Rvalue::Use(a) | Rvalue::Unary(_, a) | Rvalue::Cast(_, a) => has(a),
-            Rvalue::Binary(_, a, b) => has(a) || has(b),
+            Rvalue::Binary(_, a, b) | Rvalue::Wrapping(_, a, b) | Rvalue::Overflow(_, a, b) => {
+                has(a) || has(b)
+            }
             Rvalue::Select(c, a, b) => has(c) || has(a) || has(b),
         },
         Inst::Call { args, .. } => args.iter().any(has),

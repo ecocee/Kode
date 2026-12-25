@@ -211,18 +211,30 @@ impl<'a> Lowerer<'a> {
         for (k, v) in pairs {
             let kv = self.expr(k);
             let vv = self.expr(v);
+            let owned_key = kv.owned;
+            let key_op = if owned_key {
+                self.own(kv)
+            } else {
+                let op = kv.op.clone();
+                self.release_if_owned(kv);
+                op
+            };
             let op = if self.mty(el) == Ty::Ref {
                 self.own(vv)
             } else {
                 vv.op
             };
             let raw = self.raw_value(op, el);
+            let rt = if owned_key {
+                RtFn::MapSetOwned
+            } else {
+                RtFn::MapSet
+            };
             self.emit(Inst::Call {
                 dst: None,
-                callee: Callee::Rt(RtFn::MapSet),
-                args: vec![Operand::Local(t), kv.op.clone(), raw],
+                callee: Callee::Rt(rt),
+                args: vec![Operand::Local(t), key_op, raw],
             });
-            self.release_if_owned(kv);
         }
         mv
     }
