@@ -1,0 +1,36 @@
+// Memory safety/allocation: lists, classes, strings, bytes and StringBuilder
+// must stay leak-free under KODE_LEAK_CHECK=1.
+class Node {
+    v: int
+    next: Node? = none
+}
+
+nodes: [Node] = []
+i = 0
+while i < 2000 {
+    nodes.add(Node(v: i))
+    i += 1
+}
+i = 1
+while i < len(nodes) {
+    nodes[i].next = nodes[i - 1]
+    i += 1
+}
+sb = StringBuilder()
+for j in 0..200 {
+    sb.push("item${j} ")
+}
+text = sb.build()
+parts = text.split(" ")
+b = bytes(128)
+for j in 0..128 {
+    b.set(j, j % 251)
+}
+total = 0
+nodes2: [Node] = []
+for n in nodes {
+    nodes2.add(n)
+    total += n.v
+}
+b2 = b
+print(len(nodes2), len(parts), b2.get(127), total)

@@ -12,7 +12,7 @@
     "Run-pass / compile-fail programs": "80 / 136",
     "Run-pass programs the self-hosted walk lowers end to end": "8 / 80 (72 recorded as out of scope)",
     "Error codes": "106, the same set in the compiler and in `docs/reference/errors/index.md`",
-    "Architecture decisions": "67",
+    "Architecture decisions": "68",
     "Spec chapters": "13"
   },
   "implemented": [
