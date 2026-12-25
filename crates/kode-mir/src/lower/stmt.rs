@@ -370,8 +370,17 @@ impl<'a> Lowerer<'a> {
                     _ => unreachable!("checked: a list or map"),
                 };
                 let is_wide = wide_opt(el);
-                let args = if matches!(ot, Type::Map(_)) {
-                    vec![ov.op.clone(), iv.op.clone(), {
+                let is_map = matches!(ot, Type::Map(_));
+                let args = if is_map {
+                    let owned_key = iv.owned;
+                    let key_op = if owned_key {
+                        self.own(iv.clone())
+                    } else {
+                        let op = iv.op.clone();
+                        self.release_if_owned(iv.clone());
+                        op
+                    };
+                    vec![ov.op.clone(), key_op, {
                         let op = if self.mty(el) == Ty::Ref {
                             self.own(v)
                         } else {
@@ -404,12 +413,19 @@ impl<'a> Lowerer<'a> {
                     let raw = self.raw_value(op, el);
                     vec![ov.op.clone(), iv.op.clone(), raw, line]
                 };
+                let rt = if is_map && iv.owned {
+                    RtFn::MapSetOwned
+                } else {
+                    rt
+                };
                 self.emit(Inst::Call {
                     dst: None,
                     callee: Callee::Rt(rt),
                     args,
                 });
-                self.release_if_owned(iv);
+                if !is_map {
+                    self.release_if_owned(iv);
+                }
                 self.release_if_owned(ov);
             }
             Target::Field { obj, name, .. } => {

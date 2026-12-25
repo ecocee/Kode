@@ -26,7 +26,7 @@ fn inst_uses(inst: &Inst, out: &mut Vec<LocalId>) {
     match inst {
         Inst::Assign { rv, .. } => match rv {
             Rvalue::Use(a) | Rvalue::Unary(_, a) | Rvalue::Cast(_, a) => push_op(a, out),
-            Rvalue::Binary(_, a, b) => {
+            Rvalue::Binary(_, a, b) | Rvalue::Wrapping(_, a, b) | Rvalue::Overflow(_, a, b) => {
                 push_op(a, out);
                 push_op(b, out);
             }

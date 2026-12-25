@@ -26,6 +26,10 @@ pub const LIST_LEN_OFFSET: u64 = 16;
 pub const LIST_CAP_OFFSET: u64 = 24;
 /// Offset of a list's data pointer field in bytes.
 pub const LIST_DATA_OFFSET: u64 = 32;
+/// Offset of a string's byte-length field in bytes.
+pub const STR_LEN_OFFSET: u64 = 16;
+/// Offset of a string's first data byte in bytes.
+pub const STR_DATA_OFFSET: u64 = 24;
 
 /// Revision of the tag's own key set. Bump it when the keys change, even if no
 /// offset does.
@@ -572,6 +576,7 @@ mod tests {
         assert_eq!(LIST_LEN_OFFSET, 16);
         assert_eq!(LIST_CAP_OFFSET, 24);
         assert_eq!(LIST_DATA_OFFSET, 32);
+        assert_eq!((STR_LEN_OFFSET, STR_DATA_OFFSET), (16, 24));
         assert_eq!(OBJECT_RC_OFFSET, 0);
         assert_eq!(OBJECT_KIND_OFFSET, 8);
         assert_eq!(OBJECT_REFMASK_OFFSET, 16);
@@ -714,6 +719,7 @@ mod tests {
             (LIST_LEN_OFFSET, LIST_CAP_OFFSET, LIST_DATA_OFFSET),
             (16, 24, 32)
         );
+        assert_eq!((STR_LEN_OFFSET, STR_DATA_OFFSET), (16, 24));
         assert_eq!(RUNTIME_ABI, "0006");
     }
 }
