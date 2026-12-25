@@ -1,5 +1,5 @@
 #[cfg(target_os = "linux")]
-use std::io::BufReader;
+use std::io::{BufRead, BufReader};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
