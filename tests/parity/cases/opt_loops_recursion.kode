@@ -1,0 +1,29 @@
+// Compiler optimization correctness: loops, recursion and class fields must
+// give the same result with --opt=none, --debug and --release.
+class Node {
+    v: int
+    next: Node? = none
+}
+
+fn sum_list(xs: [int], i: int) -> int {
+    if i >= len(xs) {
+        return 0
+    }
+    return xs[i] + sum_list(xs, i + 1)
+}
+
+xs: [int] = []
+for i in 0..300 {
+    xs.add((i * 7) % 101)
+}
+n = Node(v: 5)
+n.next = Node(v: 9)
+total = sum_list(xs, 0)
+p: Node? = n
+steps = 0
+while p != none {
+    total += p.v
+    p = p.next
+    steps += 1
+}
+print(len(xs), total, steps)

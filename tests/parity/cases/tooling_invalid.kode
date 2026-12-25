@@ -1,0 +1,3 @@
+// LSP/developer tooling: invalid source for structured diagnostics.
+x = 1 + "a"
+print(missing)
