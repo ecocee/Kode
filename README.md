@@ -135,6 +135,26 @@ See [docs/STATUS.md](docs/STATUS.md) for the full feature matrix and [CHANGELOG.
 - **Community:** [GitHub Discussions](https://github.com/ecocee/Kode/discussions) · [Issues](https://github.com/ecocee/Kode/issues) · [Contributing](CONTRIBUTING.md) (`git commit -s` DCO required)
 - **Build from source:** `git clone https://github.com/ecocee/Kode.git && cd Kode && cargo build --release -p kode-cli` (Rust 1.91+, `clang` 15+, C linker)
 
+## History & Use of AI
+
+Kode started in May 2025 as a small language project by Sreeraj V Rajesh
+(`cyberkutti-iedc`). It changed compiler implementations several times. Today it
+is a Rust compiler that emits textual LLVM IR, with a self-hosted front end
+written in Kode. The maintainer is Ecocee, with contributions from Akhil
+Joseph, arun, chaithuraj and others; see the git history for the full record.
+
+AI coding assistants helped with parts of the compiler, tests, benchmarks,
+documentation and maintenance. Recent commits and pull requests record Claude
+co-authors and Freebuff assistance where those tools were used. AI-assisted
+changes follow the same rules as human changes: tests, documentation, review
+and DCO sign-off. Language design, the memory model and project direction stay
+with the maintainer.
+
+Kode is an experiment in AI-assisted language work, but it is not an AI-only
+project. People write, review, test and sign every change. AI tools help with
+speed and repetitive work; they do not replace the specification, tests or
+review process.
+
 ## License
 
 [Apache-2.0](LICENSE) · ship [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) when redistributing compiled binaries · see [TRADEMARKS.md](TRADEMARKS.md).
