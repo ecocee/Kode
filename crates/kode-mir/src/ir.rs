@@ -37,6 +37,10 @@ pub enum BinOp {
     Add,
     Sub,
     Mul,
+    /// Proven non-overflowing signed ops emitted by `opt::elide_loop_overflow`.
+    AddNsw,
+    SubNsw,
+    MulNsw,
     Div,
     Rem,
     Eq,
@@ -119,6 +123,7 @@ pub enum RtFn {
     /// The text built so far, as a new string.
     BufferBuild,
     ListPush8,
+    ListFill8,
     ListGet8,
     ListSet8,
     /// A copy of a range of items (`xs[a..b]`).
@@ -144,6 +149,12 @@ pub enum RtFn {
     /// Like `ObjNew`, but records the class id in the object header for
     /// interface dispatch.
     ObjNewClass,
+    /// Scoped bump-pointer arena handle (ADR 0069 Phase 2).
+    ArenaNew,
+    /// Allocate a plain scalar class instance inside an arena.
+    ArenaAllocClass,
+    /// Free all slab chunks owned by an arena handle.
+    ArenaDrop,
     /// The variant tag of an enum object (ADR 0039).
     EnumTag,
     ErrThrow,
@@ -318,7 +329,8 @@ impl RtFn {
             | Self::ErrPending
             | Self::ErrTake
             | Self::Uncaught
-            | Self::ChanNew => 0,
+            | Self::ChanNew
+            | Self::ArenaNew => 0,
             Self::PrintInt
             | Self::PrintFloat
             | Self::PrintBool
@@ -344,7 +356,8 @@ impl RtFn {
             | Self::Exit
             | Self::ChanRecv
             | Self::ChanClose
-            | Self::WeakDrop => 1,
+            | Self::WeakDrop
+            | Self::ArenaDrop => 1,
             Self::StrConcat
             | Self::StrEq
             | Self::Repr
@@ -364,12 +377,13 @@ impl RtFn {
             | Self::ListSlice8
             | Self::ListSliceWide
             | Self::ListPushWide
+            | Self::ListFill8
             | Self::MapSet
             | Self::MapGet
             | Self::ListOob
             | Self::ChanSend
             | Self::WeakSet => 3,
-            Self::ListSetWide => 5,
+            Self::ListSetWide | Self::ArenaAllocClass => 5,
             Self::ListSet | Self::BytesSet | Self::ListSet8 | Self::ObjNewClass => 4,
         }
     }
@@ -394,6 +408,7 @@ impl RtFn {
                 | Self::BufferPush
                 | Self::ListPush8
                 | Self::ListPushWide
+                | Self::ListFill8
                 | Self::ListSet8
                 | Self::ListSetWide
                 | Self::MapSet
@@ -406,6 +421,7 @@ impl RtFn {
                 | Self::ChanClose
                 | Self::WeakSet
                 | Self::WeakDrop
+                | Self::ArenaDrop
         )
     }
 }

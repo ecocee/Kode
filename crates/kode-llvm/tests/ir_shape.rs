@@ -44,10 +44,16 @@ print(total)
 
 #[test]
 fn division_calls_the_checked_helper() {
-    let text = ir("print(7 / 2)\n");
+    let text = ir("d = 2\nprint(7 / d)\n");
     assert!(text.contains("call void @kode_div_zero()"), "{text}");
     assert!(text.contains("sdiv i64"), "{text}");
-    assert!(text.contains("icmp eq i64 2, -1"), "{text}");
+    assert!(text.contains("icmp eq i64"), "{text}");
+    let const_text = ir("print(7 / 2)\n");
+    assert!(const_text.contains("sdiv i64"), "{const_text}");
+    assert!(
+        !const_text.contains("call void @kode_div_zero()"),
+        "{const_text}"
+    );
 }
 
 #[test]

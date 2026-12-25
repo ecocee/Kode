@@ -1,0 +1,12 @@
+// Memory safety/allocation: a strong cycle leaks by default and is reclaimed
+// when KODE_CYCLE_COLLECT=1; adapted from Kode's cycle collector tests.
+class Node {
+    name: string
+    next: Node? = none
+}
+
+a = Node(name: "a")
+b = Node(name: "b")
+a.next = b
+b.next = a
+print(a.name, b.name)

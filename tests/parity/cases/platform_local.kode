@@ -1,0 +1,7 @@
+// Cross-platform group: a small program using paths, strings and channels.
+p = "a/b/c".split("/")
+print(len(p), p[0], p[2])
+ch: Channel<int> = channel()
+send(ch, 9)
+print(recv(ch))
+close(ch)

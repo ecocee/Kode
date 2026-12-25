@@ -123,7 +123,7 @@ tests and an ADR where behavior changes; the list is the order, not a schedule.
 | 9.9 | Generic classes, generic methods, constraints | generic containers cannot be written in Kode | **partial** (ADR 0040): generic functions, classes and methods work; constraints and explicit type arguments remain |
 | 9.10 | Checked arithmetic on `+ - *` | silent wraparound is a correctness bug in a language people trust | **done** (ADR 0009): `+ - *` and unary `-` trap on overflow; `wrapping_*`, `saturating_*`, `checked_*` available |
 | 9.11 | Package registry and publishing | path-only dependencies do not scale past one machine | **partial** (ADR 0059, ADR 0060): path, pinned Git and registry download with checksums and offline cache; publishing remains |
-| 9.12 | Verified Windows release | the CI job exists; a real Windows run must pass before anyone downloads it | |
+| 9.12 | Verified Windows release | the CI job exists; a real Windows run must pass before anyone downloads it | **partial**: a source build and the published `Kode-Setup.exe` passed by hand on Windows 11; uninstall, PowerShell installers and Windows 10 not recorded |
 | 9.13 | LLVM backend, replacing Cranelift | the measured 1.6-2.4x gap against C `-O2` is code quality; Cranelift has no loop optimizer to build on | **done** (ADR 0035, B7): textual LLVM IR from MIR, `clang` builds the object, no `llvm-sys`; LLVM is the only backend since B8; the Cranelift implementation and its crates are gone |
 
 **9.1-9.5 and 9.7 are done; 9.6 and 9.9 are part done.** 9.5 (`weak`

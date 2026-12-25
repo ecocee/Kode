@@ -238,6 +238,29 @@ pub unsafe extern "C" fn kode_list_push8(p: *mut Header, raw: i64) {
     *r.cap() = v.capacity() as i64;
 }
 
+/// Append `count` copies of the low byte of `raw` to a packed `[bool]` list
+/// in one exact allocation + `memset` (`write_bytes`).
+#[no_mangle]
+pub unsafe extern "C" fn kode_list_fill8(p: *mut Header, count: i64, raw: i64) {
+    if count <= 0 {
+        return;
+    }
+    let r = Raw(p);
+    let n = count as usize;
+    let mut v = ManuallyDrop::new(Vec::from_raw_parts(
+        *r.ptr() as *mut u8,
+        *r.len() as usize,
+        *r.cap() as usize,
+    ));
+    v.reserve_exact(n);
+    let old_len = v.len();
+    std::ptr::write_bytes(v.as_mut_ptr().add(old_len), raw as u8, n);
+    v.set_len(old_len + n);
+    *r.ptr() = v.as_mut_ptr() as *mut u64;
+    *r.len() = v.len() as i64;
+    *r.cap() = v.capacity() as i64;
+}
+
 /// # Safety
 /// `p` must be a valid packed list.
 #[no_mangle]

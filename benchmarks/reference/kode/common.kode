@@ -1,0 +1,115 @@
+// Shared helpers for the Reference parity benchmarks in Kode.
+// Kode has signed 64-bit int only, so unsigned 64-bit values are carried as
+// two's-complement bit patterns in int. All operations below are exact modulo
+// 2^64 or exact unsigned reductions, matching Reference's u64 semantics.
+
+pub fn u_lshr(x: int, n: int) -> int {
+    if x >= 0 {
+        return x >> n
+    }
+    // Kode >> is arithmetic (LLVM ashr); clear the replicated sign bits.
+    mask = ((1 << (63 - n)) - 1) * 2 + 1
+    return (x >> n) & mask
+}
+
+pub fn u_shl(x: int, n: int) -> int => wrapping_mul(x, 1 << n)
+
+pub fn u_add(a: int, b: int) -> int => wrapping_add(a, b)
+
+pub fn u_sub(a: int, b: int) -> int => wrapping_sub(a, b)
+
+pub fn u_mul(a: int, b: int) -> int => wrapping_mul(a, b)
+
+pub fn u_neg(a: int) -> int => wrapping_neg(a)
+
+pub fn u_lt(a: int, b: int) -> bool {
+    if a < 0 {
+        if b < 0 {
+            return a < b
+        }
+        return false
+    }
+    if b < 0 {
+        return true
+    }
+    return a < b
+}
+
+pub fn u_ge(a: int, b: int) -> bool => not u_lt(a, b)
+
+pub fn xs_next(x: int) -> int {
+    v = x
+    v = v ^ u_shl(v, 13)
+    v = v ^ u_lshr(v, 7)
+    v = v ^ u_shl(v, 17)
+    return v
+}
+
+// x mod k with x interpreted as unsigned 64-bit, for 0 < k < 2^31.
+pub fn xs_mod(x: int, k: int) -> int {
+    if x >= 0 {
+        return x % k
+    }
+    hi = u_lshr(x, 32) & 0xffffffff
+    lo = x & 0xffffffff
+    return ((hi % k) * (4294967296 % k) + lo) % k
+}
+
+// Unsigned 64-bit division of two bit-pattern ints; divisor must be nonzero.
+pub fn u_div(a: int, b: int) -> int {
+    if a >= 0 and b > 0 {
+        return a / b
+    }
+    q = 0
+    rem = 0
+    bit = wrapping_add(4611686018427387904, 4611686018427387904)
+    i = 0
+    while i < 64 {
+        carry = 0
+        if (a & bit) != 0 {
+            carry = 1
+        }
+        rem = u_add(u_add(rem, rem), carry)
+        if u_ge(rem, b) {
+            rem = u_sub(rem, b)
+            q = q | bit
+        }
+        bit = u_lshr(bit, 1)
+        i += 1
+    }
+    return q
+}
+
+pub fn u64_str(x: int) -> string {
+    lo = x & 0xffffffff
+    hi = u_lshr(x, 32) & 0xffffffff
+    digits: [int] = []
+    if hi == 0 {
+        digits.add(0)
+    } else {
+        while hi > 0 {
+            digits.add(hi % 10)
+            hi = hi / 10
+        }
+    }
+    carry = lo
+    i = 0
+    while i < len(digits) or carry > 0 {
+        cur = carry
+        if i < len(digits) {
+            cur += digits[i] * 4294967296
+            digits[i] = cur % 10
+        } else {
+            digits.add(cur % 10)
+        }
+        carry = cur / 10
+        i += 1
+    }
+    sb = StringBuilder()
+    j = len(digits)
+    while j > 0 {
+        j -= 1
+        sb.push("${digits[j]}")
+    }
+    return sb.build()
+}
