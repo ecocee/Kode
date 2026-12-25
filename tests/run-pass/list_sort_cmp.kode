@@ -1,0 +1,57 @@
+class Item {
+    key: int
+    tag: string
+}
+
+fn by_len(a: string, b: string) -> int {
+    return a.len() - b.len()
+}
+
+fn bool_desc(a: bool, b: bool) -> int {
+    ai = 0
+    if a {
+        ai = 1
+    }
+    bi = 0
+    if b {
+        bi = 1
+    }
+    return bi - ai
+}
+
+fn main() {
+    empty: [int] = []
+    empty.sort(|a: int, b: int| a - b)
+    print(empty.len())
+
+    one = [42]
+    one.sort(|a: int, b: int| b - a)
+    print(one[0])
+
+    nums = [3, 1, 4, 1, 5, 9, 2, 6]
+    nums.sort(|a: int, b: int| b - a)
+    print(nums)
+
+    words = ["pear", "fig", "apple", "kiwi"]
+    words.sort(by_len)
+    print(words)
+
+    // Stability check on equal keys + capturing closure
+    offset = 10
+    items = [
+        Item(2, "a"),
+        Item(1, "b"),
+        Item(2, "c"),
+        Item(1, "d"),
+    ]
+    items.sort(|x: Item, y: Item| (x.key + offset) - (y.key + offset))
+    for it in items {
+        print("${it.key}:${it.tag}")
+    }
+
+    flags = [false, true, false, true]
+    flags.sort(bool_desc)
+    print(flags)
+}
+
+main()

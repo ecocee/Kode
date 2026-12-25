@@ -88,3 +88,4 @@ the tests instead of repeating them.
 | 0067 | Removing Rust: pinned stage-0 bootstrap, fixed point, runtime port |
 | 0068 | Windows program size: core-only runtime, function sections, LLD (proposed) |
 | 0069 | Flat value storage, scoped bump arenas, and loop vectorization (proposed) |
+| 0070 | Custom comparator for `list.sort(cmp)` |

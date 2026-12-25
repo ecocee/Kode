@@ -438,6 +438,463 @@ impl<'a> Lowerer<'a> {
         result
     }
 
+    fn list_get_v(&mut self, list: Operand, idx: Operand, line: Operand, el: &Type) -> V {
+        if wide_opt(el) {
+            let scalar = match el {
+                Type::Opt(i) => i.as_ref().clone(),
+                _ => unreachable!(),
+            };
+            let val = self.call_raw(
+                RtFn::ListGetWideVal,
+                vec![list.clone(), idx.clone(), line.clone()],
+                &scalar,
+            );
+            let flag = self.call_raw(RtFn::ListGetWideFlag, vec![list, idx, line], &Type::Bool);
+            V::opt(val, flag)
+        } else {
+            let op = self.call_raw(list_rt(el, RtFn::ListGet), vec![list, idx, line], el);
+            V::val(op)
+        }
+    }
+
+    fn list_set_v(&mut self, list: Operand, idx: Operand, v: V, line: Operand, el: &Type) {
+        if wide_opt(el) {
+            let inner = match el {
+                Type::Opt(b) => b.as_ref(),
+                _ => unreachable!(),
+            };
+            let flag = v
+                .present
+                .unwrap_or(Operand::Bool(!matches!(v.op, Operand::NullRef)));
+            let val = if matches!(v.op, Operand::NullRef) {
+                default_operand(self.mty(inner))
+            } else {
+                v.op
+            };
+            let raw = self.raw_value(val, inner);
+            self.emit(Inst::Call {
+                dst: None,
+                callee: Callee::Rt(RtFn::ListSetWide),
+                args: vec![list, idx, raw, flag, line],
+            });
+        } else {
+            let op = if self.mty(el) == Ty::Ref {
+                self.own(v)
+            } else {
+                v.op
+            };
+            let raw = self.raw_value(op, el);
+            self.emit(Inst::Call {
+                dst: None,
+                callee: Callee::Rt(list_rt(el, RtFn::ListSet)),
+                args: vec![list, idx, raw, line],
+            });
+        }
+    }
+
+    fn list_push_v(&mut self, list: Operand, v: V, el: &Type) {
+        if wide_opt(el) {
+            let inner = match el {
+                Type::Opt(b) => b.as_ref(),
+                _ => unreachable!(),
+            };
+            let flag = v
+                .present
+                .unwrap_or(Operand::Bool(!matches!(v.op, Operand::NullRef)));
+            let val = if matches!(v.op, Operand::NullRef) {
+                default_operand(self.mty(inner))
+            } else {
+                v.op
+            };
+            let raw = self.raw_value(val, inner);
+            self.emit(Inst::Call {
+                dst: None,
+                callee: Callee::Rt(RtFn::ListPushWide),
+                args: vec![list, raw, flag],
+            });
+        } else {
+            let op = if self.mty(el) == Ty::Ref {
+                self.own(v)
+            } else {
+                v.op
+            };
+            let raw = self.raw_value(op, el);
+            self.emit(Inst::Call {
+                dst: None,
+                callee: Callee::Rt(list_rt(el, RtFn::ListPush)),
+                args: vec![list, raw],
+            });
+        }
+    }
+
+    /// `xs.sort(cmp)`: stable in-place bottom-up merge sort using a scratch list.
+    pub(crate) fn list_sort_cmp(&mut self, e: &Expr, obj: &Expr, cb: &Expr) -> V {
+        let Type::List(el) = self.expr_type(obj).clone() else {
+            unreachable!("checked: a list")
+        };
+        let line = Operand::Int(self.line_of(e.span.start));
+
+        let src = self.hidden_ref();
+        let sv = self.expr(obj);
+        let sop = self.own(sv);
+        self.emit(Inst::Assign {
+            dst: src,
+            rv: Rvalue::Use(sop),
+        });
+
+        let fun = self.hidden_ref();
+        let fv = self.expr(cb);
+        let fop = self.own(fv);
+        self.emit(Inst::Assign {
+            dst: fun,
+            rv: Rvalue::Use(fop),
+        });
+
+        let tmp = self.hidden_ref();
+        self.emit(Inst::Assign {
+            dst: tmp,
+            rv: Rvalue::Use(Operand::NullRef),
+        });
+
+        let len = self.new_temp(Ty::Int);
+        self.emit(Inst::Call {
+            dst: Some(len),
+            callee: Callee::Rt(RtFn::ListLen),
+            args: vec![Operand::Local(src)],
+        });
+
+        let needs_sort = self.new_temp(Ty::Bool);
+        self.emit(Inst::Assign {
+            dst: needs_sort,
+            rv: Rvalue::Binary(BinOp::Gt, Operand::Local(len), Operand::Int(1)),
+        });
+
+        let alloc_tmp = self.new_block();
+        let fill_head = self.new_block();
+        let fill_body = self.new_block();
+        let sort_start = self.new_block();
+        let pass_head = self.new_block();
+        let pass_body = self.new_block();
+        let chunk_head = self.new_block();
+        let chunk_body = self.new_block();
+        let clamp_r = self.new_block();
+        let merge_start = self.new_block();
+        let merge_head = self.new_block();
+        let merge_step = self.new_block();
+        let check_j = self.new_block();
+        let cmp_bb = self.new_block();
+        let take_left = self.new_block();
+        let take_right = self.new_block();
+        let copy_init = self.new_block();
+        let copy_head = self.new_block();
+        let copy_body = self.new_block();
+        let chunk_next = self.new_block();
+        let pass_next = self.new_block();
+        let done = self.new_block();
+
+        self.term(Terminator::Branch {
+            cond: Operand::Local(needs_sort),
+            then_bb: alloc_tmp,
+            else_bb: done,
+        });
+
+        // Allocate scratch list `tmp` and populate it with `src[0..len]`.
+        self.switch(alloc_tmp);
+        let tmp_raw = self.new_temp(Ty::Ref);
+        let is_wide = wide_opt(&el);
+        self.emit(Inst::Call {
+            dst: Some(tmp_raw),
+            callee: Callee::Rt(if packed(&el) {
+                RtFn::ListNewPacked
+            } else if is_wide {
+                RtFn::ListNewWide
+            } else {
+                RtFn::ListNew
+            }),
+            args: if packed(&el) || is_wide {
+                vec![]
+            } else {
+                vec![Operand::Int(
+                    (self.mty(&el) == Ty::Ref && *el != Type::NoneT) as i64,
+                )]
+            },
+        });
+        self.emit(Inst::Assign {
+            dst: tmp,
+            rv: Rvalue::Use(Operand::Local(tmp_raw)),
+        });
+        let k = self.new_temp(Ty::Int);
+        self.emit(Inst::Assign {
+            dst: k,
+            rv: Rvalue::Use(Operand::Int(0)),
+        });
+        self.term(Terminator::Goto(fill_head));
+
+        self.switch(fill_head);
+        let fill_cond = self.new_temp(Ty::Bool);
+        self.emit(Inst::Assign {
+            dst: fill_cond,
+            rv: Rvalue::Binary(BinOp::Lt, Operand::Local(k), Operand::Local(len)),
+        });
+        self.term(Terminator::Branch {
+            cond: Operand::Local(fill_cond),
+            then_bb: fill_body,
+            else_bb: sort_start,
+        });
+
+        self.switch(fill_body);
+        let init_v = self.list_get_v(Operand::Local(src), Operand::Local(k), line.clone(), &el);
+        self.list_push_v(Operand::Local(tmp), init_v, &el);
+        self.emit(Inst::Assign {
+            dst: k,
+            rv: Rvalue::Binary(BinOp::Add, Operand::Local(k), Operand::Int(1)),
+        });
+        self.term(Terminator::Goto(fill_head));
+
+        // Bottom-up merge sort passes: width = 1, 2, 4, ...
+        self.switch(sort_start);
+        let width = self.new_temp(Ty::Int);
+        self.emit(Inst::Assign {
+            dst: width,
+            rv: Rvalue::Use(Operand::Int(1)),
+        });
+        self.term(Terminator::Goto(pass_head));
+
+        self.switch(pass_head);
+        let w_cond = self.new_temp(Ty::Bool);
+        self.emit(Inst::Assign {
+            dst: w_cond,
+            rv: Rvalue::Binary(BinOp::Lt, Operand::Local(width), Operand::Local(len)),
+        });
+        self.term(Terminator::Branch {
+            cond: Operand::Local(w_cond),
+            then_bb: pass_body,
+            else_bb: done,
+        });
+
+        self.switch(pass_body);
+        let left = self.new_temp(Ty::Int);
+        self.emit(Inst::Assign {
+            dst: left,
+            rv: Rvalue::Use(Operand::Int(0)),
+        });
+        self.term(Terminator::Goto(chunk_head));
+
+        self.switch(chunk_head);
+        let mid = self.new_temp(Ty::Int);
+        self.emit(Inst::Assign {
+            dst: mid,
+            rv: Rvalue::Binary(BinOp::Add, Operand::Local(left), Operand::Local(width)),
+        });
+        let mid_cond = self.new_temp(Ty::Bool);
+        self.emit(Inst::Assign {
+            dst: mid_cond,
+            rv: Rvalue::Binary(BinOp::Lt, Operand::Local(mid), Operand::Local(len)),
+        });
+        self.term(Terminator::Branch {
+            cond: Operand::Local(mid_cond),
+            then_bb: chunk_body,
+            else_bb: pass_next,
+        });
+
+        self.switch(chunk_body);
+        let right = self.new_temp(Ty::Int);
+        self.emit(Inst::Assign {
+            dst: right,
+            rv: Rvalue::Binary(BinOp::Add, Operand::Local(mid), Operand::Local(width)),
+        });
+        let r_over = self.new_temp(Ty::Bool);
+        self.emit(Inst::Assign {
+            dst: r_over,
+            rv: Rvalue::Binary(BinOp::Gt, Operand::Local(right), Operand::Local(len)),
+        });
+        self.term(Terminator::Branch {
+            cond: Operand::Local(r_over),
+            then_bb: clamp_r,
+            else_bb: merge_start,
+        });
+
+        self.switch(clamp_r);
+        self.emit(Inst::Assign {
+            dst: right,
+            rv: Rvalue::Use(Operand::Local(len)),
+        });
+        self.term(Terminator::Goto(merge_start));
+
+        self.switch(merge_start);
+        let i = self.new_temp(Ty::Int);
+        self.emit(Inst::Assign {
+            dst: i,
+            rv: Rvalue::Use(Operand::Local(left)),
+        });
+        let j = self.new_temp(Ty::Int);
+        self.emit(Inst::Assign {
+            dst: j,
+            rv: Rvalue::Use(Operand::Local(mid)),
+        });
+        self.emit(Inst::Assign {
+            dst: k,
+            rv: Rvalue::Use(Operand::Local(left)),
+        });
+        self.term(Terminator::Goto(merge_head));
+
+        self.switch(merge_head);
+        let k_cond = self.new_temp(Ty::Bool);
+        self.emit(Inst::Assign {
+            dst: k_cond,
+            rv: Rvalue::Binary(BinOp::Lt, Operand::Local(k), Operand::Local(right)),
+        });
+        self.term(Terminator::Branch {
+            cond: Operand::Local(k_cond),
+            then_bb: merge_step,
+            else_bb: copy_init,
+        });
+
+        self.switch(merge_step);
+        let i_lt_mid = self.new_temp(Ty::Bool);
+        self.emit(Inst::Assign {
+            dst: i_lt_mid,
+            rv: Rvalue::Binary(BinOp::Lt, Operand::Local(i), Operand::Local(mid)),
+        });
+        self.term(Terminator::Branch {
+            cond: Operand::Local(i_lt_mid),
+            then_bb: check_j,
+            else_bb: take_right,
+        });
+
+        self.switch(check_j);
+        let j_lt_right = self.new_temp(Ty::Bool);
+        self.emit(Inst::Assign {
+            dst: j_lt_right,
+            rv: Rvalue::Binary(BinOp::Lt, Operand::Local(j), Operand::Local(right)),
+        });
+        self.term(Terminator::Branch {
+            cond: Operand::Local(j_lt_right),
+            then_bb: cmp_bb,
+            else_bb: take_left,
+        });
+
+        self.switch(cmp_bb);
+        let va = self.list_get_v(Operand::Local(src), Operand::Local(i), line.clone(), &el);
+        let vb = self.list_get_v(Operand::Local(src), Operand::Local(j), line.clone(), &el);
+        let mut boxes = Vec::new();
+        let cmp_params = [
+            (String::new(), (*el).clone()),
+            (String::new(), (*el).clone()),
+        ];
+        let cmp_args = self.pass_vals(&cmp_params, &[va, vb], &mut boxes);
+        let cmp_res = self.new_temp(Ty::Int);
+        self.emit(Inst::CallIndirect {
+            dst: Some(cmp_res),
+            callee: Operand::Local(fun),
+            args: cmp_args,
+        });
+        for b in boxes {
+            self.emit(Inst::Release(b));
+        }
+        let le_zero = self.new_temp(Ty::Bool);
+        self.emit(Inst::Assign {
+            dst: le_zero,
+            rv: Rvalue::Binary(BinOp::Le, Operand::Local(cmp_res), Operand::Int(0)),
+        });
+        self.term(Terminator::Branch {
+            cond: Operand::Local(le_zero),
+            then_bb: take_left,
+            else_bb: take_right,
+        });
+
+        self.switch(take_left);
+        let lv = self.list_get_v(Operand::Local(src), Operand::Local(i), line.clone(), &el);
+        self.list_set_v(
+            Operand::Local(tmp),
+            Operand::Local(k),
+            lv,
+            line.clone(),
+            &el,
+        );
+        self.emit(Inst::Assign {
+            dst: i,
+            rv: Rvalue::Binary(BinOp::Add, Operand::Local(i), Operand::Int(1)),
+        });
+        self.emit(Inst::Assign {
+            dst: k,
+            rv: Rvalue::Binary(BinOp::Add, Operand::Local(k), Operand::Int(1)),
+        });
+        self.term(Terminator::Goto(merge_head));
+
+        self.switch(take_right);
+        let rv_item = self.list_get_v(Operand::Local(src), Operand::Local(j), line.clone(), &el);
+        self.list_set_v(
+            Operand::Local(tmp),
+            Operand::Local(k),
+            rv_item,
+            line.clone(),
+            &el,
+        );
+        self.emit(Inst::Assign {
+            dst: j,
+            rv: Rvalue::Binary(BinOp::Add, Operand::Local(j), Operand::Int(1)),
+        });
+        self.emit(Inst::Assign {
+            dst: k,
+            rv: Rvalue::Binary(BinOp::Add, Operand::Local(k), Operand::Int(1)),
+        });
+        self.term(Terminator::Goto(merge_head));
+
+        // Copy merged range `tmp[left..right]` back to `src[left..right]`.
+        self.switch(copy_init);
+        self.emit(Inst::Assign {
+            dst: k,
+            rv: Rvalue::Use(Operand::Local(left)),
+        });
+        self.term(Terminator::Goto(copy_head));
+
+        self.switch(copy_head);
+        let c_cond = self.new_temp(Ty::Bool);
+        self.emit(Inst::Assign {
+            dst: c_cond,
+            rv: Rvalue::Binary(BinOp::Lt, Operand::Local(k), Operand::Local(right)),
+        });
+        self.term(Terminator::Branch {
+            cond: Operand::Local(c_cond),
+            then_bb: copy_body,
+            else_bb: chunk_next,
+        });
+
+        self.switch(copy_body);
+        let cv = self.list_get_v(Operand::Local(tmp), Operand::Local(k), line.clone(), &el);
+        self.list_set_v(Operand::Local(src), Operand::Local(k), cv, line, &el);
+        self.emit(Inst::Assign {
+            dst: k,
+            rv: Rvalue::Binary(BinOp::Add, Operand::Local(k), Operand::Int(1)),
+        });
+        self.term(Terminator::Goto(copy_head));
+
+        self.switch(chunk_next);
+        self.emit(Inst::Assign {
+            dst: left,
+            rv: Rvalue::Use(Operand::Local(right)),
+        });
+        self.term(Terminator::Goto(chunk_head));
+
+        self.switch(pass_next);
+        self.emit(Inst::Assign {
+            dst: width,
+            rv: Rvalue::Binary(BinOp::Add, Operand::Local(width), Operand::Local(width)),
+        });
+        self.term(Terminator::Goto(pass_head));
+
+        self.switch(done);
+        for local in [src, fun, tmp] {
+            self.emit(Inst::Release(Operand::Local(local)));
+            self.emit(Inst::Assign {
+                dst: local,
+                rv: Rvalue::Use(Operand::NullRef),
+            });
+        }
+        V::val(Operand::Int(0))
+    }
+
     pub(crate) fn index(&mut self, obj: &Expr, index: &Expr, e: &Expr) -> V {
         let ot = self.expr_type(obj);
         let res_ty = self.expr_type(e);
@@ -784,6 +1241,9 @@ impl<'a> Lowerer<'a> {
         }
         if matches!(self.expr_type(obj), Type::List(_)) && (name == "map" || name == "filter") {
             return self.list_map_filter(e, obj, name, &args[0].value);
+        }
+        if matches!(self.expr_type(obj), Type::List(_)) && name == "sort" && args.len() == 1 {
+            return self.list_sort_cmp(e, obj, &args[0].value);
         }
         let ot = self.expr_type(obj);
         if let Type::Interface(iname) = ot {

@@ -1637,8 +1637,10 @@ impl Checker {
             );
             return Some(m.ret);
         }
-        if let Some(f) = std_fns::find_method(&ot, name) {
-            return self.std_call(f, Some(&ot), args, &tys, span);
+        if !(matches!(ot, Type::List(_)) && name == "sort" && args.len() == 1) {
+            if let Some(f) = std_fns::find_method(&ot, name) {
+                return self.std_call(f, Some(&ot), args, &tys, span);
+            }
         }
         let arity = |this: &mut Self, n: usize| -> bool {
             if args.len() != n {
@@ -1664,6 +1666,53 @@ impl Checker {
             Type::List(_) if name == "len" => {
                 arity(self, 0);
                 Some(Type::Int)
+            }
+            // `xs.sort(cmp)`: custom comparator `fn(T, T) -> int` (< 0 puts `a` before `b`).
+            Type::List(el) if name == "sort" && args.len() == 1 => {
+                let el = (**el).clone();
+                let cb = tys[0].clone();
+                let Some(Type::Fn(params, ret)) = cb else {
+                    self.errors.push(
+                        Diagnostic::error(
+                            "E0242",
+                            format!(
+                                "`sort` needs a function, found {}",
+                                cb.map(|t| t.article()).unwrap_or_else(|| "nothing".into())
+                            ),
+                            args[0].value.span,
+                        )
+                        .with_help("write it like `xs.sort(|a: int, b: int| a - b)`"),
+                    );
+                    return Some(Type::Unit);
+                };
+                if params.len() != 2
+                    || !self.assignable(&params[0], &el)
+                    || !self.assignable(&params[1], &el)
+                {
+                    self.errors.push(
+                        Diagnostic::error(
+                            "E0242",
+                            format!(
+                                "the function given to `sort` must take two `{}` values",
+                                el.name()
+                            ),
+                            args[0].value.span,
+                        )
+                        .with_help("write it like `|a: int, b: int| a - b`"),
+                    );
+                    return Some(Type::Unit);
+                }
+                if *ret != Type::Int {
+                    self.errors.push(
+                        Diagnostic::error(
+                            "E0242",
+                            "the function given to `sort` must return an `int`",
+                            args[0].value.span,
+                        )
+                        .with_help("return `< 0` to put the first item before the second"),
+                    );
+                }
+                Some(Type::Unit)
             }
             // `xs.map(f)` and `xs.filter(f)`: the loop is compiled inline.
             Type::List(el) if name == "map" || name == "filter" => {

@@ -1,0 +1,4 @@
+fn main() {
+    xs = [1, 2, 3]
+    xs.sort(|a: int, b: int| a < b)
+}
