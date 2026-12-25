@@ -1,0 +1,3 @@
+// Bounds checking/reference validity: bytes get past the end must trap.
+b = bytes(2)
+print(b.get(2))

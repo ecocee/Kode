@@ -1,0 +1,4 @@
+// Runtime correctness/error handling: integer division by zero traps.
+a = 10
+b = 0
+print(a / b)

@@ -67,6 +67,7 @@ const RT: &[(RtFn, &str, &[&str], Option<&str>)] = &[
     (RtFn::BufferPush, "kode_buffer_push", &[I64, I64], None),
     (RtFn::BufferBuild, "kode_buffer_build", &[I64], Some(I64)),
     (RtFn::ListPush8, "kode_list_push8", &[I64, I64], None),
+    (RtFn::ListFill8, "kode_list_fill8", &[I64, I64, I64], None),
     (
         RtFn::ListPushWide,
         "kode_list_push_wide",
@@ -142,6 +143,14 @@ const RT: &[(RtFn, &str, &[&str], Option<&str>)] = &[
         &[I64, I64, I64, I64],
         Some(I64),
     ),
+    (RtFn::ArenaNew, "kode_arena_new", &[], Some(I64)),
+    (
+        RtFn::ArenaAllocClass,
+        "kode_arena_alloc_class",
+        &[I64, I64, I64, I64, I64],
+        Some(I64),
+    ),
+    (RtFn::ArenaDrop, "kode_arena_drop", &[I64], None),
     (RtFn::ErrThrow, "kode_err_throw", &[I64], None),
     (RtFn::ErrPending, "kode_err_pending", &[], Some(I64)),
     (RtFn::ErrTake, "kode_err_take", &[], Some(I64)),
@@ -481,6 +490,7 @@ impl<'a> Emitter<'a> {
             self.out,
             "declare {{ i64, i1 }} @llvm.sadd.with.overflow.i64(i64, i64)"
         );
+        let _ = writeln!(self.out, "declare i1 @llvm.expect.i1(i1, i1)");
         let _ = writeln!(
             self.out,
             "declare {{ i64, i1 }} @llvm.ssub.with.overflow.i64(i64, i64)"
@@ -1288,10 +1298,31 @@ impl<'a> Emitter<'a> {
                 self.p.funcs[*i].ret,
             ),
             Callee::Rt(r) => (rt_entry(*r).0.to_string(), ret_ty(*r)),
-            Callee::Std(i) => (
-                self.p.std_sigs[*i].name.to_string(),
-                self.p.std_sigs[*i].ret,
-            ),
+            Callee::Std(i) => {
+                let name = self.p.std_sigs[*i].name;
+                if let Some(d) = *dst {
+                    let op_res = match (name, args) {
+                        ("kode_int_add_wrap", [a, b]) => Some(("add", a, Some(b))),
+                        ("kode_int_sub_wrap", [a, b]) => Some(("sub", a, Some(b))),
+                        ("kode_int_mul_wrap", [a, b]) => Some(("mul", a, Some(b))),
+                        ("kode_int_neg_wrap", [a]) => Some(("neg", a, None)),
+                        _ => None,
+                    };
+                    if let Some((op, a, b)) = op_res {
+                        let (av, _) = self.operand(a);
+                        let res = self.tmp();
+                        if let Some(b) = b {
+                            let (bv, _) = self.operand(b);
+                            let _ = writeln!(self.out, "  {res} = {op} i64 {av}, {bv}");
+                        } else {
+                            let _ = writeln!(self.out, "  {res} = sub i64 0, {av}");
+                        }
+                        self.store_local(d, &res, Ty::Int);
+                        return Ok(());
+                    }
+                }
+                (name.to_string(), self.p.std_sigs[*i].ret)
+            }
             Callee::Extern(name) => {
                 let sig = self
                     .p
@@ -1389,13 +1420,18 @@ impl<'a> Emitter<'a> {
                     (UnOp::Neg, Ty::Int) => {
                         let tag = self.n;
                         let is_min = self.tmp();
+                        let cold = self.tmp();
                         let _ = writeln!(
                             self.out,
                             "  {is_min} = icmp eq i64 {v}, -9223372036854775808"
                         );
                         let _ = writeln!(
                             self.out,
-                            "  br i1 {is_min}, label %neg{tag}.trap, label %neg{tag}.ok"
+                            "  {cold} = call i1 @llvm.expect.i1(i1 {is_min}, i1 false)"
+                        );
+                        let _ = writeln!(
+                            self.out,
+                            "  br i1 {cold}, label %neg{tag}.trap, label %neg{tag}.ok"
                         );
                         let _ = writeln!(self.out, "neg{tag}.trap:");
                         let _ = writeln!(self.out, "  call i64 @kode_int_neg_checked(i64 {v})");
@@ -1586,7 +1622,19 @@ impl<'a> Emitter<'a> {
                 ),
                 Ty::Int,
             ),
-            BinOp::Div | BinOp::Rem => (self.divide(op == BinOp::Rem, a, b), Ty::Int),
+            BinOp::AddNsw => {
+                let _ = writeln!(self.out, "  {out} = add nsw i64 {a}, {b}");
+                (out, Ty::Int)
+            }
+            BinOp::SubNsw => {
+                let _ = writeln!(self.out, "  {out} = sub nsw i64 {a}, {b}");
+                (out, Ty::Int)
+            }
+            BinOp::MulNsw => {
+                let _ = writeln!(self.out, "  {out} = mul nsw i64 {a}, {b}");
+                (out, Ty::Int)
+            }
+            BinOp::Div | BinOp::Rem => (self.divide(op == BinOp::Rem, a, b, y), Ty::Int),
             BinOp::BitAnd => {
                 let _ = writeln!(self.out, "  {out} = and i64 {a}, {b}");
                 (out, Ty::Int)
@@ -1669,6 +1717,7 @@ impl<'a> Emitter<'a> {
         let pair = self.tmp();
         let val = self.tmp();
         let ovf = self.tmp();
+        let cold = self.tmp();
         let _ = writeln!(
             self.out,
             "  {pair} = call {{ i64, i1 }} @{intrinsic}(i64 {a}, i64 {b})"
@@ -1677,7 +1726,11 @@ impl<'a> Emitter<'a> {
         let _ = writeln!(self.out, "  {ovf} = extractvalue {{ i64, i1 }} {pair}, 1");
         let _ = writeln!(
             self.out,
-            "  br i1 {ovf}, label %ovf{tag}.trap, label %ovf{tag}.ok"
+            "  {cold} = call i1 @llvm.expect.i1(i1 {ovf}, i1 false)"
+        );
+        let _ = writeln!(
+            self.out,
+            "  br i1 {cold}, label %ovf{tag}.trap, label %ovf{tag}.ok"
         );
         let _ = writeln!(self.out, "ovf{tag}.trap:");
         let _ = writeln!(self.out, "  call i64 @{trap_fn}(i64 {a}, i64 {b})");
@@ -1687,14 +1740,29 @@ impl<'a> Emitter<'a> {
     }
 
     /// Signed division that never crashes: a zero divisor stops with the
-    /// runtime's message, and `MIN / -1` wraps like the reference lowering.
-    fn divide(&mut self, remainder: bool, a: &str, b: &str) -> String {
+    /// runtime's message, and `MIN / -1` traps while `MIN % -1` yields 0.
+    /// When the divisor is a compile-time constant other than 0 or -1, emit
+    /// `sdiv`/`srem` directly so LLVM lowers `/ 2` and `% 2` to shifts/masks.
+    fn divide(&mut self, remainder: bool, a: &str, b: &str, y: &Operand) -> String {
+        if let Operand::Int(d) = y {
+            if *d != 0 && *d != -1 {
+                let out = self.tmp();
+                let ins = if remainder { "srem" } else { "sdiv" };
+                let _ = writeln!(self.out, "  {out} = {ins} i64 {a}, {d}");
+                return out;
+            }
+        }
         let tag = self.n;
         let is_zero = self.tmp();
+        let cold_zero = self.tmp();
         let _ = writeln!(self.out, "  {is_zero} = icmp eq i64 {b}, 0");
         let _ = writeln!(
             self.out,
-            "  br i1 {is_zero}, label %div{t}.trap, label %div{t}.ok",
+            "  {cold_zero} = call i1 @llvm.expect.i1(i1 {is_zero}, i1 false)"
+        );
+        let _ = writeln!(
+            self.out,
+            "  br i1 {cold_zero}, label %div{t}.trap, label %div{t}.ok",
             t = tag
         );
         let _ = writeln!(self.out, "div{tag}.trap:");
@@ -1712,11 +1780,16 @@ impl<'a> Emitter<'a> {
         // Only division INT_MIN / -1 overflows; modulo INT_MIN % -1 stays 0.
         if !remainder {
             let ovf = self.tmp();
+            let cold_ovf = self.tmp();
             let _ = writeln!(self.out, "  {ovf} = and i1 {is_m1}, {is_min}");
+            let _ = writeln!(
+                self.out,
+                "  {cold_ovf} = call i1 @llvm.expect.i1(i1 {ovf}, i1 false)"
+            );
             let tag2 = self.n;
             let _ = writeln!(
                 self.out,
-                "  br i1 {ovf}, label %divovf{t}.trap, label %divovf{t}.ok",
+                "  br i1 {cold_ovf}, label %divovf{t}.trap, label %divovf{t}.ok",
                 t = tag2
             );
             let _ = writeln!(self.out, "divovf{tag2}.trap:");
@@ -1868,6 +1941,7 @@ mod rt_contract_tests {
             RtFn::BufferPush,
             RtFn::BufferBuild,
             RtFn::ListPush8,
+            RtFn::ListFill8,
             RtFn::ListGet8,
             RtFn::ListSet8,
             RtFn::ListSlice,
@@ -1882,6 +1956,9 @@ mod rt_contract_tests {
             RtFn::MapKeys,
             RtFn::ObjNew,
             RtFn::ObjNewClass,
+            RtFn::ArenaNew,
+            RtFn::ArenaAllocClass,
+            RtFn::ArenaDrop,
             RtFn::EnumTag,
             RtFn::ErrThrow,
             RtFn::ErrPending,

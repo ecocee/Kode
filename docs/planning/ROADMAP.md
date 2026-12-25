@@ -9,7 +9,9 @@ The release workflow builds **Linux x86-64** (tarball and `.deb`), **macOS arm64
 (tarball) and **Windows x86-64** (tarball and `Kode-Setup.exe`), each smoke-tested
 on the machine that built it and published with one merged `SHA256SUMS.txt`.
 Windows is a **preview** target: the build and its CI job are real, the binary is
-unsigned, and no release has been verified by hand on a Windows machine yet.
+unsigned, and the full manual checklist for a release has not been verified by
+hand yet. The published `Kode-Setup.exe` install, `kode doctor` and a hello
+build/run passed on Windows 11 on 2026-12-23.
 Linux aarch64 and macOS Intel artifacts are planned and not built by CI. The
 asset list is in `docs/guides/install.md`; what works on each platform is in
 `docs/STATUS.md`.

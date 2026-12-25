@@ -1,0 +1,160 @@
+// Reference bench/reference/respond.reference translated to Kode.
+// The DTO and rendered JSON bytes are built explicitly; an int list holds
+// bytes so escaping and FNV-1a are exact. Unsigned 64-bit output uses helpers.
+from "common" import xs_next, xs_mod, u_lshr, u_mul, u_add, u64_str
+
+N = 100000 // BENCH_N
+
+class Item {
+    sku: [int]
+    qty: int
+    price: int
+}
+
+class Resp {
+    id: int
+    user: [int]
+    items: [Item]
+}
+
+fn name_of(seed: int) -> [int] {
+    s: [int] = []
+    r = xs_next(seed)
+    n = 3 + xs_mod(r, 8)
+    odd = xs_mod(u_lshr(r, 8), 8) == 0
+    for i in 0..n {
+        r = xs_next(r)
+        if odd and i == 1 {
+            if xs_mod(r, 2) == 0 {
+                s.add(34)
+            } else {
+                s.add(92)
+            }
+        } else {
+            s.add(97 + xs_mod(r, 26))
+        }
+    }
+    return s
+}
+
+fn sku_of(seed: int) -> [int] {
+    s: [int] = []
+    r = xs_next(seed)
+    s.add(65 + xs_mod(r, 26))
+    s.add(65 + xs_mod(u_lshr(r, 8), 26))
+    for i in 0..4 {
+        r = xs_next(r)
+        s.add(48 + xs_mod(r, 10))
+    }
+    return s
+}
+
+fn make_items(seed: int, n: int) -> [Item] {
+    t: [Item] = []
+    r = seed
+    for i in 0..n {
+        r = xs_next(r)
+        t.add(Item(sku: sku_of(r),
+                   qty: 1 + xs_mod(u_lshr(r, 8), 5),
+                   price: 100 + xs_mod(u_lshr(r, 16), 99900)))
+    }
+    return t
+}
+
+fn emit_text(out: [int], s: string) {
+    for i in 0..s.size() {
+        out.add(s.byte_at(i))
+    }
+}
+
+fn emit_int(out: [int], v: int) {
+    if v == 0 {
+        out.add(48)
+        return
+    }
+    d = v
+    tmp: [int] = []
+    while d > 0 {
+        tmp.add(48 + d % 10)
+        d = d / 10
+    }
+    i = len(tmp)
+    while i > 0 {
+        i -= 1
+        out.add(tmp[i])
+    }
+}
+
+fn emit_str(out: [int], s: [int]) {
+    out.add(34)
+    for c in s {
+        if c == 34 or c == 92 {
+            out.add(92)
+        }
+        out.add(c)
+    }
+    out.add(34)
+}
+
+fn render(out: [int], r: Resp) {
+    emit_text(out, "{\"id\":")
+    emit_int(out, r.id)
+    emit_text(out, ",\"user\":")
+    emit_str(out, r.user)
+    emit_text(out, ",\"items\":[")
+    total = 0
+    first = true
+    for it in r.items {
+        if not first {
+            out.add(44)
+        }
+        first = false
+        emit_text(out, "{\"sku\":")
+        emit_str(out, it.sku)
+        emit_text(out, ",\"qty\":")
+        emit_int(out, it.qty)
+        emit_text(out, ",\"price\":")
+        emit_int(out, it.price)
+        out.add(125)
+        total += it.qty * it.price
+    }
+    emit_text(out, "],\"total\":")
+    emit_int(out, total)
+    out.add(125)
+}
+
+fn fnv(s: [int]) -> int {
+    h = -3750763034362895579
+    for b in s {
+        h = u_mul(h ^ b, 1099511628211)
+    }
+    return h
+}
+
+fn handle(seed: int, result: [int]) {
+    r0 = xs_next(seed)
+    n = 1 + xs_mod(r0, 8)
+    resp = Resp(id: xs_mod(u_lshr(r0, 4), 1000000),
+                user: name_of(u_lshr(r0, 8)),
+                items: make_items(u_lshr(r0, 16), n))
+    out: [int] = []
+    render(out, resp)
+    result[0] = fnv(out)
+    result[1] = len(out)
+}
+
+seed = 12345
+h = 0
+bytes_total = 0
+result: [int] = [0, 0]
+for i in 0..N {
+    seed = xs_next(seed)
+    handle(seed, result)
+    hh = result[0]
+    l = result[1]
+    h = h ^ u_add(u_mul(hh, 31), i)
+    bytes_total += l
+}
+print(N)
+print(bytes_total)
+print(u64_str(h))
