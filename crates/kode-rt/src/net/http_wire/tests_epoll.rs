@@ -1,10 +1,8 @@
+#[cfg(target_os = "linux")]
+use std::io::BufReader;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
-#[cfg(target_os = "linux")]
-use std::sync::{Condvar, Mutex};
-#[cfg(target_os = "linux")]
-use std::thread;
 use std::time::Duration;
 
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
