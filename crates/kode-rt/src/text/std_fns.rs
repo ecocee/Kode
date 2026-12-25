@@ -10,7 +10,8 @@ use crate::system::clock_time;
 use crate::text::string::{bytes, from_bytes, from_repeated};
 
 unsafe fn text<'a>(p: *const Header) -> &'a str {
-    std::str::from_utf8_unchecked(bytes(p))
+    // SAFETY: caller guarantees `p` is a valid UTF-8 Kode string.
+    unsafe { std::str::from_utf8_unchecked(bytes(p)) }
 }
 
 fn string_list(items: impl Iterator<Item = String>) -> *mut Header {
@@ -29,16 +30,18 @@ fn string_list(items: impl Iterator<Item = String>) -> *mut Header {
 /// `path` must be a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_read_file(path: *const Header) -> *mut Header {
-    match std::fs::read(text(path)) {
+    // SAFETY: caller guarantees `path` is a valid UTF-8 string.
+    let path_str = unsafe { text(path) };
+    match std::fs::read(path_str) {
         Ok(b) => match String::from_utf8(b) {
             Ok(s) => from_bytes(s.as_bytes()),
             Err(_) => {
-                throw_msg(&format!("{} is not valid UTF-8 text", text(path)));
+                throw_msg(&format!("{path_str} is not valid UTF-8 text"));
                 std::ptr::null_mut()
             }
         },
         Err(e) => {
-            throw_msg(&format!("cannot read {}: {e}", text(path)));
+            throw_msg(&format!("cannot read {path_str}: {e}"));
             std::ptr::null_mut()
         }
     }
@@ -48,8 +51,10 @@ pub unsafe extern "C" fn kode_read_file(path: *const Header) -> *mut Header {
 /// Both arguments must be valid strings.
 #[no_mangle]
 pub unsafe extern "C" fn kode_write_file(path: *const Header, content: *const Header) {
-    if let Err(e) = std::fs::write(text(path), bytes(content)) {
-        throw_msg(&format!("cannot write {}: {e}", text(path)));
+    // SAFETY: caller guarantees `path` and `content` are valid strings.
+    let (path_str, raw) = unsafe { (text(path), bytes(content)) };
+    if let Err(e) = std::fs::write(path_str, raw) {
+        throw_msg(&format!("cannot write {path_str}: {e}"));
     }
 }
 
@@ -57,7 +62,8 @@ pub unsafe extern "C" fn kode_write_file(path: *const Header, content: *const He
 /// `path` must be a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_read_dir(path: *const Header) -> *mut Header {
-    let dir = text(path);
+    // SAFETY: caller guarantees `path` is a valid UTF-8 string.
+    let dir = unsafe { text(path) };
     match std::fs::read_dir(dir) {
         Ok(entries) => {
             let mut paths: Vec<String> = Vec::new();
@@ -82,7 +88,9 @@ pub unsafe extern "C" fn kode_read_dir(path: *const Header) -> *mut Header {
 
 /// The kind of a path, without following a symbolic link: a link is neither.
 unsafe fn kind_is(path: *const Header, want_dir: bool) -> i64 {
-    match std::fs::symlink_metadata(text(path)) {
+    // SAFETY: caller guarantees `path` is a valid UTF-8 string.
+    let path_str = unsafe { text(path) };
+    match std::fs::symlink_metadata(path_str) {
         Ok(meta) => {
             if want_dir {
                 meta.is_dir() as i64
@@ -98,14 +106,16 @@ unsafe fn kind_is(path: *const Header, want_dir: bool) -> i64 {
 /// `path` must be a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_is_file(path: *const Header) -> i64 {
-    kind_is(path, false)
+    // SAFETY: caller guarantees `path` is a valid string.
+    unsafe { kind_is(path, false) }
 }
 
 /// # Safety
 /// `path` must be a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_is_dir(path: *const Header) -> i64 {
-    kind_is(path, true)
+    // SAFETY: caller guarantees `path` is a valid string.
+    unsafe { kind_is(path, true) }
 }
 
 #[no_mangle]
@@ -123,7 +133,9 @@ pub extern "C" fn kode_args() -> *mut Header {
 /// `name` must be a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_env(name: *const Header) -> *mut Header {
-    match std::env::var(text(name)) {
+    // SAFETY: caller guarantees `name` is a valid UTF-8 string.
+    let key = unsafe { text(name) };
+    match std::env::var(key) {
         Ok(v) => from_bytes(v.as_bytes()),
         Err(_) => std::ptr::null_mut(),
     }
@@ -201,14 +213,16 @@ pub extern "C" fn kode_chr(n: i64) -> *mut Header {
 /// `s` must be a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_str_size(s: *const Header) -> i64 {
-    bytes(s).len() as i64
+    // SAFETY: caller guarantees `s` is a valid string.
+    unsafe { bytes(s).len() as i64 }
 }
 
 /// # Safety
 /// `s` must be a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_str_byte_at(s: *const Header, i: i64) -> i64 {
-    let b = bytes(s);
+    // SAFETY: caller guarantees `s` is a valid string.
+    let b = unsafe { bytes(s) };
     if i < 0 || i as usize >= b.len() {
         fatal(&format!(
             "byte index {i} is out of range (size {})",
@@ -222,7 +236,8 @@ pub unsafe extern "C" fn kode_str_byte_at(s: *const Header, i: i64) -> i64 {
 /// `s` must be a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_str_slice(s: *const Header, a: i64, b: i64) -> *mut Header {
-    let t = text(s);
+    // SAFETY: caller guarantees `s` is a valid UTF-8 string.
+    let t = unsafe { text(s) };
     if a < 0
         || b < a
         || b as usize > t.len()
@@ -242,49 +257,59 @@ pub unsafe extern "C" fn kode_str_slice(s: *const Header, a: i64, b: i64) -> *mu
 /// Both arguments must be valid strings.
 #[no_mangle]
 pub unsafe extern "C" fn kode_str_contains(s: *const Header, t: *const Header) -> i64 {
-    text(s).contains(text(t)) as i64
+    // SAFETY: caller guarantees `s` and `t` are valid UTF-8 strings.
+    unsafe { text(s).contains(text(t)) as i64 }
 }
 
 /// # Safety
 /// Both arguments must be valid strings.
 #[no_mangle]
 pub unsafe extern "C" fn kode_str_starts_with(s: *const Header, t: *const Header) -> i64 {
-    text(s).starts_with(text(t)) as i64
+    // SAFETY: caller guarantees `s` and `t` are valid UTF-8 strings.
+    unsafe { text(s).starts_with(text(t)) as i64 }
 }
 
 /// # Safety
 /// Both arguments must be valid strings.
 #[no_mangle]
 pub unsafe extern "C" fn kode_str_ends_with(s: *const Header, t: *const Header) -> i64 {
-    text(s).ends_with(text(t)) as i64
+    // SAFETY: caller guarantees `s` and `t` are valid UTF-8 strings.
+    unsafe { text(s).ends_with(text(t)) as i64 }
 }
 
 /// # Safety
 /// Both arguments must be valid strings.
 #[no_mangle]
 pub unsafe extern "C" fn kode_str_find(s: *const Header, t: *const Header) -> i64 {
-    text(s).find(text(t)).map(|i| i as i64).unwrap_or(-1)
+    // SAFETY: caller guarantees `s` and `t` are valid UTF-8 strings.
+    unsafe { text(s).find(text(t)).map(|i| i as i64).unwrap_or(-1) }
 }
 
 /// # Safety
 /// `s` must be a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_str_upper(s: *const Header) -> *mut Header {
-    from_bytes(text(s).to_uppercase().as_bytes())
+    // SAFETY: caller guarantees `s` is a valid UTF-8 string.
+    let s = unsafe { text(s) };
+    from_bytes(s.to_uppercase().as_bytes())
 }
 
 /// # Safety
 /// `s` must be a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_str_lower(s: *const Header) -> *mut Header {
-    from_bytes(text(s).to_lowercase().as_bytes())
+    // SAFETY: caller guarantees `s` is a valid UTF-8 string.
+    let s = unsafe { text(s) };
+    from_bytes(s.to_lowercase().as_bytes())
 }
 
 /// # Safety
 /// `s` must be a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_str_trim(s: *const Header) -> *mut Header {
-    from_bytes(text(s).trim().as_bytes())
+    // SAFETY: caller guarantees `s` is a valid UTF-8 string.
+    let s = unsafe { text(s) };
+    from_bytes(s.trim().as_bytes())
 }
 
 /// # Safety
@@ -295,25 +320,29 @@ pub unsafe extern "C" fn kode_str_replace(
     a: *const Header,
     b: *const Header,
 ) -> *mut Header {
-    let from = text(a);
+    // SAFETY: caller guarantees `s`, `a`, and `b` are valid UTF-8 strings.
+    let (src, from, to) = unsafe { (text(s), text(a), text(b)) };
     if from.is_empty() {
-        return from_bytes(bytes(s));
+        return from_bytes(src.as_bytes());
     }
-    from_bytes(text(s).replace(from, text(b)).as_bytes())
+    from_bytes(src.replace(from, to).as_bytes())
 }
 
 /// # Safety
 /// `s` must be a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_str_repeat(s: *const Header, n: i64) -> *mut Header {
-    from_repeated(bytes(s), n.max(0) as usize)
+    // SAFETY: caller guarantees `s` is a valid string.
+    let raw = unsafe { bytes(s) };
+    from_repeated(raw, n.max(0) as usize)
 }
 
 /// # Safety
 /// Both arguments must be valid strings.
 #[no_mangle]
 pub unsafe extern "C" fn kode_str_split(s: *const Header, sep: *const Header) -> *mut Header {
-    let (t, d) = (text(s), text(sep));
+    // SAFETY: caller guarantees `s` and `sep` are valid UTF-8 strings.
+    let (t, d) = unsafe { (text(s), text(sep)) };
     if d.is_empty() {
         let mut items = Vec::with_capacity(t.chars().count());
         for c in t.chars() {
@@ -321,7 +350,8 @@ pub unsafe extern "C" fn kode_str_split(s: *const Header, sep: *const Header) ->
             let piece = c.encode_utf8(&mut buf).as_bytes();
             items.push(from_bytes(piece) as u64);
         }
-        return list_from_vec(items, true);
+        // SAFETY: `items` contains newly allocated string pointers.
+        return unsafe { list_from_vec(items, true) };
     }
     // Copy each piece straight from the source text, with one exact-size item
     // buffer: no temporary Rust String per word and no list growth copies.
@@ -329,17 +359,20 @@ pub unsafe extern "C" fn kode_str_split(s: *const Header, sep: *const Header) ->
     for piece in t.split(d) {
         items.push(from_bytes(piece.as_bytes()) as u64);
     }
-    list_from_vec(items, true)
+    // SAFETY: `items` contains newly allocated string pointers.
+    unsafe { list_from_vec(items, true) }
 }
 
 /// # Safety
 /// `s` must be a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_str_to_int(s: *const Header) -> i64 {
-    match text(s).trim().parse::<i64>() {
+    // SAFETY: caller guarantees `s` is a valid UTF-8 string.
+    let t = unsafe { text(s) };
+    match t.trim().parse::<i64>() {
         Ok(v) => v,
         Err(_) => {
-            throw_msg(&format!("not an int: \"{}\"", text(s)));
+            throw_msg(&format!("not an int: \"{t}\""));
             0
         }
     }
@@ -349,10 +382,12 @@ pub unsafe extern "C" fn kode_str_to_int(s: *const Header) -> i64 {
 /// `s` must be a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_str_to_float(s: *const Header) -> f64 {
-    match text(s).trim().parse::<f64>() {
+    // SAFETY: caller guarantees `s` is a valid UTF-8 string.
+    let t = unsafe { text(s) };
+    match t.trim().parse::<f64>() {
         Ok(v) => v,
         Err(_) => {
-            throw_msg(&format!("not a float: \"{}\"", text(s)));
+            throw_msg(&format!("not a float: \"{t}\""));
             0.0
         }
     }

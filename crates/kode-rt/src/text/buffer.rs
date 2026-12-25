@@ -18,26 +18,32 @@ impl Raw {
     // Raw pointers, not `&mut`, for the same reason as `list.rs`: two of these
     // are used in one expression and two `&mut i64` into one object would alias.
     unsafe fn len(&self) -> *mut i64 {
-        (self.0 as *mut i64).add(2)
+        // SAFETY: `self.0` points to a valid 40-byte `BUFFER` object.
+        unsafe { (self.0 as *mut i64).add(2) }
     }
     unsafe fn cap(&self) -> *mut i64 {
-        (self.0 as *mut i64).add(3)
+        // SAFETY: `self.0` points to a valid 40-byte `BUFFER` object.
+        unsafe { (self.0 as *mut i64).add(3) }
     }
     unsafe fn ptr(&self) -> *mut *mut u8 {
-        (self.0 as *mut *mut u8).add(4)
+        // SAFETY: `self.0` points to a valid 40-byte `BUFFER` object.
+        unsafe { (self.0 as *mut *mut u8).add(4) }
     }
     /// Run `f` on the bytes as a `Vec`, then store it back.
     unsafe fn with_vec<R>(&self, f: impl FnOnce(&mut Vec<u8>) -> R) -> R {
-        let mut v = ManuallyDrop::new(Vec::from_raw_parts(
-            *self.ptr(),
-            *self.len() as usize,
-            *self.cap() as usize,
-        ));
-        let r = f(&mut v);
-        *self.ptr() = v.as_mut_ptr();
-        *self.len() = v.len() as i64;
-        *self.cap() = v.capacity() as i64;
-        r
+        // SAFETY: `ptr`, `len`, and `cap` hold a live `Vec<u8>` owned by `self.0`.
+        unsafe {
+            let mut v = ManuallyDrop::new(Vec::from_raw_parts(
+                *self.ptr(),
+                *self.len() as usize,
+                *self.cap() as usize,
+            ));
+            let r = f(&mut v);
+            *self.ptr() = v.as_mut_ptr();
+            *self.len() = v.len() as i64;
+            *self.cap() = v.capacity() as i64;
+            r
+        }
     }
 }
 
@@ -56,20 +62,26 @@ pub extern "C" fn kode_buffer_new() -> *mut Header {
 
 pub unsafe fn drop_buffer(p: *mut Header) {
     let r = Raw(p);
-    drop(Vec::from_raw_parts(
-        *r.ptr(),
-        *r.len() as usize,
-        *r.cap() as usize,
-    ));
-    free_object(p, SIZE);
+    // SAFETY: `p` is being dropped uniquely; reconstruct and free its `Vec<u8>` and header.
+    unsafe {
+        drop(Vec::from_raw_parts(
+            *r.ptr(),
+            *r.len() as usize,
+            *r.cap() as usize,
+        ));
+        free_object(p, SIZE);
+    }
 }
 
 /// # Safety
 /// `p` must be a valid builder and `s` a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_buffer_push(p: *mut Header, s: *mut Header) {
-    let b = string::bytes(s);
-    Raw(p).with_vec(|v| v.extend_from_slice(b));
+    // SAFETY: caller guarantees `p` is a valid builder and `s` is a valid string.
+    unsafe {
+        let b = string::bytes(s);
+        Raw(p).with_vec(|v| v.extend_from_slice(b));
+    }
 }
 
 /// The text built so far, as a new string.
@@ -78,7 +90,8 @@ pub unsafe extern "C" fn kode_buffer_push(p: *mut Header, s: *mut Header) {
 /// `p` must be a valid builder.
 #[no_mangle]
 pub unsafe extern "C" fn kode_buffer_build(p: *mut Header) -> *mut Header {
-    Raw(p).with_vec(|v| string::from_bytes(v))
+    // SAFETY: caller guarantees `p` is a valid builder.
+    unsafe { Raw(p).with_vec(|v| string::from_bytes(v)) }
 }
 
 #[cfg(test)]
