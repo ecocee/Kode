@@ -1,0 +1,21 @@
+// Differential testing across optimization levels: integer, wrapping, bit and
+// float operations must match in every compiler mode.
+a = 9223372036854775807
+b = wrapping_add(a, 1)
+c = wrapping_sub(0, 1)
+d = wrapping_neg(a)
+e = wrapping_mul(123456789, 987654321)
+mask = (1 << 30) - 1
+x = 12345
+total = 0
+for i in 0..200 {
+    x = (x * 1103515245 + 12345) & mask
+    total += (x & 65535) + i
+}
+f = 1.5
+for i in 0..20 {
+    f = f * 1.25 - 0.5
+}
+print(b, c, d, e)
+print(total, mask)
+print(int(f * 1000.0))

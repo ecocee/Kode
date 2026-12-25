@@ -69,6 +69,22 @@ pub fn dump(p: &MirProgram) -> String {
                                     op(p, y)
                                 )
                             }
+                            Rvalue::Wrapping(b, x, y) => {
+                                format!(
+                                    "wrap {} {}, {}",
+                                    format!("{b:?}").to_lowercase(),
+                                    op(p, x),
+                                    op(p, y)
+                                )
+                            }
+                            Rvalue::Overflow(b, x, y) => {
+                                format!(
+                                    "overflow {} {}, {}",
+                                    format!("{b:?}").to_lowercase(),
+                                    op(p, x),
+                                    op(p, y)
+                                )
+                            }
                             Rvalue::Cast(c, a) => format!("cast {c:?} {}", op(p, a)),
                             Rvalue::Select(c, a, b) => {
                                 format!("select {}, {}, {}", op(p, c), op(p, a), op(p, b))

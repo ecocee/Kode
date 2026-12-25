@@ -42,6 +42,17 @@ static LIVE: AtomicI64 = AtomicI64::new(0);
 /// Count live objects (only for `KODE_LEAK_CHECK`).
 pub static COUNT_LIVE: AtomicBool = AtomicBool::new(false);
 
+/// Adjust the live-object counter when `KODE_LEAK_CHECK=1`.
+pub fn bump_live(delta: i64) {
+    if COUNT_LIVE.load(Ordering::Relaxed) {
+        if delta >= 0 {
+            LIVE.fetch_add(delta, Ordering::Relaxed);
+        } else {
+            LIVE.fetch_sub(-delta, Ordering::Relaxed);
+        }
+    }
+}
+
 // ---- opt-in cycle collector (ADR 0066) ----
 //
 // Trial deletion over a snapshot of the live class instances. It is OFF by
@@ -198,6 +209,34 @@ unsafe fn rc_atomic<'a>(p: *mut Header) -> &'a AtomicI64 {
     AtomicI64::from_ptr(addr_of_mut!((*p).rc))
 }
 
+/// Outlined last-owner path of `kode_release`. Keeping this cold keeps the
+/// hot decrement function small and avoids saving registers it does not use.
+#[cold]
+#[inline(never)]
+unsafe fn release_last(p: *mut Header) {
+    fence(Ordering::Acquire);
+    let kind = (*p).kind & 0xff;
+    if kind != OBJ {
+        rc_atomic(p).store(0, Ordering::Release);
+    }
+    match kind {
+        STR => crate::text::string::drop_str(p),
+        LIST => crate::collections::list::drop_list(p),
+        MAP => crate::collections::map::drop_map(p),
+        OBJ => drop_obj(p),
+        TASK => crate::net::task::drop_task(p),
+        CHAN => crate::net::channel::drop_chan(p),
+        BUFFER => crate::text::buffer::drop_buffer(p),
+        _ => {}
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn retain_overflow() -> ! {
+    fatal_refcount("retain overflow");
+}
+
 /// # Safety
 /// `p` must be null or a valid object.
 #[no_mangle]
@@ -225,7 +264,7 @@ pub unsafe extern "C" fn kode_retain(p: *mut Header) {
             return;
         }
         if cur == i64::MAX {
-            fatal_refcount("retain overflow");
+            retain_overflow();
         }
         match rc.compare_exchange_weak(cur, cur + 1, Ordering::AcqRel, Ordering::Acquire) {
             Ok(_) => return,
@@ -246,41 +285,20 @@ pub unsafe extern "C" fn kode_release(p: *mut Header) {
 
     // CAS loop: never decrement a count that is already 0 (the object is gone),
     // and never race a concurrent retain/release on the same memory.
-    let prev = loop {
+    loop {
         let cur = rc.load(Ordering::Acquire);
         if cur <= 0 {
             return;
         }
         let next = if cur == 1 { DROPPING } else { cur - 1 };
         match rc.compare_exchange_weak(cur, next, Ordering::AcqRel, Ordering::Acquire) {
-            Ok(p) => break p,
+            Ok(_) => {
+                if cur == 1 {
+                    release_last(p);
+                }
+                return;
+            }
             Err(_) => continue,
-        }
-    };
-
-    debug_assert!(prev >= 1, "kode_release: double release");
-
-    let last = if prev == 1 {
-        fence(Ordering::Acquire);
-        true
-    } else {
-        false
-    };
-
-    if last {
-        let kind = (*p).kind & 0xff;
-        if kind != OBJ {
-            rc_atomic(p).store(0, Ordering::Release);
-        }
-        match kind {
-            STR => crate::text::string::drop_str(p),
-            LIST => crate::collections::list::drop_list(p),
-            MAP => crate::collections::map::drop_map(p),
-            OBJ => drop_obj(p),
-            TASK => crate::net::task::drop_task(p),
-            CHAN => crate::net::channel::drop_chan(p),
-            BUFFER => crate::text::buffer::drop_buffer(p),
-            _ => {}
         }
     }
 }

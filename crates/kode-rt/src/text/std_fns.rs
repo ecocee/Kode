@@ -3,9 +3,9 @@
 
 use std::time::Duration;
 
-use crate::collections::list::{kode_list_new, kode_list_push};
+use crate::collections::list::{kode_list_new, kode_list_push, list_from_vec};
 use crate::core::error::{fatal, throw_msg};
-use crate::core::object::Header;
+use crate::core::object::{Header, STR};
 use crate::system::clock_time;
 use crate::text::string::{bytes, from_bytes, from_repeated};
 
@@ -146,8 +146,40 @@ pub extern "C" fn kode_now_ms() -> i64 {
     clock_time::now_ms()
 }
 
+/// One ASCII character as a static string object: `[rc=-1][kind=STR][len=1][byte]`.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct StaticOneByte {
+    rc: i64,
+    kind: i64,
+    len: i64,
+    bytes: [u8; 8],
+}
+
+const fn ascii_table() -> [StaticOneByte; 128] {
+    let mut table = [StaticOneByte {
+        rc: -1,
+        kind: STR,
+        len: 1,
+        bytes: [0; 8],
+    }; 128];
+    let mut i = 0;
+    while i < 128 {
+        table[i].bytes[0] = i as u8;
+        i += 1;
+    }
+    table
+}
+
+static ASCII_ONE_BYTE: [StaticOneByte; 128] = ascii_table();
+
 #[no_mangle]
 pub extern "C" fn kode_chr(n: i64) -> *mut Header {
+    // ASCII characters are immutable, so one static string per code point
+    // avoids millions of one-byte allocations in loops that build text.
+    if (0..128).contains(&n) {
+        return &ASCII_ONE_BYTE[n as usize] as *const StaticOneByte as *mut Header;
+    }
     // A code point that is not a Unicode scalar value is a mistake worth
     // reporting: returning a replacement character would print text the
     // program never asked for and hide the bad value.
@@ -283,9 +315,21 @@ pub unsafe extern "C" fn kode_str_repeat(s: *const Header, n: i64) -> *mut Heade
 pub unsafe extern "C" fn kode_str_split(s: *const Header, sep: *const Header) -> *mut Header {
     let (t, d) = (text(s), text(sep));
     if d.is_empty() {
-        return string_list(t.chars().map(|c| c.to_string()));
+        let mut items = Vec::with_capacity(t.chars().count());
+        for c in t.chars() {
+            let mut buf = [0u8; 4];
+            let piece = c.encode_utf8(&mut buf).as_bytes();
+            items.push(from_bytes(piece) as u64);
+        }
+        return list_from_vec(items, true);
     }
-    string_list(t.split(d).map(|x| x.to_string()))
+    // Copy each piece straight from the source text, with one exact-size item
+    // buffer: no temporary Rust String per word and no list growth copies.
+    let mut items = Vec::with_capacity(t.split(d).count());
+    for piece in t.split(d) {
+        items.push(from_bytes(piece.as_bytes()) as u64);
+    }
+    list_from_vec(items, true)
 }
 
 /// # Safety

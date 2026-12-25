@@ -40,7 +40,9 @@ PROGRAMS = ["fib", "loop_mod", "sieve", "mandel", "collatz"]
 BUILD_RUNS = 3
 STRING_BUILD = HERE / "string_build"
 TIME = shutil.which("time") or "/usr/bin/time"
-LANGUAGES = ["Kode", "C", "Go", "Node", "Python"]
+CXX = shutil.which("c++") or shutil.which("clang++") or shutil.which("g++")
+RUSTC = shutil.which("rustc")
+LANGUAGES = ["Kode", "C", "C++", "Rust", "Go", "Node", "Python"]
 
 
 def best_ms(cmd: list[str], cwd: Path) -> float | None:
@@ -139,7 +141,7 @@ def provenance_lines() -> list[str]:
     """Which compiler, which source, which flags produced these numbers."""
     commit = git("rev-parse", "--short", "HEAD") or "unknown"
     branch = git("rev-parse", "--abbrev-ref", "HEAD") or "unknown"
-    dirty = " (working tree had uncommitted changes)" if git("status", "--porcelain") else ""
+    dirty = " (working tree had uncommitted changes)" if git("status", "--porcelain", "--untracked-files=no") else ""
     version = subprocess.run(
         [str(KODE), "--version"], capture_output=True, text=True
     ).stdout.strip()
@@ -151,7 +153,8 @@ def provenance_lines() -> list[str]:
         "- compiler profile: the workspace `release` profile (`Cargo.toml`: opt-level 3,",
         "  LTO, one codegen unit, `panic = \"abort\"`, stripped), built with",
         "  `cargo build --release -p kode-cli`",
-        "- program builds: `kode build <file> --release`; C is `cc -O2`, Go is a plain",
+        "- program builds: `kode build <file> --release`; C is `cc -O2`, C++ is",
+        "  `c++ -O2 -std=c++20`, Rust is `rustc -O -C codegen-units=1`, Go is a plain",
         "  `go build`, Node and Python run their source",
         "- the unoptimized pair: `kode build --opt=none` and `cc -O0`; `--debug`",
         "  (MIR optimizer off, clang still `-O2`) is measured beside it",
@@ -234,17 +237,26 @@ def compilation_time_section() -> list[str]:
         )
         if have("cc"):
             cells["C"] = build_median(["cc", "-O2", "-o", str(out), str(d / "main.c")], d)
+        if CXX and (d / "main.cpp").exists():
+            cells["C++"] = build_median(
+                [CXX, "-O2", "-std=c++20", "-o", str(out), str(d / "main.cpp")], d
+            )
+        if RUSTC and (d / "main.rs").exists():
+            cells["Rust"] = build_median(
+                [RUSTC, "-O", "-C", "codegen-units=1", "-o", str(out), str(d / "main.rs")], d
+            )
         if have("go"):
             cells["Go"] = build_median(["go", "build", "-o", str(out), str(d / "main.go")], d)
         rows.append((program, cells))
     if not rows:
         return []
-    langs = ["Kode", "C", "Go"]
+    langs = ["Kode", "C", "C++", "Rust", "Go"]
     lines = [
         "## Compilation time (ms)",
         "",
         f"Median of {BUILD_RUNS} builds per program, measured on the machine above: `kode build",
-        "--release`, `cc -O2` and `go build`. Each number includes the toolchain's own",
+        "--release`, `cc -O2`, `c++ -O2 -std=c++20`, `rustc -O -C codegen-units=1` and",
+        "`go build`. Each number includes the toolchain's own",
         "start-up, so it is a developer's wall clock, not a phase breakdown.",
         "",
         "| program | " + " | ".join(langs) + " | Kode/C |",
@@ -329,6 +341,20 @@ def build(program: str, sources: dict[str, Path]) -> dict[str, list[str]]:
         exe_c = out / "c"
         if subprocess.run(["cc", "-O2", "-o", str(exe_c), str(sources["c"])], capture_output=True).returncode == 0:
             runs["C"] = [str(exe_c)]
+    if CXX and "cpp" in sources:
+        exe_cpp = out / "cpp"
+        if subprocess.run(
+            [CXX, "-O2", "-std=c++20", "-o", str(exe_cpp), str(sources["cpp"])],
+            capture_output=True,
+        ).returncode == 0:
+            runs["C++"] = [str(exe_cpp)]
+    if RUSTC and "rs" in sources:
+        exe_rs = out / "rust"
+        if subprocess.run(
+            [RUSTC, "-O", "-C", "codegen-units=1", "-o", str(exe_rs), str(sources["rs"])],
+            capture_output=True,
+        ).returncode == 0:
+            runs["Rust"] = [str(exe_rs)]
     if have("go"):
         exe_go = out / "go"
         if subprocess.run(["go", "build", "-o", str(exe_go), str(sources["go"])], capture_output=True).returncode == 0:
@@ -352,6 +378,8 @@ def tool_versions() -> list[str]:
     return [
         f"- compiler: `{KODE}` — {first([str(KODE), '--version'])}",
         f"- C: {first(['cc', '--version'])}",
+        f"- C++: {first([CXX, '--version']) if CXX else 'not installed'}",
+        f"- Rust: {first([RUSTC, '--version']) if RUSTC else 'not installed'}",
         f"- Go: {first(['go', 'version'])}",
         f"- Node: {first(['node', '--version'])}",
         f"- Python: {platform.python_version()} (`{shutil.which('python3')}`)",
@@ -553,6 +581,8 @@ def main() -> int:
         sources = {
             "kode": d / "main.kode",
             "c": d / "main.c",
+            "cpp": d / "main.cpp",
+            "rs": d / "main.rs",
             "go": d / "main.go",
             "js": d / "main.js",
             "py": d / "main.py",
@@ -585,7 +615,6 @@ def main() -> int:
         "",
         f"- machine: {platform.system()} {platform.release()} / {platform.machine()}",
         f"- cores: {os.cpu_count()}",
-        f"- Rust: {platform.python_version() if False else subprocess.run(['rustc', '--version'], capture_output=True, text=True).stdout.strip()}",
     ]
     lines += tool_versions()
     lines += [""]
@@ -595,8 +624,9 @@ def main() -> int:
         "Wall clock is the median of `hyperfine` runs (2 warmups, 5 to 20 runs), with",
         "min, max and standard deviation; peak RSS is the child's own high-water mark",
         f"from `{'/usr/bin/time -l' if platform.system() == 'Darwin' else '/usr/bin/time -v'}`.",
-        "Every binary is built for release: `kode build --release`, `cc -O2` and plain",
-        "`go build`; Node and Python run their source.",
+        "Every binary is built for release: `kode build --release`, `cc -O2`,",
+        "`c++ -O2 -std=c++20`, `rustc -O -C codegen-units=1` and plain `go build`;",
+        "Node and Python run their source.",
         "",
         "## Median wall clock (ms)",
         "",
