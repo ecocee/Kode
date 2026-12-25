@@ -283,7 +283,7 @@ pub fn iter_node(ast: Ast, id: int) -> int {
 /// named function has a signature, and anything else is not a function at all.
 pub fn check_callback(ast: Ast, frames: [[Local]], names: Names, sigs: SigTable, members: Members, diags: [Diag], id: int) {
     name = ast.attr_text(id, "name")
-    if name != "map" and name != "filter" {
+    if name != "map" and name != "filter" and name != "sort" {
         return
     }
     kids = ast.nodes[id].kids
@@ -299,13 +299,16 @@ pub fn check_callback(ast: Ast, frames: [[Local]], names: Names, sigs: SigTable,
         return
     }
     arg = -1
+    arg_count = 0
     for kid in kids {
         if ast.nodes[kid].kind == "Arg" and ast.nodes[kid].kids.len() > 0 {
-            arg = ast.nodes[kid].kids[0]
-            break
+            if arg < 0 {
+                arg = ast.nodes[kid].kids[0]
+            }
+            arg_count = arg_count + 1
         }
     }
-    if arg < 0 {
+    if arg < 0 or (name == "sort" and arg_count != 1) {
         return
     }
     kind = ast.nodes[arg].kind
@@ -325,8 +328,11 @@ pub fn check_callback(ast: Ast, frames: [[Local]], names: Names, sigs: SigTable,
         return
     }
     message = "`${name}` needs a function, found ${type_article(t)}"
-    diag_help(ast, diags, "E0242", message, arg,
-        "write it like `xs.map(|x: int| x * 2)` or `xs.map(double)`")
+    help_text = "write it like `xs.map(|x: int| x * 2)` or `xs.map(double)`"
+    if name == "sort" {
+        help_text = "write it like `xs.sort(|a: int, b: int| a - b)`"
+    }
+    diag_help(ast, diags, "E0242", message, arg, help_text)
 }
 
 /// A closure argument: one parameter of the item type, and a body with a value.
@@ -348,6 +354,21 @@ fn closure_callback(ast: Ast, names: Names, diags: [Diag], id: int, arg: int, na
             body = kid
         }
     }
+    if name == "sort" {
+        if params.len() != 2 or not type_assignable(params[0], item) or not type_assignable(params[1], item) {
+            takes = "the function given to `sort` must take two `${type_name(item)}` values"
+            diag_help(ast, diags, "E0242", takes, arg, "write it like `|a: int, b: int| a - b`")
+            return
+        }
+        if body >= 0 {
+            bk = body_kind(ast, names, body)
+            if bk != "int" {
+                diag_help(ast, diags, "E0242", "the function given to `sort` must return an `int`",
+                    arg, "return `< 0` to put the first item before the second")
+            }
+        }
+        return
+    }
     if params.len() != 1 or not type_assignable(params[0], item) {
         takes = "the function given to `${name}` must take one `${type_name(item)}` value"
         diag_help(ast, diags, "E0242", takes, arg, "write it like `|x: int| x * 2`")
@@ -361,6 +382,19 @@ fn closure_callback(ast: Ast, names: Names, diags: [Diag], id: int, arg: int, na
 
 /// A named function argument: one parameter of the item type, and a result.
 fn named_callback(ast: Ast, diags: [Diag], id: int, arg: int, name: string, item: Type, sig: Signature) {
+    if name == "sort" {
+        if sig.params.len() != 2 or not type_assignable(sig.params[0].ty, item) or not type_assignable(sig.params[1].ty, item) {
+            takes = "the function given to `sort` must take two `${type_name(item)}` values"
+            diag_help(ast, diags, "E0242", takes, arg, "write it like `|a: int, b: int| a - b`")
+            return
+        }
+        r = sig.ret ?? type_prim("unit")
+        if r.kind != "int" {
+            diag_help(ast, diags, "E0242", "the function given to `sort` must return an `int`",
+                arg, "return `< 0` to put the first item before the second")
+        }
+        return
+    }
     if sig.params.len() != 1 or not type_assignable(sig.params[0].ty, item) {
         takes = "the function given to `${name}` must take one `${type_name(item)}` value"
         diag_help(ast, diags, "E0242", takes, arg, "write it like `|x: int| x * 2`")
