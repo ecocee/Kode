@@ -21,7 +21,7 @@ describes.
 | Kode in the port | 68 files, 15714 lines |
 | Kode in the port, examples and tests | 20332 lines |
 | Run-pass / compile-fail programs | 81 / 139 |
-| Run-pass programs the self-hosted walk lowers end to end | 9 / 81 (72 recorded as out of scope) |
+| Run-pass programs the self-hosted walk lowers end to end | 8 / 81 (73 recorded as out of scope) |
 | Error codes | 106, the same set in the compiler and in `docs/reference/errors/index.md` |
 | Architecture decisions | 69 |
 | Spec chapters | 13 |
