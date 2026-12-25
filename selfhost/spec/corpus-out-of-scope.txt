@@ -20,6 +20,8 @@ bool_lists.kode	an index on a value this slice cannot type
 bool_lists.kode	a `for` over a value this slice cannot type
 bools_logic.kode	`==` on a `bool` and a `bool`
 bools_logic.kode	`!=` on a `bool` and a `bool`
+bounded_list_reduction.kode	a list whose elements this slice cannot type
+bounded_list_reduction.kode	statement `For`
 bytes_buffers.kode	a return type of `bytes`
 bytes_buffers.kode	a call to `bytes`, which this slice cannot lower
 bytes_buffers.kode	a statement that is not a call
@@ -144,6 +146,10 @@ file_io.kode	a call to `args`, which this slice cannot lower
 finally.kode	statement `Try`
 finally.kode	statement `Throw`
 finally.kode	statement `For`
+flat_struct_list.kode	a list whose elements this slice cannot type
+flat_struct_list.kode	statement `For`
+flat_struct_list.kode	a `for` over a value this slice cannot type
+flat_struct_list.kode	a `len` of a `?`
 floats.kode	`x` holding a `float`
 floats.kode	`y` holding a `float`
 floats.kode	a read of `x`, which this slice cannot bind
@@ -301,6 +307,10 @@ request_response.kode	a call to `json_obj`, which this slice cannot lower
 request_response.kode	an assignment to something other than a name
 request_response.kode	a call to `json_map`, which this slice cannot lower
 request_response.kode	a call to `response`, which this slice cannot lower
+scoped_arena_objects.kode	a list whose elements this slice cannot type
+scoped_arena_objects.kode	statement `For`
+scoped_arena_objects.kode	a `for` over a value this slice cannot type
+scoped_arena_objects.kode	a `len` of a `?`
 spawn_many_args.kode	a method call `len` on a value this slice cannot type
 spawn_many_args.kode	an expression of kind `Spawn`
 spawn_many_args.kode	an expression of kind `Await`
