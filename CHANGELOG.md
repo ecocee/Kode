@@ -5,6 +5,14 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ## Unreleased
 
+## 0.3.17 — 2026-12-26
+
+### Added
+
+- **Custom comparator for `list.sort(cmp)`.** Any `[T]` list can now be sorted in place with `xs.sort(cmp)` using `cmp: fn(T, T) -> int` (`< 0` puts the first item before the second, preserving relative order on ties), supporting both plain functions and capturing closures (ADR 0070, #114).
+- **Scoped bump arenas & loop optimizations.** Added growable scoped bump arenas for non-escaping classes, loop-item borrowing, move-aware map insertion, and bounded-reduction overflow check elision (ADR 0069).
+- **Compiler & runtime hardening.** Split `net/http_wire.rs` into submodules, added explicit `unsafe` blocks in `kode-rt` `text/` and `collections/`, and added reference benchmark/RC overhead documentation.
+
 ### Changed
 
 - **Windows programs are much smaller.** Hello world with `--release` is 286 KB instead of 2.07 MB, and a web server 887 KB instead of 2.07 MB. Programs that use no HTTP, TLS or PostgreSQL link a runtime built without them, and the link uses LLVM's `ld.lld` when it is installed, so unused functions are dropped. `kode.exe` shrinks from 13.8 MB to 11.3 MB (ADR 0068, #111).
