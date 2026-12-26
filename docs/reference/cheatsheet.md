@@ -59,7 +59,8 @@ if score != none {
 ```kode
 xs = [1, 2, 3]
 xs.add(10)                  // append
-xs.sort()                   // [int], [float], [string]
+xs.sort()                   // [int], [float], [string], [bool]
+xs.sort(|a: int, b: int| b - a)  // custom comparator (< 0 puts a first)
 print(xs[0], xs.len(), len(xs))
 print(xs.contains(2), xs.index_of(2))    // -1 when missing
 print(xs.first(), xs.last())
