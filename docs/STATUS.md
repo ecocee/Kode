@@ -1,6 +1,6 @@
 # Status
 
-Kode 0.3.16 is an ahead-of-time compiler for a statically typed language. The
+Kode 0.3.17 is an ahead-of-time compiler for a statically typed language. The
 front end (lexer, parser, checker, MIR) is Rust; code generation is textual LLVM
 IR assembled by clang or by the bundled `kode-codegen`; compiled programs link a
 C-ABI runtime archive with reference-counted heap values. The development target
@@ -16,7 +16,7 @@ describes.
 <!-- generated:facts:begin -->
 | Measure | Value |
 | --- | --- |
-| Version | 0.3.16 |
+| Version | 0.3.17 |
 | Rust | 170 files, 53699 lines |
 | Kode in the port | 68 files, 15714 lines |
 | Kode in the port, examples and tests | 20332 lines |

@@ -5,7 +5,7 @@
     "docs/reference/platforms.md"
   ],
   "facts": {
-    "Version": "0.3.16",
+    "Version": "0.3.17",
     "Rust": "170 files, 53699 lines",
     "Kode in the port": "68 files, 15714 lines",
     "Kode in the port, examples and tests": "20332 lines",
