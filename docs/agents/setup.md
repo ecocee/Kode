@@ -141,7 +141,17 @@ kode run app.kode -- a b
 
 Inside the program, `args()` returns `["a", "b"]`.
 
-## 6. Read next
+## 6. Agent Skill
+
+To install the official Kode Agent Skill (for Claude Code, Codex, Cursor, Gemini CLI, OpenCode, and `skills`-compatible agents):
+
+```sh
+npx skills add ecocee/kode-language-skill
+```
+
+When working from a local checkout that includes `kode-language-skill/`, install from `./kode-language-skill`.
+
+## 7. Read next
 
 - [Repository instructions (AGENTS.md)][agents]
 - [Cheat sheet][cheat]

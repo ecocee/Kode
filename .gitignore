@@ -38,6 +38,9 @@ logs/
 *.swp
 *.swo
 
+# Standalone Agent Skill repo
+/kode-language-skill/
+
 # Native toolchain built by tools/sdk/package.sh
 /kode-sdk/
 tools/installer/target/
