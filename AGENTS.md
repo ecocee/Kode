@@ -74,6 +74,16 @@ Paths below were true when this file was last checked. If one is wrong, fix this
 - If a failure is still unresolved after two attempts, stop and report what you found.
 - After each item, report: what changed, tests and ADRs added, measurements, risks, and the next item.
 
+## Pre-PR and issue checklist
+
+Run these **after your final code and formatting edits** so CI passes on the first push:
+
+1. **Format first, status scripts last:** Run `cargo fmt --all` and `./target/debug/kode fmt <changed .kode>` *before* `./scripts/status.sh` and `python3 scripts/site_status.py`. Never edit Rust/Kode files after generating `docs/STATUS.md` and `docs/site/status.json` without re-running them.
+2. **Verify exact `.out` bytes:** Run both `KODE_LEAK_CHECK=1 cargo test -p kode-cli --test llvm_conformance` and `cargo test -p kode-cli --test conformance -- run_pass`. `llvm_conformance` trims trailing whitespace, while `conformance` (and the Linux sanitizer jobs) compares `.out` files byte-for-byte.
+3. **Selfhost parity & ledger hygiene:** When adding diagnostics, type rules, or `tests/run-pass`/`tests/compile-fail` cases, update `selfhost/` parity (e.g. `selfhost/containers.kode`) and test with `kode run selfhost/main.kode -- check <file>`. If running `./scripts/selfhost.sh ledger`, rebuild `stage1` first and inspect `git diff selfhost/spec/corpus-out-of-scope.txt` so unrelated entries from `main` are never dropped.
+4. **Final lint & link gates:** Run `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `python3 scripts/check-links.py` before committing.
+5. **PR & issue quality:** Include concrete scope, exact file paths, and acceptance criteria when creating issues. For PRs, sync with `origin/main`, sign every commit (`git commit -s`), pass `<pr-number>` when using `gh pr merge <pr> --repo ecocee/Kode --squash --auto --delete-branch`, and add `--label full-ci` when code or tests change.
+
 ## Git policy
 
 This repository develops through pull requests. `main` is protected; the rules
