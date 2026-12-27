@@ -6,7 +6,7 @@
   <a href="https://github.com/ecocee/Kode/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ecocee/Kode?style=flat-square&color=3b82f6"></a>
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square"></a>
   <img alt="LLVM backend" src="https://img.shields.io/badge/backend-LLVM-6366f1?style=flat-square">
-  <img alt="macOS and Linux; Windows preview" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows%20preview-0ea5e9?style=flat-square">
+  <img alt="macOS, Linux, and Windows" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-0ea5e9?style=flat-square">
   <a href="docs/README.md"><img alt="Documentation" src="https://img.shields.io/badge/docs-map-111827?style=flat-square"></a>
 </p>
 
@@ -20,7 +20,7 @@
 curl -fsSL https://kode.ecocee.in/setup.sh | sh
 ```
 
-**Windows (Preview, PowerShell):**
+**Windows (PowerShell):**
 
 ```powershell
 irm https://kode.ecocee.in/setup.ps1 | iex
@@ -125,7 +125,7 @@ In a 1 vCPU / 1 GiB Docker container ([benchmarks/http/stage2.sh](benchmarks/htt
 - **Maps of optional scalars (`{string: int?}`) are unsupported** (`E0219`); lists (`[int?]`) work.
 - **TLS servers are thread-per-connection** (~1,024 connection ceiling); plaintext HTTP uses the event loop.
 - **Scalar-only C FFI** (`extern fn`); self-hosted compiler is front-end only (no codegen).
-- **Windows is a preview target** (unsigned binaries, mostly CI-tested).
+- **Windows uses MinGW-w64** (unsigned binaries; MSVC is not supported).
 
 See [docs/STATUS.md](docs/STATUS.md) for the full feature matrix and [CHANGELOG.md](CHANGELOG.md) for release notes.
 
