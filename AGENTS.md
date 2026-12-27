@@ -62,6 +62,7 @@ Paths below were true when this file was last checked. If one is wrong, fix this
 8. **No claim without a measurement.** Performance, memory and binary-size claims need before/after numbers in `benchmarks/report.md`. Do not merge an optimization without them.
 9. **Keep compatibility.** `--format=json` diagnostics stay backward compatible, and `kode fmt` output stays stable unless an ADR says otherwise.
 10. **Stay in scope.** Make the smallest change that passes the tests. No refactors outside the task.
+11. **Prefer `.kode`, then C, then Rust.** Write new compiler/port, stdlib, and tooling code in `.kode` (`selfhost/`, `std/`) first. If `.kode` cannot express a low-level runtime or OS boundary, use C. Only write or modify Rust when neither `.kode` nor C can do the job.
 
 ## Workflow
 
