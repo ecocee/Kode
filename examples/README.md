@@ -46,6 +46,7 @@ the compiler built (`cargo build --workspace`).
 | `apps/tasks.kode` | a JSON store on disk, `add`/`list`/`done`/`stats`, exit codes | `kode run examples/apps/tasks.kode -- /tmp/tasks.json add "buy milk"` |
 | `apps/ledger.kode` | double-entry bookkeeping from CSV: validation, a trial balance in cents, exits 1 when it does not balance | `kode run examples/apps/ledger.kode -- examples/data/ledger.csv` |
 | `apps/scan.kode` | a project scanner: `read_dir`, `is_file`, `is_dir`, ignore lists for generated directories and binary files, errors that skip a directory instead of stopping | `kode run examples/apps/scan.kode -- src` |
+| `apps/mcp_echo.kode` | a JSON-RPC 2.0 / MCP-style tool handler with `initialize`, `tools/list`, `tools/call`, and inline tests | `kode run examples/apps/mcp_echo.kode` |
 
 ## Web and database
 
