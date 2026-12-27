@@ -15,7 +15,7 @@ one page and the [tour](../../examples/basics/tour.kode) is one program.
 curl -fsSL https://raw.githubusercontent.com/ecocee/Kode/main/setup.sh | sh
 ```
 
-**Windows** (preview, unsigned)
+**Windows** (MinGW-w64, unsigned)
 
 ```powershell
 irm https://raw.githubusercontent.com/ecocee/Kode/main/setup.ps1 | iex
@@ -27,9 +27,9 @@ just the compiler. Pin a version with `--version 0.3.17`, upgrade with
 `--update`. Paths, checksums and offline installs are in
 [install.md](install.md).
 
-Windows is a preview target: the build is real and CI produces it, the binary is
-unsigned, and SmartScreen will warn the first time. See [windows.md](../reference/windows.md)
-for what is and is not tested there.
+Windows builds and runs via MinGW-w64 (`Kode-Setup.exe` or PowerShell). Binaries are
+unsigned, so SmartScreen will warn the first time. See [windows.md](../reference/windows.md)
+for supported tools and known limits.
 
 **From source** instead:
 
