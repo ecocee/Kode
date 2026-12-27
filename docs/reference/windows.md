@@ -129,10 +129,7 @@ driver, not the `-static` flag.
   suite passed with the leak checker on, and `kode doctor`, hello world, the tour, pipeline, ledger and web API
   examples, `kode test` (PowerShell 5.1 and `cmd.exe`) and paths with spaces and accented letters all worked. That
   run did not use the published release or the installers.
-- A published installer run was: on 2026-12-23, on another Windows 11 x86-64 machine, `Kode-Setup.exe` installed
-  Kode from the release, `kode doctor` passed, and a `--release` hello build and run worked. The release version,
-  uninstall, the PowerShell installers, Windows 10, PowerShell 7 and the rest of the checklist are not recorded
-  yet. Treat Windows as a preview until they are recorded here.
+- Published installer runs: on 2026-12-23 (`Kode-Setup.exe`, version not recorded) and 2026-12-27 (`Kode 0.3.17`, `Kode-Setup.exe`), on Windows 11 x86-64 machines, `Kode-Setup.exe` installed Kode, `kode --version` and `kode doctor` passed, a hello build and run worked, and the 2026-12-27 run also verified uninstall and `PATH` cleanup. The PowerShell installers, PowerShell 7, and the rest of the checklist are not recorded yet. Treat Windows as a preview until they are recorded here.
 - Cross-compiling *to* Windows from macOS/Linux needs a MinGW-w64 cross
   toolchain (`x86_64-w64-mingw32-gcc`) and `KODE_CC` set to it. The runtime
   archive is built for the host, so a cross build is not wired up yet.
@@ -145,6 +142,7 @@ driver, not the `-static` flag.
 | Date | OS | Version | Steps | Result |
 |---|---|---|---|---|
 | 2026-12-23 | Windows 11 x86-64 | release version not recorded | `Kode-Setup.exe` install, `kode doctor`, `kode build --release` and run hello | pass |
+| 2026-12-27 | Windows 11 x86-64 | 0.3.17 | `Kode-Setup.exe` install, `kode --version`, `kode doctor`, build & run hello, uninstall + `PATH` cleanup | pass |
 
 ## Releases on Windows
 
