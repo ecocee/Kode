@@ -363,8 +363,6 @@ mod tls_server_tests {
 
     #[test]
     fn over_cap_returns_503() {
-        std::env::set_var("KODE_HTTP_MAX_CONNECTIONS", "1");
-        std::env::set_var("KODE_HTTP_WORKERS", "1");
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         std::thread::spawn(move || {
@@ -374,13 +372,25 @@ mod tls_server_tests {
                 1,
             );
         });
-        // Hold one connection open so the cap is exhausted.
-        let _held = std::net::TcpStream::connect(addr).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(200));
+        // Hold one keep-alive connection open and prove the server accepted it
+        // before opening the second connection (avoids a sleep race).
+        use std::io::{Read, Write};
+        let mut held = std::net::TcpStream::connect(addr).unwrap();
+        held.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
+        held.write_all(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+            .unwrap();
+        let mut ack = [0u8; 64];
+        let n = held.read(&mut ack).unwrap();
+        assert!(
+            ack[..n].starts_with(b"HTTP/1.1 200"),
+            "expected 200 on held connection, got: {}",
+            String::from_utf8_lossy(&ack[..n])
+        );
+
         let mut shed = std::net::TcpStream::connect(addr).unwrap();
         shed.set_read_timeout(Some(std::time::Duration::from_secs(5)))
             .unwrap();
-        use std::io::Read;
         let mut buf = Vec::new();
         let _ = shed.read_to_end(&mut buf);
         assert!(

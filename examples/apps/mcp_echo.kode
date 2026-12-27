@@ -1,0 +1,73 @@
+// A minimal JSON-RPC 2.0 / MCP-style tool handler in pure Kode.
+// Demonstrates: Json parsing/building, error handling, and inline `test` blocks.
+
+fn handle_request(line: string) -> string {
+    req = json_parse(line) catch e {
+        err = json_obj()
+        err["jsonrpc"] = json_string("2.0")
+        err["error"] = json_string("parse error: ${e.message}")
+        return json_map(err).encode()
+    }
+    method = req["method"].as_string()
+    id = req["id"]
+
+    res = json_obj()
+    res["jsonrpc"] = json_string("2.0")
+    res["id"] = id
+
+    if method == "initialize" {
+        info = json_obj()
+        info["name"] = json_string("kode-mcp-echo")
+        info["version"] = json_string("0.3.17")
+        res["result"] = json_map(info)
+        return json_map(res).encode()
+    }
+
+    if method == "tools/list" {
+        t1 = json_map({"name": json_string("add"), "description": json_string("Add two integers")})
+        t2 = json_map({"name": json_string("words"), "description": json_string("Count words in text")})
+        res["result"] = json_map({"tools": json_list([t1, t2])})
+        return json_map(res).encode()
+    }
+
+    if method == "tools/call" {
+        params = req["params"]
+        tool = params["name"].as_string()
+        args = params["arguments"]
+        if tool == "add" {
+            total = args["a"].as_int() + args["b"].as_int()
+            res["result"] = json_map({"value": json_int(total)})
+            return json_map(res).encode()
+        }
+        if tool == "words" {
+            parts = args["text"].as_string().trim().split(" ")
+            count = parts.filter(|w: string| not w.is_empty()).len()
+            res["result"] = json_map({"count": json_int(count)})
+            return json_map(res).encode()
+        }
+    }
+
+    res["error"] = json_string("unknown method: ${method}")
+    return json_map(res).encode()
+}
+
+if args().len() > 0 {
+    print(handle_request(args()[0]))
+} else {
+    print(handle_request("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}"))
+    print(handle_request("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"add\",\"arguments\":{\"a\":19,\"b\":23}}}"))
+}
+
+test "mcp_initialize_and_tools" {
+    init_res = json_parse(handle_request("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}"))
+    assert(init_res["result"]["name"].as_string() == "kode-mcp-echo")
+
+    list_res = json_parse(handle_request("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}"))
+    assert(list_res["result"]["tools"].len() == 2)
+
+    add_res = json_parse(handle_request("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"add\",\"arguments\":{\"a\":7,\"b\":5}}}"))
+    assert(add_res["result"]["value"].as_int() == 12)
+
+    word_res = json_parse(handle_request("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"words\",\"arguments\":{\"text\":\"hello   kode world\"}}}"))
+    assert(word_res["result"]["count"].as_int() == 3)
+}
