@@ -108,7 +108,7 @@
     {
       "os": "Windows",
       "architecture": "x86-64",
-      "status": "preview"
+      "status": "supported"
     },
     {
       "os": "WASI preview 1",
