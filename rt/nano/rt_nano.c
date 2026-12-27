@@ -8,6 +8,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(_WIN32)
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 #define KODE_KIND_STR 1
 
@@ -71,6 +75,10 @@ static KodeStr *alloc_str(int64_t len) {
 }
 
 void kode_rt_init(void) {
+#if defined(_WIN32)
+    _setmode(_fileno(stdout), _O_BINARY);
+    _setmode(_fileno(stderr), _O_BINARY);
+#endif
     if (getenv("KODE_LEAK_CHECK") != NULL) {
         atomic_store_explicit(&g_count_live, true, memory_order_relaxed);
     }
