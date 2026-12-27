@@ -17,7 +17,7 @@ describes.
 | Measure | Value |
 | --- | --- |
 | Version | 0.3.17 |
-| Rust | 170 files, 53699 lines |
+| Rust | 170 files, 53794 lines |
 | Kode in the port | 68 files, 15714 lines |
 | Kode in the port, examples and tests | 20332 lines |
 | Run-pass / compile-fail programs | 81 / 139 |

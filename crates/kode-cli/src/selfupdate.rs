@@ -45,8 +45,37 @@ pub fn run(opts: &Options) -> Result<u8, String> {
     }
     #[cfg(windows)]
     {
-        let _ = opts;
-        Err("self-update --apply is not yet supported on Windows; run install.ps1 -Update".into())
+        let exe = std::env::current_exe().map_err(|e| format!("cannot locate kode.exe: {e}"))?;
+        let old = old_exe_path(&exe, current);
+        let _ = std::fs::remove_file(&old);
+        std::fs::rename(&exe, &old)
+            .map_err(|e| format!("cannot move running binary to {}: {e}", old.display()))?;
+        let ps = "& ([scriptblock]::Create((irm https://kode.ecocee.in/install.ps1))) -Update";
+        let status = Command::new("powershell")
+            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps])
+            .status();
+        let ok = match status {
+            Ok(s) if s.success() && exe.is_file() => true,
+            Ok(s) => {
+                let _ = std::fs::rename(&old, &exe);
+                return Err(format!(
+                    "installer exited with {s}; restored {}",
+                    exe.display()
+                ));
+            }
+            Err(e) => {
+                let _ = std::fs::rename(&old, &exe);
+                return Err(format!("cannot run powershell installer: {e}"));
+            }
+        };
+        if ok {
+            println!(
+                "{} previous binary saved as {} (cleaned up on next run)",
+                style::dim(on, "note:"),
+                old.display()
+            );
+        }
+        Ok(0)
     }
     #[cfg(not(any(unix, windows)))]
     {
@@ -104,4 +133,69 @@ fn newer(latest: &str, current: &str) -> bool {
     }
     // A release (no suffix) is newer than any prerelease of the same numbers.
     sa.is_empty() && !sb.is_empty()
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn old_exe_path(exe: &std::path::Path, version: &str) -> std::path::PathBuf {
+    exe.with_file_name(format!("kode.exe.{version}.old"))
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn cleanup_old_exes_in(dir: &std::path::Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if name.starts_with("kode.exe.") && name.ends_with(".old") {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+}
+
+pub(crate) fn cleanup_old_exes() {
+    #[cfg(windows)]
+    if let Some(dir) = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
+    {
+        cleanup_old_exes_in(&dir);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{cleanup_old_exes_in, old_exe_path};
+
+    #[test]
+    fn old_exe_path_embeds_version() {
+        let exe = std::path::Path::new("C:\\Program Files\\Kode\\kode.exe");
+        let old = old_exe_path(exe, "0.3.17");
+        assert_eq!(
+            old.file_name().and_then(|n| n.to_str()),
+            Some("kode.exe.0.3.17.old")
+        );
+    }
+
+    #[test]
+    fn cleanup_old_exes_removes_only_matching_backups() {
+        let dir = std::env::temp_dir().join(format!("kode-selfupdate-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("kode.exe"), b"new").unwrap();
+        std::fs::write(dir.join("kode.exe.0.3.16.old"), b"old16").unwrap();
+        std::fs::write(dir.join("kode.exe.0.3.17.old"), b"old17").unwrap();
+        std::fs::write(dir.join("notes.txt"), b"keep").unwrap();
+
+        cleanup_old_exes_in(&dir);
+
+        assert!(dir.join("kode.exe").is_file());
+        assert!(dir.join("notes.txt").is_file());
+        assert!(!dir.join("kode.exe.0.3.16.old").exists());
+        assert!(!dir.join("kode.exe.0.3.17.old").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
