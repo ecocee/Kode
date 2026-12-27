@@ -201,18 +201,27 @@ pub(crate) fn runtime_libs(
         return Ok(vec![path]);
     }
 
-    // Core plus networking, in the order the linker sees them. The third archive
-    // this used to write was byte-for-byte the concatenation of these two, so a
-    // program that needed both paid for the same code twice. A foreign target
-    // gets its pack's archives instead: the embedded ones are for this machine.
-    crate::target::runtime_archives(
+    // Nano (C11, zero Rust std), core, and networking, in the order the linker
+    // tries them. A foreign target gets its pack's archives instead: the
+    // embedded ones are for this machine.
+    let mut libs = crate::target::runtime_archives(
         target,
         &[
             (Path::new("libkode_rt_core.a"), RUNTIME_CORE),
             (Path::new("libkode_rt_net.a"), RUNTIME_NET),
         ],
         dir,
-    )
+    )?;
+    if target.triple == kode_target::TargetSpec::host().triple
+        && std::env::var_os("KODE_SANITIZE").is_none()
+        && libs.len() == 2
+    {
+        let nano_path = dir.join("libkode_rt_nano.a");
+        std::fs::write(&nano_path, crate::RUNTIME_NANO)
+            .map_err(|e| format!("cannot write {}: {e}", nano_path.display()))?;
+        libs.insert(0, nano_path);
+    }
+    Ok(libs)
 }
 
 /// Link against core alone, and only fall back to core plus the network archive if
@@ -233,23 +242,19 @@ pub(crate) fn link_runtime(
         return kode_link::link_for_with(object, output, &refs, strip, target, extra_args, debug);
     }
 
-    // `libs` is [core, net]. Linking with --gc-sections drops objects that no
-    // *earlier* archive references, so a core object only needed by the net
-    // archive (for example the object holding `is_aligned_to`, which
-    // rustls-pki-types references) would be removed before the net archive is
-    // seen. Putting the net archive first on the combined attempt keeps those
-    // references visible while --gc-sections still trims the rest.
-    let core_path = libs[0].as_path();
-    let net_path = libs[1].as_path();
-    let core_only: Vec<&Path> = vec![core_path];
-    let combined: Vec<&Path> = vec![net_path, core_path];
-    let attempts: [Vec<&Path>; 2] = [core_only, combined];
+    let attempts: Vec<Vec<&Path>> = if libs.len() == 3 {
+        let nano_path = libs[0].as_path();
+        let core_path = libs[1].as_path();
+        let net_path = libs[2].as_path();
+        vec![vec![nano_path], vec![core_path], vec![net_path, core_path]]
+    } else {
+        let core_path = libs[0].as_path();
+        let net_path = libs[1].as_path();
+        vec![vec![core_path], vec![net_path, core_path]]
+    };
 
-    // Smallest first: core alone is what keeps hello world at ~302 KB. Each retry
-    // only happens when the linker says something is missing, and the last attempt
-    // is core plus networking. The last error is the one reported: it is the
-    // attempt that links everything, so it explains the failure, while the smaller
-    // attempt only reports what it was missing.
+    // Smallest first: nano (C11, <= 50 KB) -> core -> core+net. Each retry only
+    // happens when the linker says something is missing.
     let mut last_error: Option<String> = None;
 
     for attempt in &attempts {
