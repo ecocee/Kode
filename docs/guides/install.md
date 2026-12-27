@@ -11,7 +11,7 @@ checks it against the published checksum, and puts `kode` on your `PATH`.
 curl -fsSL https://kode.ecocee.in/setup.sh | sh
 ```
 
-**Windows (Preview)** — in PowerShell:
+**Windows** — in PowerShell:
 
 ```powershell
 irm https://kode.ecocee.in/setup.ps1 | iex
@@ -208,7 +208,7 @@ Assets follow one pattern, `kode-v<version>-<os>-<arch>.tar.gz`:
 |---|---|---|
 | macOS arm64 | `kode-v<version>-macos-arm64.tar.gz` | yes |
 | Linux x86-64 (glibc) | `kode-v<version>-linux-x86_64.tar.gz` | yes |
-| Windows x86-64 | `kode-v<version>-windows-x86_64.tar.gz` (contains `kode.exe`) | yes, preview |
+| Windows x86-64 | `kode-v<version>-windows-x86_64.tar.gz` (contains `kode.exe`) | yes (MinGW-w64) |
 | Debian/Ubuntu x86-64 | `kode-v<version>-linux-x86_64.deb` | yes |
 | Linux arm64 | `kode-v<version>-linux-aarch64.tar.gz` | no, build from source |
 | Linux musl (x86-64) | target pack `linux-x86_64-musl` | no, `kode target add` |

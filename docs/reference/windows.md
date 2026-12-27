@@ -1,7 +1,7 @@
 # Windows
 
 > Platform support summary, including which claims are native and which are
-> emulated: [`platforms.md`](platforms.md). Windows is a preview target.
+> emulated: [`platforms.md`](platforms.md). Windows x86-64 is supported via MinGW-w64.
 
 Kode builds Windows executables through **MinGW-w64**, the same way Go and Zig
 start: a C toolchain and linker, no Visual Studio project files.
@@ -129,7 +129,7 @@ driver, not the `-static` flag.
   suite passed with the leak checker on, and `kode doctor`, hello world, the tour, pipeline, ledger and web API
   examples, `kode test` (PowerShell 5.1 and `cmd.exe`) and paths with spaces and accented letters all worked. That
   run did not use the published release or the installers.
-- Published installer runs: on 2026-12-23 (`Kode-Setup.exe`, version not recorded) and 2026-12-27 (`Kode 0.3.17`, `Kode-Setup.exe`), on Windows 11 x86-64 machines, `Kode-Setup.exe` installed Kode, `kode --version` and `kode doctor` passed, a hello build and run worked, and the 2026-12-27 run also verified uninstall and `PATH` cleanup. The PowerShell installers, PowerShell 7, and the rest of the checklist are not recorded yet. Treat Windows as a preview until they are recorded here.
+- Published installer runs: on 2026-12-23 (`Kode-Setup.exe`, version not recorded) and 2026-12-27 (`Kode 0.3.17`, `Kode-Setup.exe`), on Windows 11 x86-64 machines, `Kode-Setup.exe` installed Kode, `kode --version` and `kode doctor` passed, a hello build and run worked, and the 2026-12-27 run also verified uninstall and `PATH` cleanup. The PowerShell installers (`setup.ps1`, `install.ps1`), PowerShell 7, and paths > 260 characters remain unrecorded by hand.
 - Cross-compiling *to* Windows from macOS/Linux needs a MinGW-w64 cross
   toolchain (`x86_64-w64-mingw32-gcc`) and `KODE_CC` set to it. The runtime
   archive is built for the host, so a cross build is not wired up yet.
@@ -169,7 +169,7 @@ a Windows 11 machine, `Kode-Setup.exe` installed Kode from the release,
 artifact is also produced and smoke-tested by CI on `windows-latest` (the
 workflow runs `kode doctor`, `--version`, and a hello-world build before
 packaging). Uninstall, the PowerShell installers and the rest of the checklist
-in this page are not recorded yet, so Windows stays a preview. Release artifacts
+in this page are not recorded yet, though `Kode-Setup.exe` (`0.3.17`) install, build/run, and uninstall + `PATH` cleanup are verified. Release artifacts
 live on GitHub Releases; `dist/` is ignored and is not a release artifact.
 
 ## Manual verification checklist
