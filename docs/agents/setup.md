@@ -15,7 +15,7 @@ macOS or Linux:
 curl -fsSL https://kode.ecocee.in/setup.sh | sh
 ```
 
-Windows (Preview, PowerShell):
+Windows (PowerShell):
 
 ```powershell
 irm https://kode.ecocee.in/setup.ps1 | iex

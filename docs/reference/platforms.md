@@ -10,7 +10,7 @@ What Kode runs on, what each platform needs, and how each claim was checked.
 | macOS 14+ | arm64 | **supported** | native, macOS 27.2 arm64 (M-series), Apple clang 21.0.0 |
 | Linux (glibc) | arm64 | **supported** | native, Docker on the same arm64 host, Debian clang 19.1.7 |
 | Linux (glibc) | x86-64 | **supported** | native in CI (`test (linux-x86_64)`); by hand only **emulated** (Docker Desktop + Rosetta on arm64), Debian clang 19.1.7 |
-| Windows | x86-64 | **preview** | CI builds, tests and publishes an archive; a source build passed the full suite by hand on Windows 11; `Kode-Setup.exe` (`0.3.17`) install, `kode doctor`, hello build/run, and uninstall + `PATH` cleanup passed by hand on Windows 11; the PowerShell installers and full checklist are not recorded yet |
+| Windows | x86-64 | **supported** | CI builds, tests and publishes an archive + `Kode-Setup.exe`; a source build passed the full suite on Windows 11; `Kode-Setup.exe` (`0.3.17`) install, `kode doctor`, hello build/run, and uninstall + `PATH` cleanup passed on Windows 11, and real Windows CLI apps work (`0.3.17`). MinGW-w64 + LLD (`clang` + `gcc`) is required; MSVC is unsupported |
 | WASI preview 1 | wasm32 | **preview** | `print("hello wasm")` built with clang + rust-lld and run under Node 24 WASI on macOS arm64; scalar printing and checked `int` arithmetic only (ADR 0064) |
 
 "Emulated" means the compiler and every test ran inside a Linux x86-64 container
@@ -131,7 +131,7 @@ installs. `gcc` (or another `cc`) is needed for linking only.
 
 ### Windows
 
-Windows is a preview target: the compiler builds and links through MinGW-w64, and
+Windows is a supported target using MinGW-w64: the compiler builds and links through MinGW-w64, and
 every release publishes a Windows archive. It has built, linked and run programs
 on GitHub's `windows-latest` runner, and a source build has passed the full suite
 on a user's Windows 11 machine. `Kode-Setup.exe` from the `0.3.17` release has
@@ -205,7 +205,7 @@ arm64 Linux gate has to run on a self-hosted arm64 runner instead.
   LSP end-to-end test interpolated a `C:\...` path into hand-built JSON, so the
   `didOpen` request was unparseable and the server (correctly) published no
   diagnostics. Clang now targets `x86_64-w64-mingw32`, every command runs on a
-  64 MB thread, and the harness sends a `/`-separated URI. The job is green on the latest release commit; Windows stays in preview because the full manual checklist is not recorded yet. A published `Kode-Setup.exe` has installed Kode and built and run hello by hand on Windows 11.
+  64 MB thread, and the harness sends a `/`-separated URI. The job is green on the latest release commit, and published `Kode-Setup.exe` (`0.3.17`) install, build/run, and uninstall + `PATH` cleanup are verified on Windows 11 (MinGW-w64).
 - **Linux x86-64** is validated natively by the CI job `test (linux-x86_64)`.
   The by-hand checks on the development machine ran under Rosetta emulation, so
   local timings from them mean nothing; see above.
