@@ -111,6 +111,74 @@ fn main() {
         "cargo:rerun-if-changed={}",
         workspace.join("kode-rt").join("Cargo.toml").display()
     );
+
+    let repo_root = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap())
+        .parent()
+        .and_then(|p| p.parent())
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| workspace.clone());
+    let nano_src = repo_root.join("rt").join("nano").join("rt_nano.c");
+    println!("cargo:rerun-if-changed={}", nano_src.display());
+
+    let nano_lib = out_dir.join("libkode_rt_nano.a");
+    if let Err(why) = build_nano_runtime(&nano_src, &out_dir, &nano_lib, &target_triple) {
+        println!("cargo:warning=could not build C11 nano runtime ({why}); using core fallback");
+        fs::copy(&core_lib, &nano_lib).expect("could not copy core fallback for nano runtime");
+    }
+}
+
+fn build_nano_runtime(
+    src: &Path,
+    out_dir: &Path,
+    nano_lib: &Path,
+    target_triple: &str,
+) -> Result<(), String> {
+    if !src.is_file() {
+        return Err(format!("missing {}", src.display()));
+    }
+    let cc = env::var("CC").unwrap_or_else(|_| {
+        if target_triple.ends_with("windows-gnu") && !cfg!(target_os = "windows") {
+            "x86_64-w64-mingw32-gcc".to_string()
+        } else if cfg!(target_os = "windows") {
+            "gcc".to_string()
+        } else {
+            "clang".to_string()
+        }
+    });
+    let obj = out_dir.join("rt_nano.o");
+    let status = std::process::Command::new(&cc)
+        .args([
+            "-std=c11",
+            "-O3",
+            "-ffunction-sections",
+            "-fdata-sections",
+            "-fno-asynchronous-unwind-tables",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-c",
+        ])
+        .arg(src)
+        .arg("-o")
+        .arg(&obj)
+        .status()
+        .map_err(|e| format!("cannot run {cc}: {e}"))?;
+    if !status.success() {
+        return Err(format!("{cc} failed compiling {}", src.display()));
+    }
+    let _ = fs::remove_file(nano_lib);
+    let ar = env::var("AR").unwrap_or_else(|_| "ar".to_string());
+    let ar_status = std::process::Command::new(&ar)
+        .args(["rcs"])
+        .arg(nano_lib)
+        .arg(&obj)
+        .status()
+        .map_err(|e| format!("cannot run {ar}: {e}"))?;
+    if !ar_status.success() {
+        return Err(format!("{ar} failed creating {}", nano_lib.display()));
+    }
+    verify_runtime(nano_lib)?;
+    Ok(())
 }
 
 /// Which runtime to build.

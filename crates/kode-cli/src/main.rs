@@ -34,6 +34,8 @@ use source::SourceMap;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// Minimal C11 Tier-0 runtime for scalar/string programs (ADR 0071).
+static RUNTIME_NANO: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/libkode_rt_nano.a"));
 /// The runtime library, built by `build.rs` and embedded in this binary.
 static RUNTIME_CORE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/libkode_rt_core.a"));
 /// TLS, HTTP and PostgreSQL. Linked only when the generated IR calls into it.

@@ -89,3 +89,4 @@ the tests instead of repeating them.
 | 0068 | Windows program size: core-only runtime, function sections, LLD (proposed) |
 | 0069 | Flat value storage, scoped bump arenas, and loop vectorization (proposed) |
 | 0070 | Custom comparator for `list.sort(cmp)` |
+| 0071 | C11 Tier-0 nano runtime (`libkode_rt_nano.a`) |
