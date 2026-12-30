@@ -68,8 +68,9 @@ generic ABI.
 
 ### Capture is by value, and v1 captures everything
 
-A closure captures **every variable visible where it is written**, except
-optional numbers and bools (E0219). There is no free-variable analysis.
+A closure captures **every variable visible where it is written**. Optional
+numbers and bools are captured as a boxed pair in the capture slot (ADR 0072).
+There is no free-variable analysis.
 
 This is deliberately blunt. It cannot miss a name that a later refactor
 introduces inside the body, the closure's lifetime rules stay identical to a

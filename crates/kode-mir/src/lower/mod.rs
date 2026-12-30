@@ -128,11 +128,15 @@ pub fn lower(program: &Program, checked: &Checked, src: &dyn LineMap, mode: Mode
 /// A closure literal, waiting to be compiled once the enclosing function is done.
 #[derive(Clone)]
 pub(crate) struct ClosureSpec {
-    pub params: Vec<(String, Ty)>,
+    /// Name, MIR slot type, and the scalar type when this parameter is an
+    /// optional scalar that arrives boxed (`int?`, `float?`, `bool?`).
+    pub params: Vec<(String, Ty, Option<Ty>)>,
     pub ret: Ty,
     /// The optional-number return, when there is one (ADR 0041 §5).
     pub ret_opt: Option<Ty>,
-    pub captures: Vec<(String, Ty)>,
+    /// Name, MIR slot type, and the scalar type when this capture is an
+    /// optional scalar stored as a boxed pair (`int?`, `float?`, `bool?`).
+    pub captures: Vec<(String, Ty, Option<Ty>)>,
     pub body: Expr,
 }
 
@@ -147,25 +151,48 @@ fn lower_closure(
 ) -> MirFunc {
     let mut lw = Lowerer::new(checked, src, strings, dispatch, spec.ret, false);
     let clo = lw.new_local(Ty::Ref, Some("closure".into()));
-    for (name, ty) in &spec.params {
-        let id = lw.new_local(*ty, Some(name.clone()));
-        lw.declare(name, id);
-    }
+    let raws: Vec<LocalId> = spec
+        .params
+        .iter()
+        .map(|(name, ty, _)| lw.new_local(*ty, Some(name.clone())))
+        .collect();
     lw.param_count = 1 + spec.params.len();
+    for ((name, _, opt), raw) in spec.params.iter().zip(raws) {
+        if let Some(scalar) = opt {
+            lw.decode_opt_param(name, raw, *scalar);
+        } else {
+            lw.declare(name, raw);
+        }
+    }
     lw.ret_opt = spec.ret_opt;
     // Captures are borrowed from the closure object, which owns them. Field 0
     // is the code pointer, so capture `i` is at slot `1 + i`; the field base
     // moves when the object needs more than one mask word (ADR 0050).
     let base = Lowerer::payload_base((spec.captures.len() + 1) as i32);
-    for (i, (name, ty)) in spec.captures.iter().enumerate() {
-        let id = lw.new_local(*ty, Some(name.clone()));
-        lw.declare(name, id);
-        lw.emit(Inst::Load {
-            dst: id,
-            base: Operand::Local(clo),
-            offset: base + 8 * (i as i32 + 1),
-            ty: *ty,
-        });
+    for (i, (name, ty, opt)) in spec.captures.iter().enumerate() {
+        let offset = base + 8 * (i as i32 + 1);
+        if let Some(scalar) = opt {
+            let raw = lw.new_temp(Ty::Ref);
+            lw.emit(Inst::Load {
+                dst: raw,
+                base: Operand::Local(clo),
+                offset,
+                ty: Ty::Ref,
+            });
+            let v = lw.unbox_pair(Operand::Local(raw), *scalar);
+            let id = lw.declare_var_opt(name, *scalar);
+            let flag = lw.opt_flags[&id];
+            lw.store_opt(id, flag, *scalar, v);
+        } else {
+            let id = lw.new_local(*ty, Some(name.clone()));
+            lw.declare(name, id);
+            lw.emit(Inst::Load {
+                dst: id,
+                base: Operand::Local(clo),
+                offset,
+                ty: *ty,
+            });
+        }
     }
     let v = lw.expr(&spec.body);
     lw.return_value(v, spec.ret);

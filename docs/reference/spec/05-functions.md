@@ -48,7 +48,8 @@ print(apply(|x: int| x * x, 7))   // 49
   types (E0241): nothing is inferred across a closure boundary.
 - A closure captures **by value** every variable visible where it is written, so
   changing a variable afterwards does not change the closure. Optional numbers
-  and bools cannot be captured yet (E0219).
+  and bools can be captured too (ADR 0072): the pair is boxed in the capture
+  slot.
 - A function value is called by name: `f(1)` where `f` is a variable. It cannot
   be called on an expression such as `make()(1)`.
 - Inside a closure, a field of `this` is not visible (E0242); copy it into a

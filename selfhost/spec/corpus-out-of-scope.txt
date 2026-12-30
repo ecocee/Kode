@@ -284,6 +284,21 @@ optional_params.kode	a `Acc` whose fields need arguments
 optional_params.kode	a statement that is not a call
 optional_params.kode	a read of `maybe`, which this slice cannot bind
 optional_params.kode	a call to `pick`, which this slice cannot lower
+optional_scalar_closures.kode	an expression of kind `None`
+optional_scalar_closures.kode	an expression of kind `Closure`
+optional_scalar_closures.kode	a call to `f`, which this slice cannot lower
+optional_scalar_closures.kode	a call to `g`, which this slice cannot lower
+optional_scalar_closures.kode	a call to `pick`, which this slice cannot lower
+optional_scalar_closures.kode	a call to `miss`, which this slice cannot lower
+optional_scalar_closures.kode	`ratio` holding a `float`
+optional_scalar_closures.kode	a call to `rf`, which this slice cannot lower
+optional_scalar_closures.kode	a call to `rn`, which this slice cannot lower
+optional_scalar_closures.kode	a call to `bf`, which this slice cannot lower
+optional_scalar_closures.kode	a call to `bn`, which this slice cannot lower
+optional_scalar_closures.kode	a call to `outer`, which this slice cannot lower
+optional_scalar_closures.kode	a call to `o`, which this slice cannot lower
+optional_scalar_closures.kode	a call to `on`, which this slice cannot lower
+optional_scalar_closures.kode	a call to `cap`, which this slice cannot lower
 optional_scalar_lists.kode	a list whose elements this slice cannot type
 optional_scalar_lists.kode	an index on a value this slice cannot type
 optional_scalar_lists.kode	a statement that is not a call

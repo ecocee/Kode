@@ -1,0 +1,44 @@
+// Closures capture optional scalars as a boxed pair (ADR 0072).
+fn maybe(flag: bool) -> int? {
+    if flag {
+        return 7
+    }
+    return none
+}
+
+a: int? = 5
+b: int? = none
+f = || a ?? 0
+g = || b ?? 0
+print(f(), g())
+
+a = none
+print(f())
+
+x = maybe(true)
+y = maybe(false)
+pick = || x ?? -1
+miss = || y ?? -1
+print(pick(), miss())
+
+ratio: float? = 2.5
+no_ratio: float? = none
+rf = || ratio ?? 0.0
+rn = || no_ratio ?? -1.5
+print(rf(), rn())
+
+flag: bool? = true
+no_flag: bool? = none
+bf = || flag ?? false
+bn = || no_flag ?? true
+print(bf(), bn())
+
+outer = |v: int?| || v ?? 0
+o = outer(9)
+on = outer(none)
+print(o(), on())
+
+c: int? = 3
+cap = || c ?? 0
+c = none
+print(cap())

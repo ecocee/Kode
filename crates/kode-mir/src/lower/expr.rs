@@ -190,14 +190,26 @@ impl<'a> Lowerer<'a> {
             params: info
                 .params
                 .iter()
-                .map(|(n, t)| (n.clone(), self.mty(t)))
+                .map(|(n, t)| {
+                    (
+                        n.clone(),
+                        self.mty(t),
+                        kode_sema::types::is_opt_scalar(t).map(|s| self.mty(&s)),
+                    )
+                })
                 .collect(),
             ret: self.mty(&info.ret),
             ret_opt: kode_sema::types::is_opt_scalar(&info.ret).map(|s| self.mty(&s)),
             captures: info
                 .captures
                 .iter()
-                .map(|(n, t)| (n.clone(), self.mty(t)))
+                .map(|(n, t)| {
+                    (
+                        n.clone(),
+                        self.mty(t),
+                        kode_sema::types::is_opt_scalar(t).map(|s| self.mty(&s)),
+                    )
+                })
                 .collect(),
             body,
         };
@@ -209,7 +221,11 @@ impl<'a> Lowerer<'a> {
         });
         for (i, (name, ty)) in info.captures.iter().enumerate() {
             let v = self.ident(name);
-            let op = if self.mty(ty) == Ty::Ref {
+            let op = if kode_sema::types::is_opt_scalar(ty).is_some() {
+                // The pair does not fit one capture slot; box it like a call
+                // boundary. The closure object owns the box (ADR 0072).
+                self.box_pair(&v.op, pair_flag(&v))
+            } else if self.mty(ty) == Ty::Ref {
                 self.own(v)
             } else {
                 v.op

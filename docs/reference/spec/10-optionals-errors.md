@@ -22,8 +22,9 @@ first = u!                       // stop with an error if it is none
   `!`, `== none` and narrowing behave as they do for a local. They also work as a parameter
   and as a return type: the pair travels across the call boxed (one reference, `null` for
   none), and the callee decodes it into the same two locals (ADR 0041). A **list** of them
-  works too: each item is a 16-byte value-and-flag pair in a wide list (ADR 0058). A **map**
-  of them is still E0219.
+  works too: each item is a 16-byte value-and-flag pair in a wide list (ADR 0058). Closures
+  capture them by value too: the pair is boxed in the capture slot (ADR 0072). A **map** of
+  them is still E0219.
 - A value that may be none cannot be used with `.` or passed where `T` is needed (E0220).
   Use `?.`, `??` or `!`.
 - Narrowing: after `if x != none { ... }`, inside `while x != none { ... }`, and in the code
