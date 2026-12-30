@@ -23,6 +23,7 @@ pub(crate) struct Front {
     pub program: Program,
     pub checked: Checked,
     pub map: SourceMap,
+    pub graph_hash: String,
 }
 
 /// Load, parse and check a program (and its imports). `Err` carries the exit code.
@@ -34,6 +35,8 @@ pub(crate) fn front_end(opts: &Options, file: &str) -> Result<Front, u8> {
             return Err(1);
         }
     };
+    crate::incremental::save_graph_snapshot(opts, file, &loaded.graph);
+    let graph_hash = crate::incremental::graph_hash(&loaded.graph);
     let checked = match kode_sema::check(&loaded.program, &loaded.modules) {
         Ok(c) => c,
         Err(errs) => {
@@ -49,12 +52,14 @@ pub(crate) fn front_end(opts: &Options, file: &str) -> Result<Front, u8> {
         program: loaded.program,
         checked,
         map: loaded.map,
+        graph_hash,
     })
 }
 
-/// Lower a checked program to an object file, with the options this run asked for.
-pub(crate) fn object_for(opts: &Options, f: &Front, mode: Mode) -> Result<Vec<u8>, String> {
-    let mut mir = kode_mir::lower(&f.program, &f.checked, &f.map, mode);
+fn lower_mir(opts: &Options, f: &Front, mode: Mode) -> Result<kode_mir::ir::MirProgram, String> {
+    let debug_asserts = !opts.release || mode == Mode::Test;
+    let mut mir =
+        kode_mir::lower_with_debug_asserts(&f.program, &f.checked, &f.map, mode, debug_asserts);
     // `--debug` skips the MIR optimizer but leaves clang at `-O2` (its documented
     // behaviour); `--opt=none` turns both off, so a measurement can run two
     // compilers that are both unoptimized.
@@ -62,7 +67,48 @@ pub(crate) fn object_for(opts: &Options, f: &Front, mode: Mode) -> Result<Vec<u8
         kode_mir::opt::optimize(&mut mir);
     }
     kode_mir::verify::verify(&mir).map_err(|e| format!("internal compiler error: {e}"))?;
+    Ok(mir)
+}
+
+/// Lower a checked program to an object file, with the options this run asked for.
+pub(crate) fn object_for(opts: &Options, f: &Front, mode: Mode) -> Result<Vec<u8>, String> {
+    let mir = lower_mir(opts, f, mode)?;
     let target = target_for(opts)?;
+    let opt_flag = if opts.opt_none { "-O0" } else { "-O2" };
+    llvm_object_for_mir(opts, f, &mir, mode, opt_flag, target)
+}
+
+/// Lower a checked program into one or more object files. With the incremental
+/// caches enabled and the clang driver in use, unchanged functions come from the
+/// function-object cache and only changed functions are compiled.
+pub(crate) fn objects_for(opts: &Options, f: &Front, mode: Mode) -> Result<Vec<Vec<u8>>, String> {
+    let mir = lower_mir(opts, f, mode)?;
+    let target = target_for(opts)?;
+    let opt_flag = if opts.opt_none { "-O0" } else { "-O2" };
+    if crate::incremental::function_cache_possible(opts, target) {
+        match crate::incremental::objects_incremental(opts, &mir, mode, opt_flag, target) {
+            Ok(objects) if !objects.is_empty() => return Ok(objects),
+            Ok(_) => {}
+            Err(e) => {
+                if std::env::var_os("KODE_INCREMENTAL_DEBUG").is_some() {
+                    eprintln!("kode: incremental object cache fallback: {e}");
+                }
+            }
+        }
+    }
+    Ok(vec![llvm_object_for_mir(
+        opts, f, &mir, mode, opt_flag, target,
+    )?])
+}
+
+fn llvm_object_for_mir(
+    opts: &Options,
+    f: &Front,
+    mir: &kode_mir::ir::MirProgram,
+    _mode: Mode,
+    opt_flag: &str,
+    target: &kode_target::TargetSpec,
+) -> Result<Vec<u8>, String> {
     let debug = opts.debug || opts.debug_info;
     let (file, dir) = if debug {
         let name = f
@@ -85,14 +131,7 @@ pub(crate) fn object_for(opts: &Options, f: &Front, mode: Mode) -> Result<Vec<u8
     } else {
         (String::new(), String::new())
     };
-    llvm_object(
-        &mir,
-        if opts.opt_none { "-O0" } else { "-O2" },
-        target,
-        debug,
-        &file,
-        &dir,
-    )
+    llvm_object(mir, opt_flag, target, debug, &file, &dir)
 }
 
 /// Compile and link a three-line program through the real pipeline, into `dir`.
@@ -271,6 +310,49 @@ pub(crate) fn link_runtime(
     ))
 }
 
+/// Link several object files against the runtime, smallest archive first.
+pub(crate) fn link_objects_runtime(
+    objects: &[Vec<u8>],
+    output: &Path,
+    libs: &[PathBuf],
+    strip: bool,
+    target: &kode_target::TargetSpec,
+    extra_args: &[String],
+    debug: bool,
+) -> Result<(), String> {
+    let refs: Vec<&[u8]> = objects.iter().map(|o| o.as_slice()).collect();
+    if libs.len() < 2 {
+        let librefs: Vec<&Path> = libs.iter().map(|p| p.as_path()).collect();
+        return kode_link::link_objects_for_with(
+            &refs, output, &librefs, strip, target, extra_args, debug,
+        );
+    }
+    let attempts: Vec<Vec<&Path>> = if libs.len() == 3 {
+        let nano_path = libs[0].as_path();
+        let core_path = libs[1].as_path();
+        let net_path = libs[2].as_path();
+        vec![vec![nano_path], vec![core_path], vec![net_path, core_path]]
+    } else {
+        let core_path = libs[0].as_path();
+        let net_path = libs[1].as_path();
+        vec![vec![core_path], vec![net_path, core_path]]
+    };
+    let mut last_error: Option<String> = None;
+    for attempt in &attempts {
+        match kode_link::link_objects_for_with(
+            &refs, output, attempt, strip, target, extra_args, debug,
+        ) {
+            Ok(()) => return Ok(()),
+            Err(why) => last_error = Some(why),
+        }
+    }
+    Err(format!(
+        "could not link against the runtime in {} attempts (smallest first: {})",
+        attempts.len(),
+        last_error.unwrap_or_default()
+    ))
+}
+
 /// Link into a temporary folder, run with the program arguments, clean up.
 /// Returns the program's exit code.
 pub(crate) fn run_object(
@@ -300,4 +382,70 @@ pub(crate) fn run_object(
         });
     let _ = std::fs::remove_dir_all(&dir);
     Ok(result?.code().unwrap_or(1) as u8)
+}
+
+/// Link several objects, optionally save the executable in the cache, run it,
+/// and clean up. Returns the program's exit code.
+pub(crate) fn run_objects(
+    objects: &[Vec<u8>],
+    tag: &str,
+    prog_args: &[String],
+    target: &kode_target::TargetSpec,
+    extra_args: &[String],
+    debug: bool,
+    cache_key: Option<&str>,
+) -> Result<u8, String> {
+    if target.wasm {
+        return Err(
+            "wasm32-wasi modules cannot be run directly; use `kode build --target wasm32-wasi` \
+             and run the .wasm file with a WASI runtime"
+                .into(),
+        );
+    }
+    let dir = tmpdir::private_dir(tag)?;
+    let exe = dir.join("program");
+    let result = runtime_libs(&dir, target)
+        .and_then(|libs| {
+            link_objects_runtime(objects, &exe, &libs, false, target, extra_args, debug)
+        })
+        .and_then(|_| {
+            if let Some(key) = cache_key {
+                let _ = crate::incremental::save_cached_exe(key, &exe);
+            }
+            Command::new(&exe)
+                .args(prog_args)
+                .status()
+                .map_err(|e| format!("cannot run the program: {e}"))
+        });
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(result?.code().unwrap_or(1) as u8)
+}
+
+/// Like [`run_objects`], but capture the program's stdout and stderr. Used by
+/// the test runner so a passing run can be replayed from the test cache.
+pub(crate) fn run_objects_capture(
+    objects: &[Vec<u8>],
+    tag: &str,
+    target: &kode_target::TargetSpec,
+    extra_args: &[String],
+    debug: bool,
+) -> Result<(u8, Vec<u8>, Vec<u8>), String> {
+    if target.wasm {
+        return Err(
+            "wasm32-wasi modules cannot be run directly; use `kode build --target wasm32-wasi` \
+             and run the .wasm file with a WASI runtime"
+                .into(),
+        );
+    }
+    let dir = tmpdir::private_dir(tag)?;
+    let exe = dir.join("program");
+    let result = runtime_libs(&dir, target).and_then(|libs| {
+        link_objects_runtime(objects, &exe, &libs, false, target, extra_args, debug)?;
+        Command::new(&exe)
+            .output()
+            .map_err(|e| format!("cannot run the program: {e}"))
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    let out = result?;
+    Ok((out.status.code().unwrap_or(1) as u8, out.stdout, out.stderr))
 }

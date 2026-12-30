@@ -19,6 +19,9 @@ USAGE:
     kode mir <file.kode>              print the MIR (debugging)
     kode lsp                          language server on stdio (for editors)
     kode doctor                       check the compiler, linker and package setup
+    kode cache [status|prune]         inspect or prune the incremental cache
+    kode show <name> [path]           show a definition (--callers lists call sites)
+    kode lint [path] [--dead]         report unused private definitions
     kode self-update [--apply]         check for a newer release; --apply installs it
     kode completions <shell>          print a shell completion script (bash|zsh|fish|powershell)
     kode target list                  which platforms this installation builds for
@@ -42,6 +45,8 @@ OPTIONS:
     --debug           skip MIR optimization and emit line-table debug info (clang -O2)
     -g, --debug-info  emit DWARF line tables and a runtime backtrace; default off
     --opt=none        turn off optimisation in the MIR and in clang (for measurements)
+    --no-cache        ignore and do not write the incremental caches
+                      (`KODE_INCREMENTAL_CACHE=off` does the same, or set a folder)
     --backend=llvm    accepted for compatibility; LLVM is the only backend
     --target <name>   build for another platform (see `kode doctor` for this host's)
                       run|build|check; a target without a runtime archive is refused
@@ -56,6 +61,18 @@ OPTIONS:
     --registry <url>  with `add`: a registry base URL
     --version <ver>   with `add`: the version for a registry dependency
     --force           with `target add`: replace an installed pack
+    --self-profile    print per-stage compiler timing breakdown
+    --failed          with `test`: rerun only files that failed in the last run
+    --last            with `test`: print the summary from the last test run
+    --slowest <N>     with `test`: print the N slowest test files
+    --list            with `test`: list discovered test files (or tests reaching a fn)
+    --seed <N>        with `test`: run property tests with a specific seed
+    --replay <token>  with `test`: replay a failing property test token (`kt1_...`)
+    --deterministic-tasks  with `test`: use virtual clock for `sleep`/`time` in tasks
+    --max-gb <N>      with `cache prune`: trim cache to at most N GiB (0 clears all)
+    --dry-run         with `cache prune`: report what would be removed without deleting
+    --callers         with `show`: list call sites and references to the symbol
+    --dead            with `lint`: report unreachable private definitions
     -o <file>         output file for `build`
     -h, --help        show this help
     -V, --version     show the version
@@ -72,6 +89,7 @@ pub struct Options {
     pub debug: bool,
     pub debug_info: bool,
     pub opt_none: bool,
+    pub no_cache: bool,
     pub check: bool,
     pub force: bool,
     pub simple: bool,
@@ -85,6 +103,18 @@ pub struct Options {
     pub target: Option<String>,
     pub program_args: Vec<String>,
     pub apply: bool,
+    pub self_profile: bool,
+    pub failed: bool,
+    pub last: bool,
+    pub list: bool,
+    pub slowest: Option<usize>,
+    pub seed: Option<String>,
+    pub replay: Option<String>,
+    pub deterministic_tasks: bool,
+    pub max_gb: Option<u64>,
+    pub dry_run: bool,
+    pub callers: bool,
+    pub dead: bool,
 }
 
 impl Options {
@@ -130,6 +160,7 @@ where
             "--debug" => opts.debug = true,
             "-g" | "--debug-info" => opts.debug_info = true,
             "--opt=none" => opts.opt_none = true,
+            "--no-cache" => opts.no_cache = true,
             "--simple" => opts.simple = true,
             "--" => {
                 opts.program_args = args.by_ref().collect();
@@ -138,6 +169,54 @@ where
             "--check" => opts.check = true,
             "--force" => opts.force = true,
             "--apply" => opts.apply = true,
+            "--self-profile" => opts.self_profile = true,
+            "--failed" => opts.failed = true,
+            "--last" => opts.last = true,
+            "--list" => opts.list = true,
+            "--dry-run" => opts.dry_run = true,
+            "--callers" => opts.callers = true,
+            "--dead" => opts.dead = true,
+            "--slowest" => {
+                let raw = args.next().ok_or("`--slowest` needs a count")?;
+                opts.slowest = Some(
+                    raw.parse::<usize>()
+                        .map_err(|_| format!("invalid `--slowest` count `{raw}`"))?,
+                );
+            }
+            other if other.starts_with("--slowest=") => {
+                let raw = &other["--slowest=".len()..];
+                opts.slowest = Some(
+                    raw.parse::<usize>()
+                        .map_err(|_| format!("invalid `--slowest` count `{raw}`"))?,
+                );
+            }
+            "--max-gb" => {
+                let raw = args.next().ok_or("`--max-gb` needs a size in GiB")?;
+                opts.max_gb = Some(
+                    raw.parse::<u64>()
+                        .map_err(|_| format!("invalid `--max-gb` value `{raw}`"))?,
+                );
+            }
+            "--seed" => {
+                opts.seed = Some(args.next().ok_or("`--seed` needs a number")?);
+            }
+            other if other.starts_with("--seed=") => {
+                opts.seed = Some(other["--seed=".len()..].to_string());
+            }
+            "--replay" => {
+                opts.replay = Some(args.next().ok_or("`--replay` needs a token")?);
+            }
+            "--deterministic-tasks" => opts.deterministic_tasks = true,
+            other if other.starts_with("--replay=") => {
+                opts.replay = Some(other["--replay=".len()..].to_string());
+            }
+            other if other.starts_with("--max-gb=") => {
+                let raw = &other["--max-gb=".len()..];
+                opts.max_gb = Some(
+                    raw.parse::<u64>()
+                        .map_err(|_| format!("invalid `--max-gb` value `{raw}`"))?,
+                );
+            }
             "--stdio" => {}
             "-o" => opts.output = Some(args.next().ok_or("`-o` needs a file name")?),
             "--path" => opts.path = Some(args.next().ok_or("`--path` needs a folder")?),

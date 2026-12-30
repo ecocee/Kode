@@ -17,13 +17,13 @@ describes.
 | Measure | Value |
 | --- | --- |
 | Version | 0.3.17 |
-| Rust | 170 files, 53908 lines |
-| Kode in the port | 68 files, 15714 lines |
-| Kode in the port, examples and tests | 20449 lines |
-| Run-pass / compile-fail programs | 82 / 139 |
-| Run-pass programs the self-hosted walk lowers end to end | 8 / 82 (74 recorded as out of scope) |
+| Rust | 177 files, 59118 lines |
+| Kode in the port | 68 files, 15836 lines |
+| Kode in the port, examples and tests | 20657 lines |
+| Run-pass / compile-fail programs | 84 / 138 |
+| Run-pass programs the self-hosted walk lowers end to end | 8 / 84 (76 recorded as out of scope) |
 | Error codes | 106, the same set in the compiler and in `docs/reference/errors/index.md` |
-| Architecture decisions | 71 |
+| Architecture decisions | 74 |
 | Spec chapters | 13 |
 <!-- generated:facts:end -->
 
@@ -50,7 +50,7 @@ describes.
 | --- | --- | --- |
 | Core language, type checker, MIR and LLVM code generation | Stable (0.x) | covered by conformance and leak-checked runs |
 | Lists, maps, strings, classes, enums, interfaces, generics | Stable (0.x) | maps are string-keyed; generic constraints are not implemented |
-| Errors and optionals | Stable (0.x) | `try`/`catch`/`finally`, `T?`; optional scalar map items remain E0219 |
+| Errors and optionals | Stable (0.x) | `try`/`catch`/`finally`, `T?`; optional scalars work in lists and maps |
 | Checked arithmetic | Stable (0.x) | overflow traps by default; `wrapping_*`/`saturating_*` explicit |
 | CLI, formatter, `kode explain`, `kode doctor`, path packages | Stable (0.x) | registry and git dependencies are not implemented |
 | Concurrency (`spawn`/`await`, channels) | Experimental | sendable payloads only; no cancellation or `shared` classes |
@@ -61,7 +61,7 @@ describes.
 | Runtime packs and managed SDK | Partial | packs exist for listed targets; automatic SDK release is not enabled |
 | Cycle collector (opt-in) | Experimental | `KODE_CYCLE_COLLECT=1`; trial deletion at exit; single-threaded class cycles only |
 | DWARF debug info, backtraces, C FFI, registry | Planned | see [planning/ROADMAP.md](planning/ROADMAP.md) and [PRODUCTION_READINESS.md](planning/PRODUCTION_READINESS.md) |
-| Fixed-width integers, binary IO, VM/JIT/shared runtime, map optional scalar items | Unsupported | deliberate boundaries; "no" means rejected or not provided |
+| Fixed-width integers, binary IO, VM/JIT/shared runtime | Unsupported | deliberate boundaries; "no" means rejected or not provided |
 
 ## Limits
 
@@ -86,9 +86,8 @@ Each one is enforced by the compiler or the runtime and covered by a test.
   grows with connections, not request rate. Above the cap, plaintext clients
   receive 503 with `Connection: close`, while TLS connections close before the
   handshake (ADR 0034, 0037).
-- **No cancellation, no default cycle collection, no `shared` classes**, and
-  `int?` is rejected as a map item (`E0219`). The opt-in collector is described
-  under strong cycles above.
+- **No cancellation, no default cycle collection, no `shared` classes.** The
+  opt-in collector is described under strong cycles above.
 - **Package dependencies are paths.** `kode.lock` is written and checked, but
   there is no registry, git source or offline content-addressed cache.
 - **No debug information.** Runtime errors carry a line number; there is no

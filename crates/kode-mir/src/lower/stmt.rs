@@ -371,8 +371,9 @@ impl<'a> Lowerer<'a> {
                 };
                 let is_wide = wide_opt(el);
                 let is_map = matches!(ot, Type::Map(_));
+                let mut owned_key = false;
                 let args = if is_map {
-                    let owned_key = iv.owned;
+                    owned_key = iv.owned;
                     let key_op = if owned_key {
                         self.own(iv.clone())
                     } else {
@@ -380,14 +381,33 @@ impl<'a> Lowerer<'a> {
                         self.release_if_owned(iv.clone());
                         op
                     };
-                    vec![ov.op.clone(), key_op, {
-                        let op = if self.mty(el) == Ty::Ref {
-                            self.own(v)
-                        } else {
-                            v.op
+                    if is_wide {
+                        let inner = match el.as_ref() {
+                            Type::Opt(b) => b.as_ref(),
+                            _ => unreachable!(),
                         };
-                        self.raw_value(op, el)
-                    }]
+                        let flag = match v.present.clone() {
+                            Some(f) => f,
+                            None => Operand::Bool(!matches!(v.op, Operand::NullRef)),
+                        };
+                        let value = if matches!(v.op, Operand::NullRef) {
+                            default_operand(self.mty(inner))
+                        } else {
+                            v.op.clone()
+                        };
+                        let raw = self.raw_value(value, inner);
+                        self.release_if_owned(v);
+                        vec![ov.op.clone(), key_op, raw, flag]
+                    } else {
+                        vec![ov.op.clone(), key_op, {
+                            let op = if self.mty(el) == Ty::Ref {
+                                self.own(v)
+                            } else {
+                                v.op
+                            };
+                            self.raw_value(op, el)
+                        }]
+                    }
                 } else if is_wide {
                     let inner = match el.as_ref() {
                         Type::Opt(b) => b.as_ref(),
@@ -413,8 +433,13 @@ impl<'a> Lowerer<'a> {
                     let raw = self.raw_value(op, el);
                     vec![ov.op.clone(), iv.op.clone(), raw, line]
                 };
-                let rt = if is_map && iv.owned {
-                    RtFn::MapSetOwned
+                let rt = if is_map {
+                    match (is_wide, owned_key) {
+                        (true, true) => RtFn::MapSetWideOwned,
+                        (true, false) => RtFn::MapSetWide,
+                        (false, true) => RtFn::MapSetOwned,
+                        (false, false) => RtFn::MapSet,
+                    }
                 } else {
                     rt
                 };
@@ -642,11 +667,32 @@ impl<'a> Lowerer<'a> {
                 let kv = self.declare_var(&vars[0].0, Ty::Ref);
                 self.store_local(kv, V::val(Operand::Local(key)), Ty::Ref);
                 if vars.len() == 2 {
-                    let val =
-                        self.call_raw(RtFn::MapValAt, vec![h.clone(), Operand::Local(idx)], el);
-                    let ety = self.mty(el);
-                    let vv = self.declare_var(&vars[1].0, ety);
-                    self.store_local(vv, V::val(val), ety);
+                    if wide_opt(el) {
+                        let scalar = match el.as_ref() {
+                            Type::Opt(i) => i.as_ref().clone(),
+                            _ => unreachable!(),
+                        };
+                        let val = self.call_raw(
+                            RtFn::MapValAtWideVal,
+                            vec![h.clone(), Operand::Local(idx)],
+                            &scalar,
+                        );
+                        let flag = self.call_raw(
+                            RtFn::MapValAtWideFlag,
+                            vec![h.clone(), Operand::Local(idx)],
+                            &Type::Bool,
+                        );
+                        let scalar_ty = self.mty(&scalar);
+                        let vv = self.declare_var_opt(&vars[1].0, scalar_ty);
+                        let flag_id = self.opt_flags[&vv];
+                        self.store_opt(vv, flag_id, scalar_ty, V::opt(val, flag));
+                    } else {
+                        let val =
+                            self.call_raw(RtFn::MapValAt, vec![h.clone(), Operand::Local(idx)], el);
+                        let ety = self.mty(el);
+                        let vv = self.declare_var(&vars[1].0, ety);
+                        self.store_local(vv, V::val(val), ety);
+                    }
                 }
             }
             _ => unreachable!("checked: a list or map"),

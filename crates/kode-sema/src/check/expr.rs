@@ -9,15 +9,17 @@ use crate::suggest::closest;
 use crate::types::Type;
 
 impl Checker {
-    /// If `e` is an empty `[]`, `{}` or `none`, remember the type it was given.
+    /// If `e` is a list or map literal, or `none`, remember the type it was
+    /// given. Non-empty literals matter when the expected item type is an
+    /// optional scalar: the literal must build the wide layout the context uses.
     pub(crate) fn retype(&mut self, e: &Expr, want: &Type) {
         let inner = match want {
             Type::Opt(i) => i.as_ref().clone(),
             w => w.clone(),
         };
         match &e.kind {
-            ExprKind::List(v) if v.is_empty() => self.set_expr_type(e.id, inner),
-            ExprKind::Map(v) if v.is_empty() => self.set_expr_type(e.id, inner),
+            ExprKind::List(_) if matches!(inner, Type::List(_)) => self.set_expr_type(e.id, inner),
+            ExprKind::Map(_) if matches!(inner, Type::Map(_)) => self.set_expr_type(e.id, inner),
             ExprKind::None => self.set_expr_type(e.id, want.clone()),
             _ => {}
         }
@@ -404,9 +406,8 @@ impl Checker {
         if pairs.is_empty() {
             return Some(Type::Map(Box::new(Type::NoneT)));
         }
-        let mut val: Option<Type> = None;
-        let mut ok = true;
-        for (k, v) in pairs {
+        let mut key_ok = true;
+        for (k, _) in pairs {
             match self.expr(k) {
                 Some(Type::Str) => {}
                 Some(other) => {
@@ -415,34 +416,83 @@ impl Checker {
                         format!("a map key must be a string, found {}", other.article()),
                         k.span,
                     ));
-                    ok = false;
+                    key_ok = false;
                 }
-                None => ok = false,
+                None => key_ok = false,
             }
-            let t = self.expr(v);
-            match (&val, t) {
-                (None, Some(t)) => val = Some(t),
-                (Some(f), Some(t)) if !self.assignable(&t, f) => {
+        }
+        let types: Vec<Option<Type>> = pairs.iter().map(|(_, v)| self.expr(v)).collect();
+        let candidates: Vec<Type> = types
+            .iter()
+            .filter_map(|t| t.as_ref())
+            .filter(|t| !matches!(t, Type::NoneT | Type::Unit))
+            .cloned()
+            .collect();
+        let has_none = types.iter().any(|t| matches!(t, Some(Type::NoneT)));
+        if candidates.is_empty() {
+            // All values are `none`: an annotation can still give the map a
+            // type; without one, assign_var reports the undefined item type.
+            if key_ok && has_none {
+                return Some(Type::Map(Box::new(Type::NoneT)));
+            }
+            if key_ok {
+                self.errors.push(Diagnostic::error(
+                    "E0213",
+                    "a map cannot hold this kind of value",
+                    pairs[0].1.span,
+                ));
+            }
+            return None;
+        }
+        let scalar_opt = candidates.iter().find_map(crate::types::is_opt_scalar);
+        let val_ty = if let Some(inner) = scalar_opt {
+            let opt = Type::Opt(Box::new(inner));
+            if candidates.iter().all(|t| self.assignable(t, &opt)) {
+                opt
+            } else {
+                candidates[0].clone()
+            }
+        } else {
+            let base = candidates[0].clone();
+            if matches!(base, Type::Int | Type::Float | Type::Bool) && has_none {
+                Type::Opt(Box::new(base))
+            } else {
+                base
+            }
+        };
+        let mut ok = key_ok;
+        for (i, (_, v)) in pairs.iter().enumerate() {
+            let Some(t) = &types[i] else {
+                ok = false;
+                continue;
+            };
+            if matches!(t, Type::NoneT) {
+                if !self.assignable(t, &val_ty) {
                     self.errors.push(Diagnostic::error(
                         "E0213",
                         format!(
                             "map values must all have the same type: expected {}, found {}",
-                            f.article(),
+                            val_ty.article(),
                             t.article()
                         ),
                         v.span,
                     ));
                     ok = false;
                 }
-                (_, None) => ok = false,
-                _ => {}
+            } else if !self.assignable(t, &val_ty) {
+                self.errors.push(Diagnostic::error(
+                    "E0213",
+                    format!(
+                        "map values must all have the same type: expected {}, found {}",
+                        val_ty.article(),
+                        t.article()
+                    ),
+                    v.span,
+                ));
+                ok = false;
             }
         }
-        let v = val?;
-        if matches!(v, Type::NoneT | Type::Unit) {
-            return None;
-        }
-        ok.then(|| Type::Map(Box::new(v)))
+        ok.then(|| Type::Map(Box::new(val_ty)))
     }
 
     /// `xs[a..b]`: a copy of a range of a list.
@@ -2149,7 +2199,7 @@ impl Checker {
             }
             return Some(Type::Unit);
         }
-        if b == Builtin::Assert {
+        if b == Builtin::Assert || b == Builtin::DebugAssert {
             if let Some(i) = self.cur_fn {
                 self.direct_throw[i] = true;
             }
@@ -2179,6 +2229,37 @@ impl Checker {
             Builtin::Send | Builtin::Recv | Builtin::Close => {
                 return self.channel_call(b, name, args, tys, span);
             }
+            Builtin::DebugAssert => {
+                if args.is_empty() || args.len() > 2 {
+                    self.errors.push(Diagnostic::error(
+                        "E0207",
+                        format!("`{name}` takes 1 or 2 arguments, found {}", args.len()),
+                        span,
+                    ));
+                    return Some(Type::Unit);
+                }
+                if let Some(t) = &tys[0] {
+                    if *t != Type::Bool {
+                        self.errors.push(Diagnostic::error(
+                            "E0208",
+                            format!("`{name}` expects a bool, found {}", t.article()),
+                            args[0].value.span,
+                        ));
+                    }
+                }
+                if args.len() == 2 {
+                    if let Some(t) = &tys[1] {
+                        if *t != Type::Str {
+                            self.errors.push(Diagnostic::error(
+                                "E0208",
+                                format!("`{name}` expects a string, found {}", t.article()),
+                                args[1].value.span,
+                            ));
+                        }
+                    }
+                }
+                return Some(Type::Unit);
+            }
             _ => {}
         }
 
@@ -2200,6 +2281,7 @@ impl Checker {
             Builtin::Print | Builtin::Stderr => unreachable!(),
             // Handled by the early return above.
             Builtin::Channel
+            | Builtin::DebugAssert
             | Builtin::Send
             | Builtin::Recv
             | Builtin::Close

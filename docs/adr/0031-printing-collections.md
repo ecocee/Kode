@@ -50,6 +50,7 @@ The compiler knows the item type and the runtime does not, so the compiler passe
 | `f` | float |
 | `b` | bool |
 | `s` | string |
+| `i?`, `f?`, `b?` | optional scalar, read as a value/flag pair |
 | `[...]` | list of the inner descriptor |
 | `{...}` | map with that value type |
 
@@ -59,7 +60,7 @@ two cannot disagree. The runtime entry point is `kode_repr(value, descriptor)` i
 `crates/kode-rt/src/repr.rs`; MIR sees it as `RtFn::Repr`.
 
 Lists of `bool` are packed one byte per item (ADR 0019), so the formatter reads packed
-and wide lists separately. Nothing is retained: the formatter borrows the collection
+and wide lists separately; a wide map supplies each value with its flag (ADR 0074). Nothing is retained: the formatter borrows the collection
 for the call and builds one new string, which the caller owns and releases. This is
 what keeps `KODE_LEAK_CHECK=1` quiet.
 

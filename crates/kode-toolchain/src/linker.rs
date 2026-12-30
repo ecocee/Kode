@@ -102,12 +102,34 @@ impl Linker {
         target: &kode_target::TargetSpec,
         target_sysroot: Option<&Path>,
     ) -> Result<Vec<OsString>, String> {
+        self.args_for_objects(
+            &[object],
+            output,
+            runtime_libs,
+            strip,
+            target,
+            target_sysroot,
+        )
+    }
+
+    /// Like [`Linker::args`], with several object files in link order.
+    pub fn args_for_objects(
+        &self,
+        objects: &[&Path],
+        output: &Path,
+        runtime_libs: &[&Path],
+        strip: bool,
+        target: &kode_target::TargetSpec,
+        target_sysroot: Option<&Path>,
+    ) -> Result<Vec<OsString>, String> {
         let mut args: Vec<OsString> = Vec::new();
         match self.kind {
             LinkerKind::Cc => {
                 args.push("-o".into());
                 args.push(output.into());
-                args.push(object.into());
+                for object in objects {
+                    args.push((*object).into());
+                }
                 // Wrap the runtime archives in a linker group so cross-archive
                 // references (a core object only needed by the net archive, such
                 // as rustls-pki-types' `is_aligned_to` or ring's C symbols)
@@ -149,7 +171,9 @@ impl Linker {
                     args.push(sdk.into());
                     args.push("-o".into());
                     args.push(output.into());
-                    args.push(object.into());
+                    for object in objects {
+                        args.push((*object).into());
+                    }
                     for lib in runtime_libs {
                         args.push((*lib).into());
                     }
@@ -177,7 +201,9 @@ impl Linker {
                             args.push(path.into());
                         }
                     }
-                    args.push(object.into());
+                    for object in objects {
+                        args.push((*object).into());
+                    }
                     for runtime in runtime_libs {
                         args.push((*runtime).into());
                     }
@@ -210,7 +236,9 @@ impl Linker {
                     if crt2.is_file() {
                         args.push(crt2.into());
                     }
-                    args.push(object.into());
+                    for object in objects {
+                        args.push((*object).into());
+                    }
                     for runtime in runtime_libs {
                         args.push((*runtime).into());
                     }

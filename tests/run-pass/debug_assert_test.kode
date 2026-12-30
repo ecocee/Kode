@@ -1,0 +1,17 @@
+fn main() {
+    debug_assert(true)
+    debug_assert(2 + 2 == 4, "math works")
+
+    caught = false
+    try {
+        debug_assert(false, "boom")
+    } catch err {
+        caught = err.message == "boom"
+    }
+    if not caught {
+        throw Error(message: "debug_assert did not throw in dev mode")
+    }
+    print("ok")
+}
+
+main()

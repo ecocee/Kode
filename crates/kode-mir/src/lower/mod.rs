@@ -34,6 +34,16 @@ pub enum Mode {
 }
 
 pub fn lower(program: &Program, checked: &Checked, src: &dyn LineMap, mode: Mode) -> MirProgram {
+    lower_with_debug_asserts(program, checked, src, mode, true)
+}
+
+pub fn lower_with_debug_asserts(
+    program: &Program,
+    checked: &Checked,
+    src: &dyn LineMap,
+    mode: Mode,
+    debug_asserts: bool,
+) -> MirProgram {
     let mut strings = Strings::default();
     let mut funcs = Vec::new();
 
@@ -52,6 +62,7 @@ pub fn lower(program: &Program, checked: &Checked, src: &dyn LineMap, mode: Mode
             src,
             &mut strings,
             &iface_dispatch,
+            debug_asserts,
         ));
     }
     funcs.extend(dispatches);
@@ -59,6 +70,7 @@ pub fn lower(program: &Program, checked: &Checked, src: &dyn LineMap, mode: Mode
     let entry = match mode {
         Mode::Run => {
             let mut lw = Lowerer::new(checked, src, &mut strings, &iface_dispatch, Ty::Unit, true);
+            lw.debug_asserts = debug_asserts;
             for item in &program.items {
                 if let Item::Stmt(s) = item {
                     lw.stmt(s);
@@ -455,6 +467,7 @@ fn build_dispatch(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn lower_fn(
     f: &FnDecl,
     index: usize,
@@ -463,10 +476,12 @@ fn lower_fn(
     src: &dyn LineMap,
     strings: &mut Strings,
     dispatch: &HashMap<(String, String), usize>,
+    debug_asserts: bool,
 ) -> MirFunc {
     let sig = &checked.fns[index];
     let ret = mir_ty(checked, &sig.ret);
     let mut lw = Lowerer::new(checked, src, strings, dispatch, ret, false);
+    lw.debug_asserts = debug_asserts;
     lw.ret_opt = kode_sema::types::is_opt_scalar(&sig.ret).map(|s| mir_ty(checked, &s));
     // Parameters are locals 0..n, in ABI order, so every parameter gets its
     // local before anything else is allocated.
@@ -656,6 +671,7 @@ pub(crate) struct Lowerer<'a> {
     pub this_local: Option<LocalId>,
     pub cur_class: Option<usize>,
     pub iface_dispatch: &'a HashMap<(String, String), usize>,
+    pub debug_asserts: bool,
 }
 
 impl<'a> Lowerer<'a> {
@@ -697,6 +713,7 @@ impl<'a> Lowerer<'a> {
             this_local: None,
             cur_class: None,
             iface_dispatch,
+            debug_asserts: true,
         };
         lw.exit_bb = lw.new_block();
         lw

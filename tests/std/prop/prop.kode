@@ -1,0 +1,50 @@
+import "std/prop"
+
+fn main() {
+    // 1. Deterministic tape generation
+    t1 = new_tape(42)
+    t2 = new_tape(42)
+    a1 = t1.pick(1000)
+    a2 = t2.pick(1000)
+    if a1 != a2 {
+        throw Error(message: "non-deterministic pick")
+    }
+
+    // 2. Token round-trip
+    b1 = t1.pick_range(10, 20)
+    s1 = t1.pick_ascii(5)
+    tok = t1.encode_token()
+    rt = decode_token(tok)
+    if rt.pick(1000) != a1 or rt.pick_range(10, 20) != b1 or rt.pick_ascii(5) != s1 {
+        throw Error(message: "token replay mismatch")
+    }
+
+    // 3. Passing property
+    check(20, |t: Tape| t.pick_range(1, 50) + t.pick_range(1, 50) >= 2)
+
+    // 4. Failing property shrinks to minimal counterexample and emits kt1_ token
+    msg = ""
+    try {
+        check(10, |t: Tape| t.pick(1000) <= 10)
+    } catch err {
+        msg = err.message
+    }
+    if not msg.contains("shrunk from") or not msg.contains("kt1_") {
+        throw Error(message: "expected shrunk replay token, got: " + msg)
+    }
+
+    // 5. Minimal shrunk token should pick 11 (smallest > 10)
+    parts = msg.split("kt1_")
+    if parts.len() < 2 {
+        throw Error(message: "missing kt1_ token")
+    }
+    replay_tok = "kt1_" + parts[1]
+    r = decode_token(replay_tok)
+    if r.pick(1000) != 11 {
+        throw Error(message: "expected minimal shrunk value 11")
+    }
+
+    print("ok")
+}
+
+main()

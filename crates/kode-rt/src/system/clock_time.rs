@@ -4,10 +4,23 @@
 //! apart are guaranteed to advance, and it has sub-millisecond resolution for
 //! p50/p95/p99 latency timing.
 
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 static START: OnceLock<Instant> = OnceLock::new();
+static DETERMINISTIC: OnceLock<bool> = OnceLock::new();
+static VIRTUAL_NS: AtomicI64 = AtomicI64::new(0);
+
+pub(crate) fn deterministic() -> bool {
+    *DETERMINISTIC.get_or_init(|| std::env::var("KODE_DETERMINISTIC_TASKS").as_deref() == Ok("1"))
+}
+
+pub(crate) fn virtual_sleep(ms: i64) {
+    let delta = ms.max(0).saturating_mul(1_000_000);
+    VIRTUAL_NS.fetch_add(delta, Ordering::SeqCst);
+    std::thread::yield_now();
+}
 
 fn elapsed() -> Duration {
     START.get_or_init(Instant::now).elapsed()
@@ -15,11 +28,17 @@ fn elapsed() -> Duration {
 
 /// Nanoseconds since the first clock call in this process.
 pub(crate) fn now_ns() -> i64 {
+    if deterministic() {
+        return VIRTUAL_NS.load(Ordering::SeqCst);
+    }
     elapsed().as_nanos() as i64
 }
 
 /// Milliseconds since the same starting point as `now_ns()`.
 pub(crate) fn now_ms() -> i64 {
+    if deterministic() {
+        return VIRTUAL_NS.load(Ordering::SeqCst) / 1_000_000;
+    }
     elapsed().as_millis() as i64
 }
 

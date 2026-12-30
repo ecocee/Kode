@@ -175,6 +175,73 @@ before it exits, and how many bytes it occupies. Start-up is the median of
 | Kode (examples/basics/hello.kode) | 1.4 | 312 KB |
 | C (same program) | 1.2 | 33 KB |
 
+## Incremental compilation
+
+Measured with `python3 benchmarks/incremental/run.py` on Darwin 27.2.0 / arm64
+using the release compiler. The generated project has 120 modules in a deep
+import chain (2,520 functions) and 10 test files that import the tail of the
+chain. Medians: 5 samples for warm/edit, 3 for cold and `--no-cache`.
+
+| measurement | median (ms) | notes |
+|---|---:|---|
+| check cold | 15.3 | empty cache |
+| check warm | 5.1 | unchanged graph replay |
+| check one-body edit | 16.6 | selective check |
+| check --no-cache | 12.2 | baseline full check |
+| build cold | 1125.4 | empty cache, 20 partial objects + string table |
+| build warm | 4.3 | cached executable |
+| build one-body edit | 86.8 | only the changed partial object |
+| build --no-cache | 991.4 | baseline whole-module build |
+| test cold | 6570.0 | empty cache |
+| test warm | 22.2 | all passing graphs replayed |
+| test one-file edit | 491.0 | 1 of 10 test graphs rebuilt |
+| test --no-cache | 14338.5 | baseline full test run |
+
+A clean incremental build is about 13% slower than `--no-cache` for this
+project because it writes the partial objects to the cache; a one-body edit is
+about 11× faster than `--no-cache` (86.8 ms vs 991.4 ms). Test runs are faster
+both warm and after one-file edits. A full check on this project parses and
+checks in 12.2 ms, so selective checking (16.6 ms) is slightly slower than the
+baseline at this small size: parsing remains whole-graph, and the selective
+path adds cache validation/serialization overhead. The replay and large-build
+savings are the measured gains; no claim is made for check speedup on projects
+this small.
+
+Reproduce with:
+
+```bash
+cargo build --release -p kode-cli
+python3 benchmarks/incremental/run.py
+```
+
+## Optional scalar maps
+
+Measured with `python3 benchmarks/optional_maps/run.py` on macOS 27.2 / arm64
+using the release compiler. Each binary builds a 100,000-entry string-keyed map
+and reads one entry; the optional scalar map alternates `none` and `i` values.
+RSS is the median maximum resident set size over 3 runs.
+
+| map value | binary size (bytes) | max RSS (bytes) |
+|---|---:|---:|
+| `{string: int}` (100,000 entries) | 490,984 | 18,022,400 |
+| `{string: int?}` (100,000 entries) | 491,144 | 18,153,472 |
+
+A wide map adds two `u64` slots per value (value and present flag) and
+`MapNewWide`/`MapSetWide*`/`MapGetWide*` runtime entry points. Compared with the
+normal map at the same size, the wide map's binary is 160 bytes larger (+0.03%)
+and its peak RSS is 131,072 bytes larger (+0.73%); the 100,000 entries cost two
+slots each instead of one. The extra runtime entry points also add about 17 KB
+to every binary that links the runtime (the pre-change normal-map binary was
+473,624 bytes, peak RSS 18,071,552 bytes); normal maps still store one slot per
+value and do not set the `WIDE` flag.
+
+Reproduce with:
+
+```bash
+cargo build --release -p kode-cli
+python3 benchmarks/optional_maps/run.py
+```
+
 ## How to reproduce
 
 ```bash

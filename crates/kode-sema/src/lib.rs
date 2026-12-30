@@ -12,7 +12,7 @@ pub mod suggest;
 pub mod types;
 
 pub use check::{
-    check, Checked, ClassInfo, ConstVal, EnumInfo, ExternFnInfo, FieldInfo, FnSig, IfaceMethod,
-    InterfaceInfo, ModuleInfo,
+    check, check_outcome, check_selective, CheckOutcome, Checked, ClassInfo, ConstVal, EnumInfo,
+    ExternFnInfo, FieldInfo, FnSig, IfaceMethod, InterfaceInfo, ModuleInfo,
 };
 pub use types::{assignable, Type};

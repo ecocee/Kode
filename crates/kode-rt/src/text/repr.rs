@@ -101,6 +101,35 @@ unsafe fn quoted(out: &mut String, p: *const Header) {
     out.push('"');
 }
 
+/// Write one value/flag pair from a wide list or wide map.
+unsafe fn write_pair(out: &mut String, value: u64, flag: u64, d: &Desc) {
+    match d {
+        Desc::OptInt => {
+            if flag == 0 {
+                out.push_str("none");
+            } else {
+                out.push_str(&(value as i64).to_string());
+            }
+        }
+        Desc::OptFloat => {
+            if flag == 0 {
+                out.push_str("none");
+            } else {
+                out.push_str(&format_float(f64::from_bits(value)));
+            }
+        }
+        Desc::OptBool => {
+            if flag == 0 {
+                out.push_str("none");
+            } else {
+                out.push_str(if value != 0 { "true" } else { "false" });
+            }
+        }
+        // SAFETY: fallback element matches `d`.
+        _ => unsafe { write(out, value, d) },
+    }
+}
+
 unsafe fn write(out: &mut String, raw: u64, d: &Desc) {
     match d {
         Desc::Int => out.push_str(&(raw as i64).to_string()),
@@ -143,33 +172,8 @@ unsafe fn write(out: &mut String, raw: u64, d: &Desc) {
                         if i > 0 {
                             out.push_str(", ");
                         }
-                        let value = chunk[0];
-                        let flag = chunk[1];
-                        match inner.as_ref() {
-                            Desc::OptInt => {
-                                if flag == 0 {
-                                    out.push_str("none");
-                                } else {
-                                    out.push_str(&(value as i64).to_string());
-                                }
-                            }
-                            Desc::OptFloat => {
-                                if flag == 0 {
-                                    out.push_str("none");
-                                } else {
-                                    out.push_str(&format_float(f64::from_bits(value)));
-                                }
-                            }
-                            Desc::OptBool => {
-                                if flag == 0 {
-                                    out.push_str("none");
-                                } else {
-                                    out.push_str(if value != 0 { "true" } else { "false" });
-                                }
-                            }
-                            // SAFETY: fallback element matches `inner`.
-                            _ => unsafe { write(out, value, inner) },
-                        }
+                        // SAFETY: each pair matches `inner`.
+                        unsafe { write_pair(out, chunk[0], chunk[1], inner) };
                     }
                 }
             }
@@ -178,8 +182,8 @@ unsafe fn write(out: &mut String, raw: u64, d: &Desc) {
         Desc::Map(inner) => {
             out.push('{');
             // SAFETY: `d` guarantees `raw` is a valid map pointer.
-            let entries = unsafe { map::entries(raw as *const Header) };
-            for (i, (key, val)) in entries.into_iter().enumerate() {
+            let entries = unsafe { map::entries_wide(raw as *const Header) };
+            for (i, (key, val, flag)) in entries.into_iter().enumerate() {
                 if i > 0 {
                     out.push_str(", ");
                 }
@@ -187,7 +191,7 @@ unsafe fn write(out: &mut String, raw: u64, d: &Desc) {
                 unsafe {
                     quoted(out, key);
                     out.push_str(": ");
-                    write(out, val, inner);
+                    write_pair(out, val, flag, inner);
                 }
             }
             out.push('}');

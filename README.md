@@ -96,6 +96,17 @@ routes.get("/users/:id", get_user)
 serve(8080, routes)
 ```
 
+## Incremental builds
+
+`kode check`, `build`, `run` and `test` keep content-addressed caches under the
+user cache folder: unchanged checks and builds replay cached results, one-body
+edits selectively recheck and reuse per-function LLVM objects, and passing test
+graphs replay output while changed files rebuild. Caches validate source,
+manifest, import-watch and option hashes, and fall back to the full pipeline on
+interface changes, generics, debug/wasm builds or cache errors. Use `--no-cache`
+or `KODE_INCREMENTAL_CACHE=off` to disable them (ADR 0073; measured results in
+[benchmarks/report.md](benchmarks/report.md#incremental-compilation)).
+
 ## HTTP benchmark
 
 Reproducible single-worker comparison (`wrk -t2 -c100 -d5s`, `KODE_HTTP_WORKERS=1`, `GOMAXPROCS=1`, `THREADS=1`) via [benchmarks/http/compare.sh](benchmarks/http/compare.sh) on Darwin arm64 ([full results](benchmarks/http/compare.md)):
@@ -122,7 +133,6 @@ In a 1 vCPU / 1 GiB Docker container ([benchmarks/http/stage2.sh](benchmarks/htt
 
 - **Reference counting leaks cycles unless `weak` is used** (no cycle collector).
 - **Channels carry plain values only** (`int`, `float`, `bool`, `string`, or `Channel<T>`, `E0243`).
-- **Maps of optional scalars (`{string: int?}`) are unsupported** (`E0219`); lists (`[int?]`) work.
 - **TLS servers are thread-per-connection** (~1,024 connection ceiling); plaintext HTTP uses the event loop.
 - **Scalar-only C FFI** (`extern fn`); self-hosted compiler is front-end only (no codegen).
 - **Windows uses MinGW-w64** (unsigned binaries; MSVC is not supported).

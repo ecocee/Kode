@@ -9,8 +9,8 @@ a `present` flag (ADR 0024, ADR 0041). Closures capture by value in a single
 8-byte slot per variable (ADR 0028), so the pair did not fit and the checker
 rejected capturing an optional scalar with `E0219` (ADR 0058).
 
-Maps of optional scalars are still rejected with `E0219`; this decision covers
-closure captures only.
+This decision covers closure captures only; map values of optional scalars
+follow in ADR 0074.
 
 ## Decision
 
@@ -38,7 +38,7 @@ pair**, the same `[value][flag]` box that already crosses a call boundary (ADR
   calls to that closure. A captured `none` costs no allocation.
 - Nested closures work without a special case: the inner closure captures the
   outer closure's decoded local pair.
-- Maps of optional scalars remain `E0219`.
+- Maps of optional scalars are supported separately by ADR 0074.
 
 ## Alternatives
 

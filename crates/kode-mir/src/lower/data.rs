@@ -199,13 +199,22 @@ impl<'a> Lowerer<'a> {
             unreachable!("a map literal has a map type")
         };
         let el: &Type = el;
+        let is_wide = wide_opt(el);
         let t = self.new_temp(Ty::Ref);
         self.emit(Inst::Call {
             dst: Some(t),
-            callee: Callee::Rt(RtFn::MapNew),
-            args: vec![Operand::Int(
-                (self.mty(el) == Ty::Ref && *el != Type::NoneT) as i64,
-            )],
+            callee: Callee::Rt(if is_wide {
+                RtFn::MapNewWide
+            } else {
+                RtFn::MapNew
+            }),
+            args: if is_wide {
+                vec![]
+            } else {
+                vec![Operand::Int(
+                    (self.mty(el) == Ty::Ref && *el != Type::NoneT) as i64,
+                )]
+            },
         });
         let mv = self.owned(Operand::Local(t));
         for (k, v) in pairs {
@@ -219,6 +228,32 @@ impl<'a> Lowerer<'a> {
                 self.release_if_owned(kv);
                 op
             };
+            if is_wide {
+                let Type::Opt(inner) = el else { unreachable!() };
+                let scalar_ty = self.mty(inner);
+                let flag = match vv.present.clone() {
+                    Some(f) => f,
+                    None => Operand::Bool(!matches!(vv.op, Operand::NullRef)),
+                };
+                let value = if matches!(vv.op, Operand::NullRef) {
+                    default_operand(scalar_ty)
+                } else {
+                    vv.op.clone()
+                };
+                let raw = self.raw_value(value, inner);
+                self.release_if_owned(vv);
+                let rt = if owned_key {
+                    RtFn::MapSetWideOwned
+                } else {
+                    RtFn::MapSetWide
+                };
+                self.emit(Inst::Call {
+                    dst: None,
+                    callee: Callee::Rt(rt),
+                    args: vec![Operand::Local(t), key_op, raw, flag],
+                });
+                continue;
+            }
             let op = if self.mty(el) == Ty::Ref {
                 self.own(vv)
             } else {
@@ -933,6 +968,30 @@ impl<'a> Lowerer<'a> {
                 );
                 let flag_raw = self.call_raw(
                     RtFn::ListGetWideFlag,
+                    vec![ov.op.clone(), iv.op.clone(), line2],
+                    &Type::Bool,
+                );
+                self.release_if_owned(iv);
+                if ov.owned {
+                    self.release_if_owned(ov);
+                }
+                return V::opt(val_raw, flag_raw);
+            }
+        }
+        if let Type::Map(el) = ot {
+            if wide_opt(el) {
+                let scalar = match el.as_ref() {
+                    Type::Opt(i) => i.as_ref().clone(),
+                    _ => unreachable!(),
+                };
+                let line2 = line.clone();
+                let val_raw = self.call_raw(
+                    RtFn::MapGetWideVal,
+                    vec![ov.op.clone(), iv.op.clone(), line.clone()],
+                    &scalar,
+                );
+                let flag_raw = self.call_raw(
+                    RtFn::MapGetWideFlag,
                     vec![ov.op.clone(), iv.op.clone(), line2],
                     &Type::Bool,
                 );

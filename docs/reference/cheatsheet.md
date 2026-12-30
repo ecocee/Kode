@@ -43,14 +43,16 @@ print(score == none, score!)
 if score != none {
     print(score + 1)        // narrowed to int inside the branch
 }
+
+opts: {string: int?} = {"a": none, "b": 2}
+print(opts["b"] ?? 0)
 ```
 
 - `?.` reads a field only when the object is not none.
 - `int?`, `float?` and `bool?` work as **local variables**, **class fields**,
-  **parameters** and **returns** and are stored as a
-  value plus a `present` flag, with no boxing. They also work as **list items**
-  (each item is a 16-byte value-and-flag pair; ADR 0058); a **map** item is
-  still E0219.
+  **parameters**, **returns**, **list items** and **map values**, and are stored
+  as a value plus a `present` flag, with no boxing. A list or map uses a 16-byte
+  value-and-flag pair per item or value (ADR 0058, ADR 0074).
 - Narrowing holds inside `if x != none { }`, inside `while x != none { }`, and in
   the code after `if x == none { return }`. An assignment ends it.
 
@@ -207,7 +209,8 @@ v = might_fail() catch e { -1 }         // handle one expression
 
 ```bash
 kode run app.kode            # compile and run
-kode check app.kode          # type check only, --format=json for editors
+kode check app.kode          # type check only, --format=json for editors; caches diagnostics
+kode check --no-cache app.kode  # ignore and do not write the incremental caches
 kode build app.kode          # a standalone native binary
 kode test                    # run the test blocks
 kode fmt app.kode            # format

@@ -40,6 +40,8 @@ logs/
 
 # Standalone Agent Skill repo
 /kode-language-skill/
+# Generated 4M-line incremental benchmark corpus
+/benchmarks/incremental/project_4m/
 
 # Native toolchain built by tools/sdk/package.sh
 /kode-sdk/

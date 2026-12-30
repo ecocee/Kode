@@ -27,4 +27,4 @@ impl LineMap for str {
     }
 }
 
-pub use lower::{lower, Mode};
+pub use lower::{lower, lower_with_debug_asserts, Mode};

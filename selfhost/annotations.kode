@@ -23,17 +23,12 @@ pub fn resolve_ann(ast: Ast, names: Names, diags: [Diag], id: int) -> Type {
     }
     if kind == "TypeList" {
         inner = ann_child(ast, names, diags, id)
-        // Optional scalars are allowed in lists (ADR 0058): the item is a value
-        // and a present flag; maps still refuse them below.
+        // Optional scalars are allowed in lists (ADR 0058).
         return type_of("list", inner)
     }
     if kind == "TypeMap" {
         inner = ann_child(ast, names, diags, id)
-        if opt_scalar(inner) {
-            diag_help(ast, diags, "E0219", "a map of `${type_name(inner)}` is not supported yet", id,
-                "keep the value and a `bool` in a class for now")
-            return refused()
-        }
+        // Optional scalars are allowed in maps too (ADR 0074).
         return type_of("map", inner)
     }
     if kind == "TypeGeneric" {
@@ -97,16 +92,6 @@ fn resolve_generic(ast: Ast, names: Names, diags: [Diag], id: int) -> Type {
         return refused()
     }
     return type_named(name)
-}
-
-/// `int?`, `float?` and `bool?`: the optionals a list or a map cannot hold yet
-/// (`crates/kode-sema/src/types.rs`, `is_opt_scalar`).
-fn opt_scalar(t: Type) -> bool {
-    if t.kind != "opt" {
-        return false
-    }
-    inner = type_inner(t)
-    return inner.kind == "int" or inner.kind == "float" or inner.kind == "bool"
 }
 
 /// An optional wraps a reference or a scalar; anything else is `E0219`.

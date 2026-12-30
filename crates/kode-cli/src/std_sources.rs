@@ -22,6 +22,7 @@ pub static MODULES: &[(&str, &str)] = &[
     ("std/json", include_str!("../../../std/json.kode")),
     ("std/math", include_str!("../../../std/math.kode")),
     ("std/process", include_str!("../../../std/process.kode")),
+    ("std/prop", include_str!("../../../std/prop.kode")),
     ("std/strings", include_str!("../../../std/strings.kode")),
     ("std/test", include_str!("../../../std/test.kode")),
     ("std/time", include_str!("../../../std/time.kode")),

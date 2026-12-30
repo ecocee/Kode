@@ -1,7 +1,7 @@
 # Production readiness tracker
 
 > This is a dated baseline snapshot (2026-12-10, `kode 0.3.12`), not current
-> status. Checked arithmetic and optional scalar lists have landed since; use
+> status. Checked arithmetic and optional scalar lists and maps have landed since; use
 > [STATUS.md](../STATUS.md) and [ROADMAP.md](ROADMAP.md) for what exists today.
 >
 

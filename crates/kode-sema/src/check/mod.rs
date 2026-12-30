@@ -216,6 +216,12 @@ pub(crate) struct Checker {
     pub bodies: Vec<FnDecl>,
     pub direct_throw: Vec<bool>,
     pub calls: Vec<Vec<usize>>,
+    /// Parallel to `bodies`: true for a body that this selective check leaves
+    /// to the cache because its file and dependencies did not change.
+    pub skip_bodies: Vec<bool>,
+    /// Throw status of functions from the previous check, used to seed skipped
+    /// bodies so callers still see the right `try` requirement.
+    pub cached_throws: HashMap<String, bool>,
     pub scopes: Scopes,
     /// Locals proven not to be `none` in this block: (scope depth, name, type).
     narrowed: Vec<(usize, String, Type)>,
@@ -527,6 +533,8 @@ impl Checker {
             generic_calls: HashMap::new(),
             direct_throw: Vec::new(),
             calls: Vec::new(),
+            skip_bodies: Vec::new(),
+            cached_throws: HashMap::new(),
             scopes: Scopes::new(),
             narrowed: Vec::new(),
             narrowed_variants: Vec::new(),
@@ -590,6 +598,16 @@ impl Checker {
     fn check_bodies(&mut self) {
         while self.checked_bodies < self.bodies.len() {
             let index = self.checked_bodies;
+            if self.skip_bodies.get(index).copied().unwrap_or(false) {
+                let name = self.fns[index].name.clone();
+                if let Some(&thrown) = self.cached_throws.get(&name) {
+                    self.direct_throw[index] = thrown;
+                    self.checked_bodies += 1;
+                    continue;
+                }
+                // No cached answer: checking is safer than guessing.
+                self.skip_bodies[index] = false;
+            }
             let body = self.bodies[index].clone();
             let class = self.fns[index].class.clone();
             self.check_fn(&body, index, class.as_deref());
@@ -623,6 +641,45 @@ impl Checker {
     }
 }
 
+/// The result of a check that may have skipped cached bodies.
+#[derive(Debug)]
+pub struct CheckOutcome {
+    pub errors: Vec<Diagnostic>,
+    pub warnings: Vec<Diagnostic>,
+    /// Function name (including `Class.method`) -> does it throw?
+    pub throws: HashMap<String, bool>,
+    /// True when the whole program was checked rather than a selected subset.
+    pub full: bool,
+}
+
+fn finalize_check(c: Checker) -> CheckOutcome {
+    let mut throws = c.direct_throw.clone();
+    loop {
+        let mut changed = false;
+        for i in 0..throws.len() {
+            if !throws[i] && c.calls[i].iter().any(|&j| throws[j]) {
+                throws[i] = true;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    let throw_map = c
+        .fns
+        .iter()
+        .enumerate()
+        .map(|(i, f)| (f.name.clone(), throws.get(i).copied().unwrap_or(false)))
+        .collect();
+    CheckOutcome {
+        errors: c.errors,
+        warnings: c.warnings,
+        throws: throw_map,
+        full: false,
+    }
+}
+
 pub fn check(program: &Program, modules: &[ModuleInfo]) -> Result<Checked, Vec<Diagnostic>> {
     let mut c = Checker::new(program);
     c.modules = modules.to_vec();
@@ -632,7 +689,7 @@ pub fn check(program: &Program, modules: &[ModuleInfo]) -> Result<Checked, Vec<D
     // `bodies` while a body is being checked, so each pass keeps going until no
     // new instantiation appears.
     c.check_bodies();
-    c.check_field_defaults(program);
+    c.check_field_defaults(program, &|_| true);
     c.check_bodies();
 
     // Test bodies.
@@ -705,4 +762,78 @@ pub fn check(program: &Program, modules: &[ModuleInfo]) -> Result<Checked, Vec<D
         warnings: c.warnings,
         weak_fields: c.weak_fields,
     })
+}
+
+/// Check the whole program (or, when `should_check` is selective, only the
+/// bodies belonging to the selected files). `check_top_level` selects the
+/// script statements; tests and field defaults follow `should_check`.
+///
+/// A skipped body gets its throw status from `cached_throws`; if a declaration
+/// error exists or a skipped body has no cached status, the whole program is
+/// checked instead so the result is never a partial lie.
+pub fn check_selective(
+    program: &Program,
+    modules: &[ModuleInfo],
+    should_check: &dyn Fn(Span) -> bool,
+    check_top_level: bool,
+    cached_throws: &HashMap<String, bool>,
+    full: bool,
+) -> CheckOutcome {
+    let mut c = Checker::new(program);
+    c.modules = modules.to_vec();
+    c.cached_throws = cached_throws.clone();
+    c.collect(program);
+
+    let mut run_full = full || !c.errors.is_empty();
+    if !run_full {
+        c.skip_bodies = c.bodies.iter().map(|b| !should_check(b.span)).collect();
+        for (i, skip) in c.skip_bodies.iter().enumerate() {
+            if *skip && !cached_throws.contains_key(&c.fns[i].name) {
+                run_full = true;
+                break;
+            }
+        }
+    }
+    if run_full {
+        c.skip_bodies = vec![false; c.bodies.len()];
+    }
+
+    c.check_bodies();
+    c.check_field_defaults(program, if run_full { &|_| true } else { should_check });
+    c.check_bodies();
+
+    for item in &program.items {
+        if let Item::Test(t) = item {
+            if run_full || should_check(t.name_span) {
+                c.reset_context();
+                c.in_fn = true;
+                for s in &t.body {
+                    c.stmt(s);
+                }
+                c.pop_scope();
+            }
+        }
+    }
+    c.check_bodies();
+
+    if run_full || check_top_level {
+        c.reset_context();
+        for item in &program.items {
+            if let Item::Stmt(s) = item {
+                c.stmt(s);
+            }
+        }
+        c.pop_scope();
+        c.check_bodies();
+    }
+
+    let mut out = finalize_check(c);
+    out.full = run_full;
+    out
+}
+
+/// Check everything and return the outcome, including warnings even when there
+/// are errors (the CLI check cache needs both).
+pub fn check_outcome(program: &Program, modules: &[ModuleInfo]) -> CheckOutcome {
+    check_selective(program, modules, &|_| true, true, &HashMap::new(), true)
 }

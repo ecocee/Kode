@@ -170,6 +170,7 @@ impl Checker {
         self.bodies.push(body);
         self.direct_throw.push(false);
         self.calls.push(Vec::new());
+        self.skip_bodies.push(false);
         let _ = span;
         Some(idx)
     }
@@ -285,6 +286,7 @@ impl Checker {
         self.bodies.push(body);
         self.direct_throw.push(false);
         self.calls.push(Vec::new());
+        self.skip_bodies.push(false);
         idx
     }
 

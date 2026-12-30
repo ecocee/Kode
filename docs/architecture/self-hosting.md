@@ -67,7 +67,7 @@ the counts:
   `StringBuilder` (ADR 0044) are done.
 - **Integer map keys.** Maps are string-keyed by decision (ADR 0014).
 - **Optional list items.** `T?` works for locals, fields, parameters, returns and
-  list items (ADR 0058); a map item is still rejected (`E0219`).
+  list items (ADR 0058) and map values (ADR 0074).
 - **Strong-cycle memory management.** Weak references are implemented (ADR 0038)
   so cycles can be avoided with non-owning back-edges; strong cycles still leak
   and there is no cycle collector.

@@ -1,0 +1,71 @@
+// Maps of optional scalars use wide value/flag entries (ADR 0074).
+m: {string: int?} = {}
+m["a"] = none
+m["b"] = 4
+print(m.len(), m.has("a"), "a" in m, "z" in m)
+print(m.keys())
+print(m["a"] ?? -1, m["b"] ?? -1)
+print(m["a"] == none, m["b"] != none, m["b"]!)
+print(m)
+print("${m}")
+
+// Replacing a value replaces its flag too.
+m["a"] = 9
+m["b"] = none
+m["a"] = (m["a"] ?? 0) + 1
+print(m)
+
+// Literals infer the optional scalar type, with or without an annotation.
+inferred = {"x": none, "y": 3}
+print(inferred)
+annotated: {string: int?} = {"p": 1, "q": 2, "r": none}
+print(annotated)
+only_none: {string: int?} = {"empty": none}
+print(only_none)
+all_none: {string: int?} = {"a": none, "b": none}
+print(all_none)
+
+// A value expression keeps its own flag.
+n: int? = none
+p: int? = 5
+mix: {string: int?} = {"n": n, "p": p, "plain": 2}
+print(mix)
+
+for k, v in m {
+    if v != none {
+        print(k, v)
+    } else {
+        print(k, "none")
+    }
+}
+
+// Dynamic keys take the owned-key path.
+m["dy" + "n"] = 7
+print(m)
+owned_literal = {"k" + "1": none, "k" + "2": true}
+print(owned_literal)
+
+// values() returns a wide list; remove() shifts flags with their values.
+vals = m.values()
+print(vals)
+print(vals[0] ?? -1, vals[1] ?? -1, vals[2] ?? -1)
+removed: {string: int?} = {"a": none, "b": 2, "c": none}
+removed.remove("b")
+print(removed)
+removed.remove("missing")
+removed.remove("a")
+print(removed)
+
+// Floats and bools, including false vs none.
+fm: {string: float?} = {"one": 1.5, "none": none}
+print(fm, fm["one"]! * 2.0, fm["none"] ?? -1.5)
+bm: {string: bool?} = {"yes": true, "no": false, "maybe": none}
+print(bm)
+for k, v in bm {
+    print(k, v ?? false, v == none)
+}
+
+fn lookup(m: {string: int?}, k: string) -> int? {
+    return m[k]
+}
+print(lookup(annotated, "q") ?? -1, lookup(annotated, "r") ?? -1)

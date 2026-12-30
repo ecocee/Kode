@@ -1,6 +1,7 @@
 //! The `kode` command line tool.
 
 mod args;
+mod cache;
 mod compile;
 mod completions;
 mod doc;
@@ -9,6 +10,8 @@ mod driver;
 mod explain;
 mod fmt;
 mod git_dep;
+mod incremental;
+mod inspect;
 mod lsp;
 mod manifest;
 mod packages;
@@ -26,7 +29,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use args::{Options, HELP};
-use compile::{front_end, link_runtime, object_for, run_object, runtime_libs, target_for};
+use compile::{
+    front_end, link_objects_runtime, object_for, objects_for, run_object, run_objects,
+    run_objects_capture, runtime_libs, target_for,
+};
 use kode_mir::Mode;
 use kode_syntax::ast::Item;
 use report::report;
@@ -83,6 +89,9 @@ fn dispatch(opts: Options) -> ExitCode {
             ExitCode::SUCCESS
         }
         "doctor" => finish(doctor::run()),
+        "cache" => finish(cache::run(&opts)),
+        "show" => finish(inspect::show(&opts)),
+        "lint" => finish(inspect::lint(&opts)),
         "self-update" => finish(selfupdate::run(&opts)),
         "completions" => finish(completions::run(&opts)),
         "target" => finish(target::run(&opts)),
@@ -173,56 +182,130 @@ fn run_command(opts: &Options) -> Result<u8, String> {
         };
     }
 
-    let started = std::time::Instant::now();
-    let front = match front_end(opts, file) {
-        Ok(f) => f,
-        Err(code) => return Ok(code),
-    };
-    let elapsed = started.elapsed();
     if opts.command == "check" {
-        if !opts.json {
-            let on = style::on_stderr();
-            eprintln!("{} {file} has no errors", style::green(on, "ok:"));
-            eprintln!(
-                "{}",
-                style::dim(on, &format!("checked in {}", style::millis(elapsed)))
-            );
-        }
-        return Ok(0);
+        return incremental::check_command(opts, file);
     }
+
+    let started = std::time::Instant::now();
     if opts.command == "mir" {
+        let front = match front_end(opts, file) {
+            Ok(f) => f,
+            Err(code) => return Ok(code),
+        };
         let mir = kode_mir::lower(&front.program, &front.checked, &front.map, Mode::Run);
         kode_mir::verify::verify(&mir).map_err(|e| format!("internal compiler error: {e}"))?;
         print!("{}", kode_mir::dump::dump(&mir));
         return Ok(0);
     }
 
-    let object = object_for(opts, &front, Mode::Run)?;
+    let spec = target_for(opts)?;
+    if opts.command == "run" && spec.wasm {
+        return Err(
+            "wasm32-wasi modules cannot be run directly; use `kode build --target wasm32-wasi` \
+             and run the .wasm file with a WASI runtime"
+                .into(),
+        );
+    }
+    let extra_args = link_args(opts);
+    let debug = debug_requested(opts);
+    let cache_artifacts = incremental::artifact_cache_enabled(opts);
+
+    // Warm artifact: the module graph and options match a cached executable.
+    if cache_artifacts {
+        if let Some(gh) = incremental::valid_graph_hash(file, opts) {
+            let key = incremental::exe_key_for(opts, &gh, Mode::Run, spec);
+            if incremental::cached_exe_path(&key).is_some() {
+                if opts.command == "build" {
+                    let out = output_path(opts, file);
+                    incremental::copy_cached_exe(&key, &out)?;
+                    if opts.self_profile {
+                        let on = style::on_stderr();
+                        eprintln!(
+                            "{}",
+                            style::dim(
+                                on,
+                                &format!(
+                                    "profile: exe_cache={} total={}",
+                                    style::millis(started.elapsed()),
+                                    style::millis(started.elapsed())
+                                )
+                            )
+                        );
+                    }
+                    let on = style::on_stderr();
+                    eprintln!("{} {}", style::green(on, "built"), out.display());
+                    eprintln!(
+                        "{}",
+                        style::dim(
+                            on,
+                            &format!("linked in {}", style::millis(started.elapsed()))
+                        )
+                    );
+                    return Ok(0);
+                }
+                if opts.self_profile {
+                    let on = style::on_stderr();
+                    eprintln!(
+                        "{}",
+                        style::dim(
+                            on,
+                            &format!("profile: exe_cache={}", style::millis(started.elapsed()))
+                        )
+                    );
+                }
+                return incremental::run_cached_exe(&key, &opts.program_args);
+            }
+        }
+    }
+
+    let t_front_start = std::time::Instant::now();
+    let front = match front_end(opts, file) {
+        Ok(f) => f,
+        Err(code) => return Ok(code),
+    };
+    let t_front = t_front_start.elapsed();
+    let t_codegen_start = std::time::Instant::now();
+    let objects = objects_for(opts, &front, Mode::Run)?;
+    let t_codegen = t_codegen_start.elapsed();
     if opts.command == "build" {
-        let out = match &opts.output {
-            Some(o) => PathBuf::from(o),
-            None => PathBuf::from(
-                Path::new(file)
-                    .file_stem()
-                    .map(|s| s.to_string_lossy().to_string())
-                    .unwrap_or_else(|| "a".to_string()),
-            ),
-        };
+        cache::maybe_auto_prune();
+        let t_link_start = std::time::Instant::now();
+        let out = output_path(opts, file);
         let tmp = tmpdir::private_dir("build")?;
-        let spec = target_for(opts)?;
         let linked = runtime_libs(&tmp, spec).and_then(|libs| {
-            link_runtime(
-                &object,
+            link_objects_runtime(
+                &objects,
                 &out,
                 &libs,
                 opts.release,
                 spec,
-                &link_args(opts),
-                debug_requested(opts),
+                &extra_args,
+                debug,
             )
         });
         let _ = std::fs::remove_dir_all(&tmp);
         linked?;
+        let t_link = t_link_start.elapsed();
+        if cache_artifacts {
+            let key = incremental::exe_key_for(opts, &front.graph_hash, Mode::Run, spec);
+            let _ = incremental::save_cached_exe(&key, &out);
+        }
+        if opts.self_profile {
+            let on = style::on_stderr();
+            eprintln!(
+                "{}",
+                style::dim(
+                    on,
+                    &format!(
+                        "profile: front_end={} codegen={} link={} total={}",
+                        style::millis(t_front),
+                        style::millis(t_codegen),
+                        style::millis(t_link),
+                        style::millis(started.elapsed())
+                    )
+                )
+            );
+        }
         let on = style::on_stderr();
         eprintln!("{} {}", style::green(on, "built"), out.display());
         eprintln!(
@@ -234,14 +317,52 @@ fn run_command(opts: &Options) -> Result<u8, String> {
         );
         return Ok(0);
     }
-    run_object(
-        &object,
+    if opts.self_profile {
+        let on = style::on_stderr();
+        eprintln!(
+            "{}",
+            style::dim(
+                on,
+                &format!(
+                    "profile: front_end={} codegen={} compile_total={}",
+                    style::millis(t_front),
+                    style::millis(t_codegen),
+                    style::millis(started.elapsed())
+                )
+            )
+        );
+    }
+    let cache_key = if cache_artifacts {
+        Some(incremental::exe_key_for(
+            opts,
+            &front.graph_hash,
+            Mode::Run,
+            spec,
+        ))
+    } else {
+        None
+    };
+    run_objects(
+        &objects,
         "run",
         &opts.program_args,
-        target_for(opts)?,
-        &link_args(opts),
-        debug_requested(opts),
+        spec,
+        &extra_args,
+        debug,
+        cache_key.as_deref(),
     )
+}
+
+fn output_path(opts: &Options, file: &str) -> PathBuf {
+    match &opts.output {
+        Some(o) => PathBuf::from(o),
+        None => PathBuf::from(
+            Path::new(file)
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_else(|| "a".to_string()),
+        ),
+    }
 }
 
 /// Whether this invocation asked for DWARF line tables.
@@ -263,17 +384,173 @@ fn link_args(opts: &Options) -> Vec<String> {
 
 // ---- kode test ---------------------------------------------------------
 
+fn last_test_report_path() -> Option<PathBuf> {
+    Some(incremental::cache_root()?.join("last_test_run.txt"))
+}
+
+struct TestRecord {
+    file: String,
+    elapsed_ms: f64,
+    passed: bool,
+}
+
+fn save_last_test_report(records: &[TestRecord]) {
+    let Some(path) = last_test_report_path() else {
+        return;
+    };
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let mut out = String::new();
+    for r in records {
+        let status = if r.passed { "pass" } else { "fail" };
+        out.push_str(&format!("{status}\t{:.3}\t{}\n", r.elapsed_ms, r.file));
+    }
+    let _ = std::fs::write(path, out);
+}
+
+fn load_last_test_report() -> Option<Vec<TestRecord>> {
+    let path = last_test_report_path()?;
+    let text = std::fs::read_to_string(path).ok()?;
+    let mut records = Vec::new();
+    for line in text.lines() {
+        let mut parts = line.splitn(3, '\t');
+        let (Some(status), Some(ms), Some(file)) = (parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
+        let elapsed_ms = ms.parse::<f64>().unwrap_or(0.0);
+        records.push(TestRecord {
+            file: file.to_string(),
+            elapsed_ms,
+            passed: status == "pass",
+        });
+    }
+    Some(records)
+}
+
+fn print_slowest(records: &[TestRecord], n: usize) {
+    if n == 0 || records.is_empty() {
+        return;
+    }
+    let mut sorted: Vec<&TestRecord> = records.iter().collect();
+    sorted.sort_by(|a, b| {
+        b.elapsed_ms
+            .partial_cmp(&a.elapsed_ms)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    eprintln!("slowest {} test(s):", n.min(sorted.len()));
+    for r in sorted.into_iter().take(n) {
+        let tag = if r.passed { "pass" } else { "FAIL" };
+        eprintln!("  {:>8.2} ms  [{tag}] {}", r.elapsed_ms, r.file);
+    }
+}
+
 fn test_command(opts: &Options) -> Result<u8, String> {
-    let paths: Vec<String> = if opts.files.is_empty() {
+    if opts.last {
+        let Some(records) = load_last_test_report() else {
+            return Err("no previous test run recorded".into());
+        };
+        let passed = records.iter().filter(|r| r.passed).count();
+        let failed = records.len() - passed;
+        println!(
+            "last test run: {} total, {} passed, {} failed",
+            records.len(),
+            passed,
+            failed
+        );
+        for r in records.iter().filter(|r| !r.passed) {
+            println!("  FAIL {}", r.file);
+        }
+        if let Some(n) = opts.slowest {
+            print_slowest(&records, n);
+        }
+        return Ok(u8::from(failed > 0));
+    }
+
+    if opts.list {
+        let (filter, raw_paths): (Option<&str>, Vec<String>) =
+            if opts.files.len() == 1 && !Path::new(&opts.files[0]).exists() {
+                (Some(opts.files[0].as_str()), vec![".".into()])
+            } else if opts.files.is_empty() {
+                (None, vec![".".into()])
+            } else {
+                (None, opts.files.clone())
+            };
+        let all_files = collect_kode_files(&raw_paths)?;
+        let test_files: Vec<PathBuf> = all_files
+            .iter()
+            .filter(|f| discovery_has_tests(f) && !is_failing_fixture(f))
+            .cloned()
+            .collect();
+        if let Some(pat) = filter {
+            if let Some(reaching) = inspect::tests_reaching(&all_files, pat) {
+                for file in reaching {
+                    if test_files.contains(&file) {
+                        println!("{}", file.display());
+                    }
+                }
+                return Ok(0);
+            }
+            for file in test_files {
+                let matches_name = file.display().to_string().contains(pat);
+                let matches_body = std::fs::read_to_string(&file)
+                    .map(|s| s.contains(pat))
+                    .unwrap_or(false);
+                if matches_name || matches_body {
+                    println!("{}", file.display());
+                }
+            }
+        } else {
+            for file in test_files {
+                println!("{}", file.display());
+            }
+        }
+        return Ok(0);
+    }
+
+    cache::maybe_auto_prune();
+
+    if let Some(seed) = &opts.seed {
+        std::env::set_var("KODE_PROP_SEED", seed);
+    }
+    if let Some(replay) = &opts.replay {
+        std::env::set_var("KODE_PROP_REPLAY", replay);
+    }
+    if opts.deterministic_tasks {
+        std::env::set_var("KODE_DETERMINISTIC_TASKS", "1");
+    }
+
+    let paths: Vec<String> = if opts.failed {
+        let Some(records) = load_last_test_report() else {
+            return Err("no previous test run recorded for `--failed`".into());
+        };
+        let failed_files: Vec<String> = records
+            .into_iter()
+            .filter(|r| !r.passed)
+            .map(|r| r.file)
+            .collect();
+        if failed_files.is_empty() {
+            println!("kode: no failed tests from last run");
+            return Ok(0);
+        }
+        failed_files
+    } else if opts.files.is_empty() {
         vec![".".into()]
     } else {
         opts.files.clone()
     };
-    let explicit_file = paths.len() == 1 && Path::new(&paths[0]).is_file();
+    let explicit_file = opts.failed || (paths.len() == 1 && Path::new(&paths[0]).is_file());
     let files = collect_kode_files(&paths)?;
     let multi = files.len() > 1;
     let mut failed = false;
     let mut ran = 0;
+    let mut records = Vec::new();
+    let total_started = std::time::Instant::now();
+    let cache_tests = incremental::artifact_cache_enabled(opts)
+        && opts.seed.is_none()
+        && opts.replay.is_none()
+        && !opts.deterministic_tasks;
 
     for (n, file) in files.iter().enumerate() {
         let file_s = file.display().to_string();
@@ -286,10 +563,40 @@ fn test_command(opts: &Options) -> Result<u8, String> {
         if !explicit_file && (!discovery_has_tests(file) || is_failing_fixture(file)) {
             continue;
         }
+        let spec = target_for(opts)?;
+        let file_started = std::time::Instant::now();
+
+        // Replay a passing test run when this file's whole graph and options
+        // are byte-for-byte unchanged.
+        if cache_tests {
+            if let Some(gh) = incremental::valid_graph_hash(&file_s, opts) {
+                let key = incremental::exe_key_for(opts, &gh, Mode::Test, spec);
+                if let Some((out, err)) = incremental::load_test_result(&key) {
+                    if multi {
+                        println!("== {file_s}");
+                    }
+                    let _ = std::io::Write::write_all(&mut std::io::stdout(), &out);
+                    let _ = std::io::Write::write_all(&mut std::io::stderr(), &err);
+                    ran += 1;
+                    records.push(TestRecord {
+                        file: file_s,
+                        elapsed_ms: file_started.elapsed().as_secs_f64() * 1000.0,
+                        passed: true,
+                    });
+                    continue;
+                }
+            }
+        }
+
         let front = match front_end(opts, &file_s) {
             Ok(f) => f,
             Err(_) => {
                 failed = true;
+                records.push(TestRecord {
+                    file: file_s,
+                    elapsed_ms: file_started.elapsed().as_secs_f64() * 1000.0,
+                    passed: false,
+                });
                 continue;
             }
         };
@@ -308,21 +615,70 @@ fn test_command(opts: &Options) -> Result<u8, String> {
             println!("== {file_s}");
         }
         ran += 1;
-        let object = object_for(opts, &front, Mode::Test)?;
-        let code = run_object(
-            &object,
-            &format!("test{n}"),
-            &[],
-            target_for(opts)?,
-            &link_args(opts),
-            debug_requested(opts),
-        )?;
-        if code != 0 {
-            failed = true;
-        }
+        let file_passed = if cache_tests {
+            let objects = objects_for(opts, &front, Mode::Test)?;
+            let (code, out, err) = run_objects_capture(
+                &objects,
+                &format!("test{n}"),
+                spec,
+                &link_args(opts),
+                debug_requested(opts),
+            )?;
+            let _ = std::io::Write::write_all(&mut std::io::stdout(), &out);
+            let _ = std::io::Write::write_all(&mut std::io::stderr(), &err);
+            let key = incremental::exe_key_for(opts, &front.graph_hash, Mode::Test, spec);
+            if code == 0 {
+                incremental::store_test_result(&key, &out, &err);
+                true
+            } else {
+                incremental::remove_test_result(&key);
+                failed = true;
+                false
+            }
+        } else {
+            let object = object_for(opts, &front, Mode::Test)?;
+            let code = run_object(
+                &object,
+                &format!("test{n}"),
+                &[],
+                spec,
+                &link_args(opts),
+                debug_requested(opts),
+            )?;
+            if code != 0 {
+                failed = true;
+                false
+            } else {
+                true
+            }
+        };
+        records.push(TestRecord {
+            file: file_s,
+            elapsed_ms: file_started.elapsed().as_secs_f64() * 1000.0,
+            passed: file_passed,
+        });
     }
     if ran == 0 && !explicit_file {
         eprintln!("kode: no `test` blocks found");
+    }
+    if !records.is_empty() {
+        save_last_test_report(&records);
+    }
+    if let Some(n) = opts.slowest {
+        print_slowest(&records, n);
+    }
+    if opts.self_profile {
+        let on = style::on_stderr();
+        eprintln!(
+            "{}",
+            style::dim(
+                on,
+                &format!(
+                    "profile: test_files={ran} total={}",
+                    style::millis(total_started.elapsed())
+                )
+            )
+        );
     }
     Ok(u8::from(failed))
 }

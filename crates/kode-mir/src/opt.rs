@@ -662,10 +662,14 @@ fn read_only_callee(std_names: &[String], callee: &Callee) -> bool {
                 | RtFn::ListGet8
                 | RtFn::ListLen
                 | RtFn::MapGet
+                | RtFn::MapGetWideVal
+                | RtFn::MapGetWideFlag
                 | RtFn::MapHas
                 | RtFn::MapLen
                 | RtFn::MapKeyAt
                 | RtFn::MapValAt
+                | RtFn::MapValAtWideVal
+                | RtFn::MapValAtWideFlag
                 | RtFn::MapKeys
                 | RtFn::StrLen
                 | RtFn::StrEq

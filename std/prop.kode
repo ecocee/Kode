@@ -1,0 +1,304 @@
+/// Seeded property-based testing and failure shrinking.
+///
+///     import "std/prop"
+///
+///     check(50, |t: Tape| t.pick(100) >= 0)
+
+fn parse_nonneg(s: string) -> int {
+    if s.is_empty() {
+        return 0
+    }
+    acc = 0
+    i = 0
+    while i < s.len() {
+        ch = s.char_at(i)
+        d = -1
+        if ch == "0" {
+            d = 0
+        } else if ch == "1" {
+            d = 1
+        } else if ch == "2" {
+            d = 2
+        } else if ch == "3" {
+            d = 3
+        } else if ch == "4" {
+            d = 4
+        } else if ch == "5" {
+            d = 5
+        } else if ch == "6" {
+            d = 6
+        } else if ch == "7" {
+            d = 7
+        } else if ch == "8" {
+            d = 8
+        } else if ch == "9" {
+            d = 9
+        }
+        if d < 0 {
+            return acc
+        }
+        acc = acc * 10 + d
+        i = i + 1
+    }
+    return acc
+}
+
+/// Deterministic PRNG choice tape that records draws for shrinking and replay.
+pub class Tape {
+    pub seed: int
+    state: int
+    pub choices: [int]
+    replay: [int]
+    cursor: int
+    is_replaying: bool
+
+    pub fn next_raw() -> int {
+        state = (state * 48271) % 2147483647
+        return state
+    }
+
+    /// Pick an integer in `0..=max` (returns `0` when `max <= 0`).
+    pub fn pick(max: int) -> int {
+        if max <= 0 {
+            choices.add(0)
+            return 0
+        }
+        v = 0
+        if is_replaying {
+            if cursor < replay.len() {
+                v = replay[cursor]
+                if v < 0 {
+                    v = 0
+                }
+                if v > max {
+                    v = max
+                }
+            }
+            cursor = cursor + 1
+        } else {
+            v = next_raw() % (max + 1)
+        }
+        choices.add(v)
+        return v
+    }
+
+    /// Pick an integer in `lo..=hi`.
+    pub fn pick_range(lo: int, hi: int) -> int {
+        if hi <= lo {
+            return lo
+        }
+        return lo + pick(hi - lo)
+    }
+
+    /// Pick a boolean value.
+    pub fn pick_bool() -> bool {
+        return pick(1) == 1
+    }
+
+    /// Pick a printable ASCII string of length `0..=max_len`.
+    pub fn pick_ascii(max_len: int) -> string {
+        alphabet = "abcdefghijklmnopqrstuvwxyz0123456789_- "
+        n = pick(max_len)
+        out = ""
+        i = 0
+        while i < n {
+            idx = pick(alphabet.len() - 1)
+            out = out + alphabet.char_at(idx)
+            i = i + 1
+        }
+        return out
+    }
+
+    /// Encode this tape's seed and recorded choices as a `kt1_...` replay token.
+    pub fn encode_token() -> string {
+        out = "kt1_" + string(seed)
+        i = 0
+        while i < choices.len() {
+            out = out + "_" + string(choices[i])
+            i = i + 1
+        }
+        return out
+    }
+}
+
+/// Create a fresh choice tape for `seed`.
+pub fn new_tape(seed: int) -> Tape {
+    s = seed
+    if s < 0 {
+        s = -s
+    }
+    init_state = (s % 2147483646) + 1
+    return Tape(
+        seed: seed,
+        state: init_state,
+        choices: [],
+        replay: [],
+        cursor: 0,
+        is_replaying: false
+    )
+}
+
+/// Create a replaying choice tape from `seed` and a choice list.
+pub fn replay_tape(seed: int, choices: [int]) -> Tape {
+    s = seed
+    if s < 0 {
+        s = -s
+    }
+    init_state = (s % 2147483646) + 1
+    return Tape(
+        seed: seed,
+        state: init_state,
+        choices: [],
+        replay: choices,
+        cursor: 0,
+        is_replaying: true
+    )
+}
+
+/// Decode a `kt1_...` replay token into a replaying `Tape`.
+pub fn decode_token(token: string) -> Tape {
+    parts = token.split("_")
+    if parts.len() < 2 or parts[0] != "kt1" {
+        throw Error(message: "invalid replay token: " + token)
+    }
+    seed = parse_nonneg(parts[1])
+    choices: [int] = []
+    i = 2
+    while i < parts.len() {
+        choices.add(parse_nonneg(parts[i]))
+        i = i + 1
+    }
+    return replay_tape(seed, choices)
+}
+
+fn fails_with(seed: int, choices: [int], prop: fn(Tape) -> bool) -> bool {
+    t = replay_tape(seed, choices)
+    ok = false
+    try {
+        ok = prop(t)
+    } catch _ {
+        return true
+    }
+    return not ok
+}
+
+fn copy_without(xs: [int], skip_start: int, skip_end: int) -> [int] {
+    out: [int] = []
+    i = 0
+    while i < xs.len() {
+        if i < skip_start or i >= skip_end {
+            out.add(xs[i])
+        }
+        i = i + 1
+    }
+    return out
+}
+
+fn shrink_choices(seed: int, initial: [int], prop: fn(Tape) -> bool) -> [int] {
+    cur = initial
+    // Phase 1: remove slices/elements from the choice tape.
+    chunk = cur.len() / 2
+    if chunk < 1 {
+        chunk = 1
+    }
+    while cur.len() > 0 {
+        removed = false
+        i = 0
+        while i < cur.len() {
+            end = i + chunk
+            if end > cur.len() {
+                end = cur.len()
+            }
+            cand = copy_without(cur, i, end)
+            if fails_with(seed, cand, prop) {
+                cur = cand
+                removed = true
+            } else {
+                i = i + chunk
+            }
+        }
+        if not removed {
+            if chunk == 1 {
+                break
+            }
+            chunk = chunk / 2
+            if chunk < 1 {
+                chunk = 1
+            }
+        }
+    }
+    // Phase 2: shrink each remaining choice value toward 0.
+    i = 0
+    while i < cur.len() {
+        v = cur[i]
+        if v > 0 {
+            lo = 0
+            hi = v
+            while lo < hi {
+                mid = (lo + hi) / 2
+                cur[i] = mid
+                if fails_with(seed, cur, prop) {
+                    hi = mid
+                } else {
+                    lo = mid + 1
+                }
+            }
+            cur[i] = hi
+        }
+        i = i + 1
+    }
+    return cur
+}
+
+/// Run `prop` across `trials` seeds (or `KODE_PROP_SEED` / `KODE_PROP_REPLAY`).
+/// On failure, shrinks the failing choice tape and throws with a replay token.
+pub fn check(trials: int, prop: fn(Tape) -> bool) {
+    tok = env("KODE_PROP_REPLAY") ?? ""
+    if not tok.is_empty() {
+        t = decode_token(tok)
+        ok = false
+        try {
+            ok = prop(t)
+        } catch err {
+            throw Error(message: "property failed (replay): " + err.message + "; replay: kode test --replay " + tok)
+        }
+        if not ok {
+            throw Error(message: "property failed (replay); replay: kode test --replay " + tok)
+        }
+        return
+    }
+
+    start_seed = 0
+    count = trials
+    seed_env = env("KODE_PROP_SEED") ?? ""
+    if not seed_env.is_empty() {
+        start_seed = parse_nonneg(seed_env)
+        count = 1
+    }
+
+    i = 0
+    while i < count {
+        seed = start_seed + i
+        t = new_tape(seed)
+        failed = false
+        try {
+            if not prop(t) {
+                failed = true
+            }
+        } catch _ {
+            failed = true
+        }
+        if failed {
+            orig_len = t.choices.len()
+            shrunk = shrink_choices(seed, t.choices, prop)
+            rtok = replay_tape(seed, shrunk)
+            try {
+                _ignored = prop(rtok)
+            } catch _ {
+            }
+            token = rtok.encode_token()
+            throw Error(message: "property failed at seed " + string(seed) + " (shrunk from " + string(orig_len) + " to " + string(shrunk.len()) + " choices); replay: kode test --replay " + token)
+        }
+        i = i + 1
+    }
+}

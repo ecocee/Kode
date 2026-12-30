@@ -284,6 +284,24 @@ signature scheme is shipped yet — that is validation, not shipping.
 - `KODE_CACHE_DIR` overrides where the managed macOS stub cache is written.
 - `KODE_NO_STRIP=1` opts out of `--release` stripping (it is best-effort, not a
   dependency); `KODE_STRIP=<tool>` names another one.
+- `KODE_INCREMENTAL_CACHE=<dir>` sets the incremental cache folder;
+  `KODE_INCREMENTAL_CACHE=off` (or `0`) disables it for every command, as does
+  `--no-cache` for one run. `kode check` replays or selectively rechecks, and
+  `kode build`/`run`/`test` reuse per-function objects, executables and passing
+  test output when source, manifest, import-watch and option hashes still match
+  (ADR 0073).
+
+## Incremental caches
+
+`kode check`, `build`, `run` and `test` keep content-addressed state under the
+user cache folder (macOS `~/Library/Caches/kode/incremental`, Windows
+`%LOCALAPPDATA%\kode\incremental`, Linux `$XDG_CACHE_HOME/kode/incremental` or
+`~/.cache/kode/incremental`). Set `KODE_INCREMENTAL_CACHE=<dir>` to move it, or
+`KODE_INCREMENTAL_CACHE=off` / `--no-cache` to disable it. Deleting the folder is
+always safe: the next run is a clean build. Debug info, wasm, non-clang codegen,
+changed generic-using files and interface changes fall back to whole-program
+checking or whole-module compilation; cache errors never fail a build. Measured
+cold/warm one-line-edit numbers are in `benchmarks/report.md`.
 
 ## What remains for release quality
 

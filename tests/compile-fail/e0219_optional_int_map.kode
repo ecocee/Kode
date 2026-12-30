@@ -1,2 +1,0 @@
-// A map of optional numbers is not supported yet.
-xs: {string: int?} = {}

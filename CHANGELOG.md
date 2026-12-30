@@ -7,7 +7,10 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ### Added
 
+- **Seeded property testing, `debug_assert`, and developer workflow tooling.** Added `std/prop` (`Tape`, `check`, `decode_token`, `kt1_...` shrinking/replay tokens) with `kode test --seed` / `--replay`; added `debug_assert(cond[, msg])` stripped under `--release`; added `kode test --deterministic-tasks` virtual clock, `--failed`, `--last`, `--slowest`, and call-graph `--list`; added `kode cache status|prune`, `kode show [--callers]`, `kode lint [--dead]`, `--self-profile`, and sub-millisecond `KODEICF 2` clean `kode check` fast-path (ADR 0075).
+- **Incremental checking and compilation caches.** `kode check` replays cached diagnostics and selectively rechecks only changed bodies and their callers; `kode build`/`run` reuse cached executables and per-function LLVM objects for unchanged functions; `kode test` replays passing test results while changed graphs rebuild. Caches validate source, manifest, import-watch and option hashes, and fall back to the full pipeline on interfaces, generics, errors or cache failures (ADR 0073). Disable with `--no-cache` or `KODE_INCREMENTAL_CACHE=off`.
 - **Optional scalars in closure captures.** Closures can now capture `int?`, `float?` and `bool?`; the pair is stored as a boxed pair in the capture slot (ADR 0072, #112).
+- **Optional scalars in map values.** `{string: int?}`, `{string: float?}` and `{string: bool?}` now work with map literals, indexing, assignment, iteration, printing, `values()` and `remove()`; values use wide two-slot value/flag entries (ADR 0074, #112).
 
 ## 0.3.17 — 2026-12-26
 
