@@ -72,6 +72,7 @@ fn main() -> ExitCode {
 }
 
 fn dispatch(opts: Options) -> ExitCode {
+    selfupdate::cleanup_old_exes();
     match opts.command.as_str() {
         "" | "help" => {
             print!("{HELP}");
