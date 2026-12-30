@@ -23,6 +23,50 @@ pub struct Loaded {
     pub program: Program,
     pub map: SourceMap,
     pub modules: Vec<ModuleInfo>,
+    pub graph: ModuleGraph,
+}
+
+/// One source file in the module graph, with the content hash the incremental
+/// cache compares against the next build.
+#[derive(Clone, Debug)]
+pub struct GraphFile {
+    /// The name used in `SourceMap` and diagnostics.
+    pub name: String,
+    /// Path used to read the file again; empty for embedded `std/` sources.
+    pub path: PathBuf,
+    pub hash: String,
+    pub embedded: bool,
+}
+
+/// An import edge: the importing file and the file it resolved to.
+#[derive(Clone, Debug)]
+pub struct GraphEdge {
+    pub from: String,
+    pub to: String,
+}
+
+/// A path whose existence decided an import resolution. The cache checks that
+/// it still exists or is still absent, so a new file that shadows an import
+/// invalidates the cached graph.
+#[derive(Clone, Debug)]
+pub struct WatchPath {
+    pub path: PathBuf,
+    pub existed: bool,
+}
+
+/// A package manifest or lockfile that affected loading.
+#[derive(Clone, Debug)]
+pub struct ConfigFile {
+    pub path: PathBuf,
+    pub hash: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ModuleGraph {
+    pub files: Vec<GraphFile>,
+    pub edges: Vec<GraphEdge>,
+    pub watch: Vec<WatchPath>,
+    pub manifests: Vec<ConfigFile>,
 }
 
 struct State {
@@ -37,6 +81,7 @@ struct State {
     errors: Vec<Diagnostic>,
     manifest: Option<Manifest>,
     deps: Vec<Resolved>,
+    graph: ModuleGraph,
 }
 
 pub fn load(path: &Path) -> Result<Loaded, (SourceMap, Vec<Diagnostic>)> {
@@ -69,6 +114,7 @@ pub fn load_with(
         errors: Vec::new(),
         manifest,
         deps: Vec::new(),
+        graph: ModuleGraph::default(),
     };
     if let Some(m) = &st.manifest {
         match resolve::dependencies(m) {
@@ -80,6 +126,7 @@ pub fn load_with(
             }
         }
     }
+    st.graph.manifests = config_files(st.manifest.as_ref(), &st.deps);
     let items = match load_file(path, &mut st, overlay) {
         Ok(items) => items,
         Err(errs) => {
@@ -92,6 +139,15 @@ pub fn load_with(
     }
     let mut all = std::mem::take(&mut st.imported);
     all.extend(items);
+    let mut graph = st.graph;
+    let mut seen_edges = HashSet::new();
+    graph
+        .edges
+        .retain(|e| seen_edges.insert((e.from.clone(), e.to.clone())));
+    let mut seen_watch = HashSet::new();
+    graph
+        .watch
+        .retain(|w| seen_watch.insert((w.path.clone(), w.existed)));
     Ok(Loaded {
         program: Program {
             items: all,
@@ -99,7 +155,32 @@ pub fn load_with(
         },
         map: st.map,
         modules: std::mem::take(&mut st.modules),
+        graph,
     })
+}
+
+/// The manifests and lockfile that took part in loading this package.
+fn config_files(manifest: Option<&Manifest>, deps: &[Resolved]) -> Vec<ConfigFile> {
+    let mut out = Vec::new();
+    let Some(m) = manifest else {
+        return out;
+    };
+    let mut add = |path: PathBuf| {
+        if let Ok(bytes) = std::fs::read(&path) {
+            out.push(ConfigFile {
+                path,
+                hash: kode_toolchain::sha256::hex(&bytes),
+            });
+        }
+    };
+    add(m.dir.join("kode.toml"));
+    add(m.dir.join("kode.lock"));
+    for dep in deps {
+        add(dep.dir.join("kode.toml"));
+    }
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    out.dedup_by(|a, b| a.path == b.path);
+    out
 }
 
 fn defined_names(items: &[Item]) -> (Vec<String>, Vec<String>) {
@@ -131,12 +212,12 @@ fn load_file(
     overlay: &dyn Fn(&Path) -> Option<String>,
 ) -> Result<Vec<Item>, Vec<Diagnostic>> {
     let canon = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    let text = match overlay(path) {
-        Some(text) => text,
+    let (text, embedded) = match overlay(path) {
+        Some(text) => (text, false),
         None => match std_sources::source(path) {
-            Some(text) => text.to_string(),
+            Some(text) => (text.to_string(), true),
             None => match std::fs::read_to_string(path) {
-                Ok(text) => text,
+                Ok(text) => (text, false),
                 Err(e) => {
                     // Record the file before reporting. The diagnostic renders
                     // against the source map, and a map with no entry for the file
@@ -154,7 +235,18 @@ fn load_file(
             },
         },
     };
-    let base = st.map.add(path.display().to_string(), text.clone());
+    let file_name = path.display().to_string();
+    let base = st.map.add(file_name.clone(), text.clone());
+    st.graph.files.push(GraphFile {
+        name: file_name.clone(),
+        path: if embedded {
+            PathBuf::new()
+        } else {
+            canon.clone()
+        },
+        hash: kode_toolchain::sha256::hex(text.as_bytes()),
+        embedded,
+    });
     let tokens = lexer::lex_at(&text, base)?;
     let program = parser::parse_from(tokens, st.next_id)?;
     st.next_id = program.expr_count;
@@ -166,19 +258,26 @@ fn load_file(
     let dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
     for item in &program.items {
         let Item::Import(imp) = item else { continue };
-        let target = match resolve_import(
+        let (target, watch) = match resolve_import(
             &dir,
             st.manifest.as_ref(),
             &st.deps,
             &imp.path,
             imp.path_span,
         ) {
-            Ok(t) => t,
+            Ok(r) => (r.target, r.watch),
             Err(e) => {
                 st.errors.push(e);
                 continue;
             }
         };
+        for (path, existed) in watch {
+            st.graph.watch.push(WatchPath { path, existed });
+        }
+        st.graph.edges.push(GraphEdge {
+            from: file_name.clone(),
+            to: target.display().to_string(),
+        });
         if std_sources::source(&target).is_none() && !target.exists() {
             let help = match st.manifest.as_ref() {
                 Some(m) if !st.deps.is_empty() => format!(
@@ -284,13 +383,20 @@ fn load_file(
 /// `./x` and `../x` are relative to the importing file; a bare `pkg/x` is
 /// relative to the package root when a manifest exists. A bare `name/x` whose
 /// `name` is a dependency resolves inside that dependency's source root.
+#[derive(Debug)]
+struct ResolvedImport {
+    target: PathBuf,
+    watch: Vec<(PathBuf, bool)>,
+}
+
 fn resolve_import(
     dir: &Path,
     manifest: Option<&Manifest>,
     deps: &[Resolved],
     raw: &str,
     span: kode_diagnostics::Span,
-) -> Result<PathBuf, Diagnostic> {
+) -> Result<ResolvedImport, Diagnostic> {
+    let done = |target: PathBuf, watch: Vec<(PathBuf, bool)>| ResolvedImport { target, watch };
     // `std/...` is the embedded standard library. It resolves before any
     // package root and never reads the disk (ADR 0056). A relative `./std/...`
     // still means a folder next to the importing file.
@@ -299,7 +405,7 @@ fn resolve_import(
         if path.extension().is_none() {
             path.set_extension("kode");
         }
-        return Ok(path);
+        return Ok(done(path, Vec::new()));
     }
     let relative = raw.starts_with("./") || raw.starts_with("../") || Path::new(raw).is_absolute();
     if let Some(m) = manifest.filter(|_| !relative) {
@@ -319,7 +425,7 @@ fn resolve_import(
             own.set_extension("kode");
         }
         if own.exists() {
-            return Ok(own);
+            return Ok(done(own.clone(), vec![(own, true)]));
         }
         if let Some((first, rest)) = raw.split_once('/') {
             if let Some(dep) = deps.iter().find(|d| d.name == first) {
@@ -327,16 +433,17 @@ fn resolve_import(
                 if target.extension().is_none() {
                     target.set_extension("kode");
                 }
-                return Ok(target);
+                return Ok(done(target.clone(), vec![(own, false), (target, true)]));
             }
         }
-        return Ok(own);
+        return Ok(done(own.clone(), vec![(own, false)]));
     }
     let mut target = dir.join(raw);
     if target.extension().is_none() {
         target.set_extension("kode");
     }
-    Ok(target)
+    let existed = target.exists();
+    Ok(done(target.clone(), vec![(target, existed)]))
 }
 
 #[cfg(test)]
@@ -360,7 +467,9 @@ mod tests {
         assert_eq!(err.code, "E0407");
 
         std::fs::create_dir_all(&m.root).unwrap();
-        let path = resolve_import(&dir, Some(&m), &[], "models/user", Span::default()).unwrap();
+        let path = resolve_import(&dir, Some(&m), &[], "models/user", Span::default())
+            .unwrap()
+            .target;
         assert_eq!(path, m.root.join("models/user.kode"));
         let _ = std::fs::remove_dir_all(&dir);
     }

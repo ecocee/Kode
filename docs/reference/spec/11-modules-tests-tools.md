@@ -85,7 +85,7 @@ test name and exits non-zero. A test may use the same code as a normal program.
 | --- | --- |
 | `kode run file.kode` | compile and run |
 | `kode build file.kode` | write an executable |
-| `kode check file.kode` | type-check; `--format=json` for editors |
+| `kode check file.kode` | type-check; `--format=json` for editors; content-addressed diagnostics cache, selective rechecking, and `--no-cache` opt-out |
 | `kode fmt path` | format; `--check` reports without writing |
 | `kode test file.kode` | run `test` blocks |
 | `kode explain E0301` | explain an error code |

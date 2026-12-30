@@ -97,6 +97,9 @@ concurrency_stress.kode	statement `For`
 concurrency_stress.kode	a list whose elements this slice cannot type
 concurrency_stress.kode	a `for` over a value this slice cannot type
 control_flow.kode	statement `For`
+debug_assert_test.kode	a call to `debug_assert`, which this slice cannot lower
+debug_assert_test.kode	statement `Try`
+debug_assert_test.kode	statement `Throw`
 enum_is.kode	a parameter of type `Shape`
 enum_is.kode	an expression of kind `Is`
 enum_is.kode	a member read of `radius` on a value this slice cannot type
@@ -305,6 +308,15 @@ optional_scalar_lists.kode	a statement that is not a call
 optional_scalar_lists.kode	a `for` over a value this slice cannot type
 optional_scalar_lists.kode	an assignment to something other than a name
 optional_scalar_lists.kode	an expression of kind `Slice`
+optional_scalar_maps.kode	a parameter of type `{string: TypeOpt}`
+optional_scalar_maps.kode	an index on a value this slice cannot type
+optional_scalar_maps.kode	an expression of kind `Map`
+optional_scalar_maps.kode	an assignment to something other than a name
+optional_scalar_maps.kode	an expression of kind `Coalesce`
+optional_scalar_maps.kode	an expression of kind `None`
+optional_scalar_maps.kode	an expression of kind `Unwrap`
+optional_scalar_maps.kode	a `for` over a value this slice cannot type
+optional_scalar_maps.kode	a statement that is not a call
 optional_scalar_print.kode	an expression of kind `None`
 optionals.kode	a parameter of type `[User]`
 optionals.kode	a `for` over a value this slice cannot type

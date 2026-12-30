@@ -1,0 +1,60 @@
+// Generates a realistic 4,000,000-line multi-module Kode project for
+// incremental compiler benchmarking.
+// Usage: kode run benchmarks/incremental/scale_4m_gen.kode -- /tmp/kode_4m_project
+
+const MODULES = 200
+const FUNCS_PER_MODULE = 100
+const BODY_STEPS = 195
+
+fn build_module(mod_idx: int) -> string {
+    sb = StringBuilder()
+    sb.push("// Auto-generated domain module ${mod_idx}\n")
+    sb.push("pub enum Tier_${mod_idx} { Low, Medium, High }\n\n")
+    sb.push("pub class Record_${mod_idx} {\n")
+    sb.push("    id: int\n")
+    sb.push("    score: int\n")
+    sb.push("    fn weighted() -> int => id + score\n")
+    sb.push("}\n\n")
+
+    for f in 0..FUNCS_PER_MODULE {
+        sb.push("pub fn m${mod_idx}_compute_${f}(seed: int, scale: int) -> int {\n")
+        sb.push("    rec = Record_${mod_idx}(id: seed, score: scale)\n")
+        sb.push("    acc = rec.weighted()\n")
+        for s in 0..BODY_STEPS {
+            inc = (s % 7) + 1
+            sb.push("    acc = acc + ${inc}\n")
+        }
+        sb.push("    return acc\n")
+        sb.push("}\n\n")
+    }
+    return sb.build()
+}
+
+fn build_main(n_mods: int) -> string {
+    sb = StringBuilder()
+    sb.push("// Entry point importing ${n_mods} modules\n")
+    for m in 0..n_mods {
+        sb.push("import \"mods/m${m}\"\n")
+    }
+    sb.push("\nconst fn base_offset(x: int) -> int => x * 2\n\n")
+    sb.push("total = base_offset(10)\n")
+    for m in 0..n_mods {
+        sb.push("total = total + m${m}_compute_0(1, 2)\n")
+    }
+    sb.push("print(\"total:\", total)\n")
+    return sb.build()
+}
+
+out_dir = "/tmp/kode_4m_project"
+if args().len() > 0 {
+    out_dir = args()[0]
+}
+
+exec("mkdir", ["-p", "${out_dir}/src/mods"], "")
+write_file("${out_dir}/kode.toml", "[package]\nname = \"scale_4m\"\nversion = \"0.1.0\"\nroot = \"src\"\nkode = \"0.3\"\n")
+
+for m in 0..MODULES {
+    write_file("${out_dir}/src/mods/m${m}.kode", build_module(m))
+}
+write_file("${out_dir}/src/main.kode", build_main(MODULES))
+print("generated ${MODULES} modules in ${out_dir}")

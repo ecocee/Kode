@@ -1,0 +1,26 @@
+2 true true false
+["a", "b"]
+-1 4
+true true 4
+{"a": none, "b": 4}
+{"a": none, "b": 4}
+{"a": 10, "b": none}
+{"x": none, "y": 3}
+{"p": 1, "q": 2, "r": none}
+{"empty": none}
+{"a": none, "b": none}
+{"n": none, "p": 5, "plain": 2}
+a 10
+b none
+{"a": 10, "b": none, "dyn": 7}
+{"k1": none, "k2": true}
+[10, none, 7]
+10 -1 7
+{"a": none, "c": none}
+{"c": none}
+{"one": 1.5, "none": none} 3.0 -1.5
+{"yes": true, "no": false, "maybe": none}
+yes true false
+no false false
+maybe false true
+2 -1

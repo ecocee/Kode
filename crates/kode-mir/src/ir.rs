@@ -142,13 +142,20 @@ pub enum RtFn {
     ListSetWide,
     ListSliceWide,
     MapNew,
+    MapNewWide,
     MapSet,
     MapSetOwned,
+    MapSetWide,
+    MapSetWideOwned,
     MapGet,
+    MapGetWideVal,
+    MapGetWideFlag,
     MapHas,
     MapLen,
     MapKeyAt,
     MapValAt,
+    MapValAtWideVal,
+    MapValAtWideFlag,
     MapKeys,
     ObjNew,
     /// Like `ObjNew`, but records the class id in the object header for
@@ -330,6 +337,7 @@ impl RtFn {
             | Self::ErrNl
             | Self::ListNewPacked
             | Self::ListNewWide
+            | Self::MapNewWide
             | Self::BufferNew
             | Self::ErrPending
             | Self::ErrTake
@@ -372,6 +380,8 @@ impl RtFn {
             | Self::MapHas
             | Self::MapKeyAt
             | Self::MapValAt
+            | Self::MapValAtWideVal
+            | Self::MapValAtWideFlag
             | Self::ObjNew
             | Self::WeakGet => 2,
             Self::ListGet
@@ -386,11 +396,18 @@ impl RtFn {
             | Self::MapSet
             | Self::MapSetOwned
             | Self::MapGet
+            | Self::MapGetWideVal
+            | Self::MapGetWideFlag
             | Self::ListOob
             | Self::ChanSend
             | Self::WeakSet => 3,
             Self::ListSetWide | Self::ArenaAllocClass => 5,
-            Self::ListSet | Self::BytesSet | Self::ListSet8 | Self::ObjNewClass => 4,
+            Self::ListSet
+            | Self::BytesSet
+            | Self::ListSet8
+            | Self::MapSetWide
+            | Self::MapSetWideOwned
+            | Self::ObjNewClass => 4,
         }
     }
     pub fn returns(&self) -> bool {
@@ -419,6 +436,8 @@ impl RtFn {
                 | Self::ListSetWide
                 | Self::MapSet
                 | Self::MapSetOwned
+                | Self::MapSetWide
+                | Self::MapSetWideOwned
                 | Self::ErrThrow
                 | Self::Uncaught
                 | Self::UnwrapFail

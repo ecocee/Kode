@@ -18,7 +18,7 @@ from "./members" import Members, value_type
 from "./names" import Names
 from "./signatures" import SigTable, Signature
 from "./scope" import Scope
-from "./typing" import Local, Type, expr_type, loop_vars, type_any, type_article, type_assignable, type_inner, type_is_any, type_name, type_prim
+from "./typing" import Local, Type, expr_type, is_opt_scalar, loop_vars, type_any, type_article, type_assignable, type_inner, type_is_any, type_name, type_of, type_prim
 
 /// The container rules that a single walk of the tree reports from one place, so the
 /// statement walker in `sema.kode` stays a walker.
@@ -198,10 +198,11 @@ pub fn check_list(ast: Ast, frames: [[Local]], names: Names, diags: [Diag], id: 
     }
 }
 
-/// `{"a": 1}`: a key is a string, and every value has the type of the first one.
+/// `{"a": 1}`: a key is a string, and every value has the same type. `none`
+/// with a scalar value makes the map value an optional scalar (ADR 0074).
 pub fn check_map(ast: Ast, frames: [[Local]], names: Names, diags: [Diag], id: int) {
-    first = type_any()
-    seen = false
+    types: [Type] = []
+    nodes: [int] = []
     for kid in ast.nodes[id].kids {
         if ast.nodes[kid].kind != "Entry" {
             continue
@@ -214,14 +215,63 @@ pub fn check_map(ast: Ast, frames: [[Local]], names: Names, diags: [Diag], id: i
         if not type_is_any(kt) and kt.kind != "string" {
             diag(ast, diags, "E0212", "a map key must be a string, found ${type_article(kt)}", parts[0])
         }
-        vt = expr_type(ast, frames, names, parts[1])
-        if not seen {
-            first = vt
-            seen = true
-        } else if not type_is_any(first) and not type_is_any(vt) and not type_assignable(vt, first) {
-            diag(ast, diags, "E0213",
-                "map values must all have the same type: expected ${type_article(first)}, found ${type_article(vt)}", parts[1])
+        types.add(expr_type(ast, frames, names, parts[1]))
+        nodes.add(parts[1])
+    }
+    first = type_any()
+    found = false
+    has_none = false
+    opt_inner = type_any()
+    opt_found = false
+    for t in types {
+        if t.kind == "none" {
+            has_none = true
+        } else if t.kind != "unit" {
+            if not found {
+                first = t
+                found = true
+            }
+            if not opt_found and is_opt_scalar(t) {
+                opt_found = true
+                opt_inner = type_inner(t)
+            }
         }
+    }
+    if not found {
+        if not has_none and nodes.len() > 0 {
+            diag(ast, diags, "E0213", "a map cannot hold this kind of value", nodes[0])
+        }
+        return
+    }
+    expected = first
+    if opt_found {
+        opt = type_of("opt", opt_inner)
+        ok = true
+        for t in types {
+            if type_is_any(t) or t.kind == "none" {
+                continue
+            }
+            if t.kind == "unit" or not type_assignable(t, opt) {
+                ok = false
+            }
+        }
+        if ok {
+            expected = opt
+        }
+    } else {
+        mutable = first.kind == "int" or first.kind == "float" or first.kind == "bool"
+        if has_none and mutable {
+            expected = type_of("opt", first)
+        }
+    }
+    i = 0
+    while i < types.len() {
+        t = types[i]
+        if not type_is_any(t) and not type_assignable(t, expected) {
+            diag(ast, diags, "E0213",
+                "map values must all have the same type: expected ${type_article(expected)}, found ${type_article(t)}", nodes[i])
+        }
+        i += 1
     }
 }
 

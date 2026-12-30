@@ -143,6 +143,10 @@ pub unsafe extern "C" fn kode_env(name: *const Header) -> *mut Header {
 
 #[no_mangle]
 pub extern "C" fn kode_sleep(ms: i64) {
+    if clock_time::deterministic() {
+        clock_time::virtual_sleep(ms);
+        return;
+    }
     std::thread::sleep(Duration::from_millis(ms.max(0) as u64));
 }
 

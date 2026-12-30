@@ -1,7 +1,7 @@
 # ADR 0041: optional scalars in class fields
 
-Status: **accepted** — fields, parameters, returns and (as of ADR 0058) lists
-landed; a map of an optional number is still E0219.
+Status: **accepted** — fields, parameters, returns, lists (ADR 0058), closure
+captures (ADR 0072) and maps (ADR 0074) landed.
 
 ## Context
 
@@ -43,9 +43,9 @@ reference.
    value all go through them. A box is owned by the caller and released after the
    call; a parameter's box is borrowed, a returned one is owned and released by the
    caller after decoding.
-6. **Still not supported:** a *map* of an optional number is E0219. A list of an
-   optional number is supported by ADR 0058 (wide list, 16 bytes per item). A map
-   value is one slot and would need the same widening or a box.
+6. **Containers:** a list uses a wide list (16 bytes per item, ADR 0058) and a
+   map uses a wide map (16 bytes per value, ADR 0074). Both store the same
+   value-and-flag pair without boxing.
 
 ## Consequences
 

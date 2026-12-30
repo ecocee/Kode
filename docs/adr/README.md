@@ -91,3 +91,6 @@ the tests instead of repeating them.
 | 0070 | Custom comparator for `list.sort(cmp)` |
 | 0071 | C11 Tier-0 nano runtime (`libkode_rt_nano.a`) |
 | 0072 | Optional scalars in closure captures |
+| 0073 | Incremental checking and compilation caches |
+| 0074 | Optional scalars in maps |
+| 0075 | Seeded property testing (`std/prop`), `debug_assert`, and workflow tooling |

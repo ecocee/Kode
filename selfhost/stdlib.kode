@@ -92,7 +92,7 @@ pub fn builtin(name: string) -> StdSig {
     if name == "string" {
         return StdSig(name: name, params: ["string"], accepts: ["int", "float", "bool", "string"], expects: "an int, float or string", ret: "string")
     }
-    if name == "assert" {
+    if name == "assert" or name == "debug_assert" {
         return StdSig(name: name, params: ["int"], accepts: ["bool"], expects: "a bool", ret: "unit")
     }
     return StdSig(name: "")

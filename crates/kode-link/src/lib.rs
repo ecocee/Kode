@@ -7,7 +7,7 @@
 
 mod link;
 
-pub use link::{cc_program, link, link_for, link_for_with};
+pub use link::{cc_program, link, link_for, link_for_with, link_objects_for_with};
 mod wasm;
 pub use wasm::link_wasm;
 

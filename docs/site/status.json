@@ -6,13 +6,13 @@
   ],
   "facts": {
     "Version": "0.3.17",
-    "Rust": "170 files, 53908 lines",
-    "Kode in the port": "68 files, 15714 lines",
-    "Kode in the port, examples and tests": "20449 lines",
-    "Run-pass / compile-fail programs": "82 / 139",
-    "Run-pass programs the self-hosted walk lowers end to end": "8 / 82 (74 recorded as out of scope)",
+    "Rust": "177 files, 59118 lines",
+    "Kode in the port": "68 files, 15836 lines",
+    "Kode in the port, examples and tests": "20657 lines",
+    "Run-pass / compile-fail programs": "84 / 138",
+    "Run-pass programs the self-hosted walk lowers end to end": "8 / 84 (76 recorded as out of scope)",
     "Error codes": "106, the same set in the compiler and in `docs/reference/errors/index.md`",
-    "Architecture decisions": "71",
+    "Architecture decisions": "74",
     "Spec chapters": "13"
   },
   "implemented": [

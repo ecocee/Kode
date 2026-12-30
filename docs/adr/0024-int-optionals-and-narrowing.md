@@ -31,16 +31,17 @@ an allocation per value -- against the memory budget in `PLAN-v1.md`.
 
 ## Consequences
 
-- Lists of optionals (`[int?]`) are now supported (ADR 0058): each item is a
+- Lists of optionals (`[int?]`) are supported (ADR 0058): each item is a
   16-byte value-and-flag pair in a wide list. Maps of optionals (`{string: int?}`)
-  still need the same treatment and remain E0219.
+  use the same pair per entry in a wide map (ADR 0074).
 - MIR gains a `Ty::Opt(Ty)` shape for scalars only; codegen sees the pair and a
   select, not a new value class.
 - `tests/run-pass/optional_numbers.kode` (narrowing, `??`, `!`) and a
   `tests/compile-fail` case for a non-narrowed use land with the implementation.
 - **Limit in this version (historical).** Originally an optional number or bool
   was a *local* only; parameters, return types and class fields followed in
-  ADR 0041, list elements in ADR 0058. Map elements remain E0219.
+  ADR 0041, list elements in ADR 0058, closure captures in ADR 0072 and map
+  elements in ADR 0074.
 
 ## Schedule
 

@@ -131,3 +131,85 @@ pub fn compile_ir_for(
         }
     }
 }
+
+/// Compile several IR inputs in one clang invocation. Each `(ir, object)` pair
+/// is written next to its object as `.ll`; clang emits every `.o` in one run,
+/// which is what keeps a cold incremental build from paying one process per
+/// function. Only the clang-shaped driver supports this; the caller gates on
+/// `CodegenKind::Clang`.
+pub fn compile_ir_batch_for(
+    inputs: &[(&str, &Path)],
+    opt_flag: &str,
+    target: &kode_target::TargetSpec,
+) -> Result<(), ClangError> {
+    let tool = Codegen::resolve();
+    if tool.kind != kode_toolchain::CodegenKind::Clang {
+        for (ir, object) in inputs {
+            compile_ir_for(ir, object, opt_flag, target)?;
+        }
+        return Ok(());
+    }
+    let mut lls = Vec::with_capacity(inputs.len());
+    for (ir, object) in inputs {
+        let ll = object.with_extension("ll");
+        std::fs::write(&ll, ir)
+            .map_err(|e| ClangError::Io(format!("cannot write {}: {e}", ll.display())))?;
+        lls.push(ll);
+    }
+    let mut args: Vec<std::ffi::OsString> = Vec::new();
+    args.push(OptLevel::from_flag(opt_flag).flag().into());
+    args.push("-c".into());
+    if !matches!(
+        target.exe_format,
+        kode_target::ExeFormat::Coff | kode_target::ExeFormat::Wasm
+    ) {
+        args.push("-fPIC".into());
+    }
+    if !target.triple.is_empty() {
+        args.push("-target".into());
+        args.push(target.triple.into());
+    }
+    for ll in &lls {
+        args.push(ll.into());
+    }
+    if let Ok(san) = std::env::var("KODE_SANITIZE") {
+        for s in san.split(',') {
+            let s = s.trim();
+            if !s.is_empty() {
+                args.push(format!("-fsanitize={s}").into());
+            }
+        }
+        args.push("-g".into());
+        args.push("-fno-omit-frame-pointer".into());
+        args.push("-fno-sanitize-recover=all".into());
+    }
+    let program = tool.program.display().to_string();
+    let mut cmd = Command::new(&tool.program);
+    // Without `-o`, clang writes each object into the current directory using
+    // the input's file stem. Running in the folder of the temporary `.ll`
+    // files puts every `.o` where `compile_ir_batch_for`'s caller expects it.
+    if let Some(parent) = lls.first().and_then(|p| p.parent()) {
+        cmd.current_dir(parent);
+    }
+    cmd.args(&args);
+    kode_toolchain::force_fork_exec(&mut cmd);
+    let output = cmd.output();
+    let result = match output {
+        Ok(out) if out.status.success() => Ok(()),
+        Ok(out) => Err(ClangError::Failed {
+            program,
+            status: out.status.to_string(),
+            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        }),
+        Err(e) => Err(ClangError::NotFound {
+            program,
+            error: e.to_string(),
+        }),
+    };
+    if result.is_err() || std::env::var_os("KODE_LLVM_KEEP_IR").is_none() {
+        for ll in &lls {
+            let _ = std::fs::remove_file(ll);
+        }
+    }
+    result
+}

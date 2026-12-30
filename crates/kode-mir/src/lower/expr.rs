@@ -1637,6 +1637,32 @@ impl<'a> Lowerer<'a> {
                 self.switch(ok);
                 V::unit()
             }
+            Builtin::DebugAssert => {
+                if !self.debug_asserts {
+                    return V::unit();
+                }
+                let c = self.expr(a0.unwrap());
+                let ok = self.new_block();
+                let fail = self.new_block();
+                self.term(Terminator::Branch {
+                    cond: c.op,
+                    then_bb: ok,
+                    else_bb: fail,
+                });
+                self.switch(fail);
+                let err_str = if args.len() == 2 {
+                    let msg = self.expr(&args[1].value);
+                    self.own(msg)
+                } else {
+                    let line = self.line_of(e.span.start);
+                    let id = self.intern(&format!("debug assertion failed at line {line}"));
+                    Operand::Str(id)
+                };
+                let obj = self.make_error(err_str);
+                self.raise(obj);
+                self.switch(ok);
+                V::unit()
+            }
             Builtin::Channel => {
                 let t = self.new_temp(Ty::Ref);
                 self.emit(Inst::Call {

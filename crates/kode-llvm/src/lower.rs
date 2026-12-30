@@ -26,6 +26,15 @@ fn ty(t: Ty) -> &'static str {
     }
 }
 
+fn string_bytes(s: &str) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(24 + s.len());
+    bytes.extend_from_slice(&(-1i64).to_le_bytes());
+    bytes.extend_from_slice(&1i64.to_le_bytes());
+    bytes.extend_from_slice(&(s.len() as i64).to_le_bytes());
+    bytes.extend_from_slice(s.as_bytes());
+    bytes
+}
+
 /// Every runtime function this backend knows, with the symbol names and the C
 /// ABI the runtime declares in `kode-rt`.
 const RT: &[(RtFn, &str, &[&str], Option<&str>)] = &[
@@ -123,6 +132,7 @@ const RT: &[(RtFn, &str, &[&str], Option<&str>)] = &[
         Some(I64),
     ),
     (RtFn::MapNew, "kode_map_new", &[I64], Some(I64)),
+    (RtFn::MapNewWide, "kode_map_new_wide", &[], Some(I64)),
     (RtFn::MapSet, "kode_map_set", &[I64, I64, I64], None),
     (
         RtFn::MapSetOwned,
@@ -130,11 +140,47 @@ const RT: &[(RtFn, &str, &[&str], Option<&str>)] = &[
         &[I64, I64, I64],
         None,
     ),
+    (
+        RtFn::MapSetWide,
+        "kode_map_set_wide",
+        &[I64, I64, I64, I64],
+        None,
+    ),
+    (
+        RtFn::MapSetWideOwned,
+        "kode_map_set_wide_owned",
+        &[I64, I64, I64, I64],
+        None,
+    ),
     (RtFn::MapGet, "kode_map_get", &[I64, I64, I64], Some(I64)),
+    (
+        RtFn::MapGetWideVal,
+        "kode_map_get_wide_value",
+        &[I64, I64, I64],
+        Some(I64),
+    ),
+    (
+        RtFn::MapGetWideFlag,
+        "kode_map_get_wide_flag",
+        &[I64, I64, I64],
+        Some(I64),
+    ),
     (RtFn::MapHas, "kode_map_has", &[I64, I64], Some(I64)),
     (RtFn::MapLen, "kode_map_len", &[I64], Some(I64)),
     (RtFn::MapKeyAt, "kode_map_key_at", &[I64, I64], Some(I64)),
     (RtFn::MapValAt, "kode_map_val_at", &[I64, I64], Some(I64)),
+    (
+        RtFn::MapValAtWideVal,
+        "kode_map_val_at_wide_value",
+        &[I64, I64],
+        Some(I64),
+    ),
+    (
+        RtFn::MapValAtWideFlag,
+        "kode_map_val_at_wide_flag",
+        &[I64, I64],
+        Some(I64),
+    ),
     (RtFn::MapKeys, "kode_map_keys", &[I64], Some(I64)),
     (RtFn::ObjNew, "kode_obj_new", &[I64, I64], Some(I64)),
     (
@@ -219,9 +265,291 @@ pub fn emit_with_debug(
         debug_funcs: Vec::new(),
         debug_locs: Vec::new(),
         wrap_cache: None,
+        string_syms: None,
+        declared_strings: None,
+        shared_strings: false,
+        used_users: None,
+        used_stds: None,
+        used_externs: None,
+        defined_users: None,
     };
     e.module()?;
     Ok(e.out)
+}
+
+/// One compilation unit for incremental object caching.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Unit {
+    Func(usize),
+    Thunk(usize),
+    Closure(usize),
+    FnVal(usize),
+}
+
+/// Stable symbol names for the string table, derived from the string contents
+/// so one function's object can refer to a string in the shared strings object.
+pub fn string_symbols(program: &MirProgram) -> Vec<String> {
+    program
+        .strings
+        .iter()
+        .map(|s| format!("kode_str_{}", kode_toolchain::sha256::hex(s.as_bytes())))
+        .collect()
+}
+
+fn unit_func(program: &MirProgram, unit: Unit) -> Result<(&MirFunc, String), String> {
+    match unit {
+        Unit::Func(i) => {
+            let f = program
+                .funcs
+                .get(i)
+                .ok_or_else(|| format!("MIR has no function {i}"))?;
+            Ok((f, sym_func_of(program, i)))
+        }
+        Unit::Thunk(i) => Ok((
+            program
+                .thunks
+                .get(i)
+                .ok_or_else(|| format!("MIR has no thunk {i}"))?,
+            format!("kode_thunk_{i}"),
+        )),
+        Unit::Closure(i) => Ok((
+            program
+                .closures
+                .get(i)
+                .ok_or_else(|| format!("MIR has no closure {i}"))?,
+            format!("kode_closure_{i}"),
+        )),
+        Unit::FnVal(i) => Ok((
+            program
+                .fnvals
+                .get(i)
+                .ok_or_else(|| format!("MIR has no fnval {i}"))?,
+            format!("kode_fnval_{i}"),
+        )),
+    }
+}
+
+/// Emit a group of functions as one LLVM module. The module refers to strings
+/// through the shared table and declares only external functions it can call.
+/// Used only for non-debug incremental builds; grouping avoids clang's
+/// per-input process overhead on a cold build while the cache key still covers
+/// each function's normalized MIR.
+pub fn emit_units(
+    program: &MirProgram,
+    units: &[Unit],
+    target: &kode_target::TargetSpec,
+) -> Result<String, String> {
+    let mut funcs = Vec::with_capacity(units.len());
+    let mut defined = std::collections::BTreeSet::new();
+    let mut refs = UnitRefs {
+        strings: std::collections::BTreeSet::new(),
+        users: std::collections::BTreeSet::new(),
+        stds: std::collections::BTreeSet::new(),
+        externs: std::collections::BTreeSet::new(),
+    };
+    for unit in units {
+        let (f, sym) = unit_func(program, *unit)?;
+        let r = used_refs(program, f);
+        refs.strings.extend(r.strings);
+        refs.users.extend(r.users);
+        refs.stds.extend(r.stds);
+        refs.externs.extend(r.externs);
+        defined.insert(sym.clone());
+        funcs.push((*unit, f, sym));
+    }
+    let f0 = funcs
+        .first()
+        .map(|(_, f, _)| *f)
+        .or_else(|| program.funcs.first())
+        .ok_or_else(|| "no functions to emit".to_string())?;
+    let mut e = Emitter {
+        p: program,
+        out: String::new(),
+        n: 0,
+        f: f0,
+        target,
+        debug: false,
+        filename: String::new(),
+        directory: String::new(),
+        next_md: 14,
+        debug_funcs: Vec::new(),
+        debug_locs: Vec::new(),
+        wrap_cache: None,
+        string_syms: Some(string_symbols(program)),
+        declared_strings: Some(refs.strings.iter().copied().collect()),
+        shared_strings: false,
+        used_users: Some(refs.users),
+        used_stds: Some(refs.stds),
+        used_externs: Some(refs.externs),
+        defined_users: Some(defined),
+    };
+    e.header();
+    e.strings();
+    e.declarations();
+    e.user_declarations(None);
+    let mut entry_sym = None;
+    for (unit, f, sym) in &funcs {
+        e.func(f, sym)?;
+        if matches!(unit, Unit::Func(i) if *i == program.entry) {
+            entry_sym = Some(sym.clone());
+        }
+    }
+    if let Some(sym) = entry_sym {
+        e.main_wrapper(&sym);
+    }
+    e.metadata_tail();
+    Ok(e.out)
+}
+
+/// Emit one function as its own LLVM module (a convenience wrapper over
+/// [`emit_units`]).
+pub fn emit_unit(
+    program: &MirProgram,
+    unit: Unit,
+    target: &kode_target::TargetSpec,
+) -> Result<String, String> {
+    emit_units(program, &[unit], target)
+}
+
+/// Emit the shared string table object. Strings have external linkage under
+/// their content-derived names; every function object refers to them.
+pub fn emit_strings_table(
+    program: &MirProgram,
+    target: &kode_target::TargetSpec,
+) -> Result<String, String> {
+    let mut e = Emitter {
+        p: program,
+        out: String::new(),
+        n: 0,
+        f: program
+            .funcs
+            .first()
+            .or_else(|| program.thunks.first())
+            .or_else(|| program.closures.first())
+            .or_else(|| program.fnvals.first())
+            .ok_or_else(|| "MIR has no functions".to_string())?,
+        target,
+        debug: false,
+        filename: String::new(),
+        directory: String::new(),
+        next_md: 14,
+        debug_funcs: Vec::new(),
+        debug_locs: Vec::new(),
+        wrap_cache: None,
+        string_syms: Some(string_symbols(program)),
+        declared_strings: None,
+        shared_strings: true,
+        used_users: None,
+        used_stds: None,
+        used_externs: None,
+        defined_users: None,
+    };
+    e.header();
+    e.strings();
+    e.metadata_tail();
+    Ok(e.out)
+}
+
+fn sym_func_of(program: &MirProgram, i: usize) -> String {
+    if i == program.entry {
+        "kode_script_main".to_string()
+    } else {
+        format!("kode_fn_{}", program.funcs[i].name)
+    }
+}
+
+struct UnitRefs {
+    strings: std::collections::BTreeSet<usize>,
+    users: std::collections::BTreeSet<String>,
+    stds: std::collections::BTreeSet<usize>,
+    externs: std::collections::BTreeSet<String>,
+}
+
+/// Symbols a single function can mention. A partial module declares only these,
+/// so its IR (and its cache key) does not change when unrelated functions come
+/// or go elsewhere in the program.
+fn used_refs(program: &MirProgram, f: &MirFunc) -> UnitRefs {
+    use std::collections::BTreeSet;
+    let mut out = UnitRefs {
+        strings: BTreeSet::new(),
+        users: BTreeSet::new(),
+        stds: BTreeSet::new(),
+        externs: BTreeSet::new(),
+    };
+    fn op(o: &Operand, program: &MirProgram, out: &mut UnitRefs) {
+        match o {
+            Operand::Str(i) => {
+                out.strings.insert(*i);
+            }
+            Operand::FuncAddr(i) | Operand::FnVal(i) => {
+                let sym = match o {
+                    Operand::FuncAddr(_) => sym_func_of(program, *i),
+                    _ => format!("kode_fnval_{i}"),
+                };
+                out.users.insert(sym);
+            }
+            Operand::Thunk(i) => {
+                out.users.insert(format!("kode_thunk_{i}"));
+            }
+            Operand::ClosureFn(i) => {
+                out.users.insert(format!("kode_closure_{i}"));
+            }
+            _ => {}
+        }
+    }
+    fn rv(r: &Rvalue, program: &MirProgram, out: &mut UnitRefs) {
+        let each = |o: &Operand, out: &mut UnitRefs| op(o, program, out);
+        match r {
+            Rvalue::Use(a) | Rvalue::Unary(_, a) | Rvalue::Cast(_, a) => each(a, out),
+            Rvalue::Binary(_, a, b) | Rvalue::Wrapping(_, a, b) | Rvalue::Overflow(_, a, b) => {
+                each(a, out);
+                each(b, out);
+            }
+            Rvalue::Select(a, b, c) => {
+                each(a, out);
+                each(b, out);
+                each(c, out);
+            }
+        }
+    }
+    for b in &f.blocks {
+        for inst in &b.insts {
+            match inst {
+                Inst::Assign { rv: r, .. } => rv(r, program, &mut out),
+                Inst::Call { callee, args, .. } => {
+                    match callee {
+                        Callee::User(i) => {
+                            out.users.insert(sym_func_of(program, *i));
+                        }
+                        Callee::Std(i) => {
+                            out.stds.insert(*i);
+                        }
+                        Callee::Extern(n) => {
+                            out.externs.insert(n.clone());
+                        }
+                        Callee::Rt(_) => {}
+                    }
+                    args.iter().for_each(|a| op(a, program, &mut out));
+                }
+                Inst::Load { base, .. } => op(base, program, &mut out),
+                Inst::Store { base, value, .. } => {
+                    op(base, program, &mut out);
+                    op(value, program, &mut out);
+                }
+                Inst::CallIndirect { callee, args, .. } => {
+                    op(callee, program, &mut out);
+                    args.iter().for_each(|a| op(a, program, &mut out));
+                }
+                Inst::Retain(a) | Inst::Release(a) => op(a, program, &mut out),
+            }
+        }
+        match &b.term {
+            Terminator::Branch { cond, .. } => op(cond, program, &mut out),
+            Terminator::Return(Some(a)) => op(a, program, &mut out),
+            _ => {}
+        }
+    }
+    out
 }
 
 struct Emitter<'a> {
@@ -241,6 +569,18 @@ struct Emitter<'a> {
     /// The `with.overflow` pair emitted by the previous wrapping assignment,
     /// so its companion overflow flag reuses the same arithmetic.
     wrap_cache: Option<(BinOp, Operand, Operand, String)>,
+    /// Incremental mode: external symbol name for every string table index.
+    string_syms: Option<Vec<String>>,
+    /// Incremental mode: emit external declarations only for these indices.
+    declared_strings: Option<Vec<usize>>,
+    /// Incremental mode: string table module defines strings externally.
+    shared_strings: bool,
+    /// Incremental mode: only these user symbols need declarations.
+    used_users: Option<std::collections::BTreeSet<String>>,
+    used_stds: Option<std::collections::BTreeSet<usize>>,
+    used_externs: Option<std::collections::BTreeSet<String>>,
+    /// Incremental mode: user symbols defined by this module (skip declaring).
+    defined_users: Option<std::collections::BTreeSet<String>>,
 }
 
 impl<'a> Emitter<'a> {
@@ -249,7 +589,7 @@ impl<'a> Emitter<'a> {
         format!("%t{}", self.n)
     }
 
-    fn module(&mut self) -> Result<(), String> {
+    fn header(&mut self) {
         let _ = writeln!(self.out, "; generated by kode-llvm (B1, ADR 0035)");
         // The target decides these two lines. An unlisted host leaves them out,
         // so the backend answers for them exactly as it did before ADR 0046.
@@ -263,7 +603,22 @@ impl<'a> Emitter<'a> {
         } else {
             let _ = writeln!(self.out);
         }
+    }
 
+    fn metadata_tail(&mut self) {
+        // Header fields and item storage live in different allocations.
+        // Header accesses use scope !1 (list !0); item accesses carry
+        // `!noalias !0`, so LLVM can hoist header loads out of loops.
+        let _ = writeln!(self.out, "!0 = !{{!1}}");
+        let _ = writeln!(
+            self.out,
+            "!1 = distinct !{{!1, !2, !\"kode object header\"}}"
+        );
+        let _ = writeln!(self.out, "!2 = distinct !{{!2, !\"kode objects\"}}");
+    }
+
+    fn module(&mut self) -> Result<(), String> {
+        self.header();
         self.strings();
         self.declarations();
 
@@ -321,15 +676,7 @@ impl<'a> Emitter<'a> {
         if self.debug {
             self.debug_metadata();
         }
-        // Header fields and item storage live in different allocations.
-        // Header accesses use scope !1 (list !0); item accesses carry
-        // `!noalias !0`, so LLVM can hoist header loads out of loops.
-        let _ = writeln!(self.out, "!0 = !{{!1}}");
-        let _ = writeln!(
-            self.out,
-            "!1 = distinct !{{!1, !2, !\"kode object header\"}}"
-        );
-        let _ = writeln!(self.out, "!2 = distinct !{{!2, !\"kode objects\"}}");
+        self.metadata_tail();
         Ok(())
     }
 
@@ -414,26 +761,167 @@ impl<'a> Emitter<'a> {
     /// Static string literals: `[refcount = -1][kind = string][length][bytes]`,
     /// the same layout the runtime defines.
     fn strings(&mut self) {
+        if let Some(used) = self.declared_strings.clone() {
+            self.external_string_declarations(&used);
+            return;
+        }
+        let mut seen = std::collections::HashSet::new();
+        let mut any = false;
         for (i, s) in self.p.strings.iter().enumerate() {
-            let mut bytes = Vec::with_capacity(24 + s.len());
-            bytes.extend_from_slice(&(-1i64).to_le_bytes());
-            bytes.extend_from_slice(&1i64.to_le_bytes());
-            bytes.extend_from_slice(&(s.len() as i64).to_le_bytes());
-            bytes.extend_from_slice(s.as_bytes());
+            let sym = match &self.string_syms {
+                Some(syms) => syms[i].clone(),
+                None => format!("kode_str_{i}"),
+            };
+            if self.shared_strings && !seen.insert(sym.clone()) {
+                continue;
+            }
+            any = true;
+            let bytes = string_bytes(s);
             let mut escaped = String::new();
             for b in &bytes {
                 let _ = write!(escaped, "\\{b:02X}");
             }
-            let _ = writeln!(
-                self.out,
-                "@kode_str_{i} = private unnamed_addr constant [{} x i8] c\"{}\", align 8",
-                bytes.len(),
-                escaped
-            );
+            if self.shared_strings {
+                let _ = writeln!(
+                    self.out,
+                    "@{sym} = constant [{} x i8] c\"{}\", align 8",
+                    bytes.len(),
+                    escaped
+                );
+            } else {
+                let _ = writeln!(
+                    self.out,
+                    "@kode_str_{i} = private unnamed_addr constant [{} x i8] c\"{}\", align 8",
+                    bytes.len(),
+                    escaped
+                );
+            }
         }
-        if !self.p.strings.is_empty() {
+        if any {
             let _ = writeln!(self.out);
         }
+    }
+
+    fn external_string_declarations(&mut self, used: &[usize]) {
+        let mut seen = std::collections::HashSet::new();
+        if let Some(syms) = &self.string_syms {
+            for &i in used {
+                let Some(s) = self.p.strings.get(i) else {
+                    continue;
+                };
+                let sym = syms[i].clone();
+                if !seen.insert(sym.clone()) {
+                    continue;
+                }
+                let len = string_bytes(s).len();
+                let _ = writeln!(self.out, "@{sym} = external constant [{len} x i8]");
+            }
+            if !seen.is_empty() {
+                let _ = writeln!(self.out);
+            }
+        }
+    }
+
+    /// Declarations for the other functions a partial module can mention.
+    fn user_declarations(&mut self, skip: Option<&str>) {
+        if let Some(used) = self.used_users.clone() {
+            let mut any = false;
+            for sym in &used {
+                if skip == Some(sym.as_str())
+                    || self
+                        .defined_users
+                        .as_ref()
+                        .map(|d| d.contains(sym))
+                        .unwrap_or(false)
+                {
+                    continue;
+                }
+                if self.emit_user_symbol(sym) {
+                    any = true;
+                }
+            }
+            if any {
+                let _ = writeln!(self.out);
+            }
+            return;
+        }
+        for (i, f) in self.p.funcs.iter().enumerate() {
+            let sym = sym_func_of(self.p, i);
+            if skip == Some(sym.as_str()) {
+                continue;
+            }
+            self.emit_decl(f, &sym);
+        }
+        for (i, f) in self.p.thunks.iter().enumerate() {
+            let sym = format!("kode_thunk_{i}");
+            if skip == Some(sym.as_str()) {
+                continue;
+            }
+            self.emit_decl(f, &sym);
+        }
+        for (i, f) in self.p.closures.iter().enumerate() {
+            let sym = format!("kode_closure_{i}");
+            if skip == Some(sym.as_str()) {
+                continue;
+            }
+            self.emit_decl(f, &sym);
+        }
+        for (i, f) in self.p.fnvals.iter().enumerate() {
+            let sym = format!("kode_fnval_{i}");
+            if skip == Some(sym.as_str()) {
+                continue;
+            }
+            self.emit_decl(f, &sym);
+        }
+        let _ = writeln!(self.out);
+    }
+
+    fn emit_user_symbol(&mut self, sym: &str) -> bool {
+        for (i, f) in self.p.funcs.iter().enumerate() {
+            if sym_func_of(self.p, i) == sym {
+                self.emit_decl(f, sym);
+                return true;
+            }
+        }
+        for (i, f) in self.p.thunks.iter().enumerate() {
+            if sym == format!("kode_thunk_{i}") {
+                self.emit_decl(f, sym);
+                return true;
+            }
+        }
+        for (i, f) in self.p.closures.iter().enumerate() {
+            if sym == format!("kode_closure_{i}") {
+                self.emit_decl(f, sym);
+                return true;
+            }
+        }
+        for (i, f) in self.p.fnvals.iter().enumerate() {
+            if sym == format!("kode_fnval_{i}") {
+                self.emit_decl(f, sym);
+                return true;
+            }
+        }
+        false
+    }
+
+    fn emit_decl(&mut self, f: &MirFunc, sym: &str) {
+        let ps: Vec<String> = f.param_tys().iter().map(|t| ty(*t).to_string()).collect();
+        let r = if f.ret == Ty::Unit {
+            "void".to_string()
+        } else {
+            ty(f.ret).to_string()
+        };
+        let _ = writeln!(self.out, "declare {r} @\"{sym}\"({})", ps.join(", "));
+    }
+
+    fn main_wrapper(&mut self, entry: &str) {
+        let _ = writeln!(self.out, "define i32 @main() {{");
+        let _ = writeln!(self.out, "entry:");
+        let _ = writeln!(self.out, "  call void @kode_rt_init()");
+        let _ = writeln!(self.out, "  call void @\"{entry}\"()");
+        let _ = writeln!(self.out, "  call void @kode_rt_finish()");
+        let _ = writeln!(self.out, "  ret i32 0");
+        let _ = writeln!(self.out, "}}");
     }
 
     fn declarations(&mut self) {
@@ -503,7 +991,12 @@ impl<'a> Emitter<'a> {
             self.out,
             "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)"
         );
-        for s in &self.p.std_sigs {
+        for (si, s) in self.p.std_sigs.iter().enumerate() {
+            if let Some(used) = &self.used_stds {
+                if !used.contains(&si) {
+                    continue;
+                }
+            }
             if !seen.insert(s.name) {
                 continue;
             }
@@ -519,6 +1012,11 @@ impl<'a> Emitter<'a> {
             let _ = writeln!(self.out, "declare {r} @{}({})", s.name, ps.join(", "));
         }
         for e in &self.p.externs {
+            if let Some(used) = &self.used_externs {
+                if !used.contains(&e.name) {
+                    continue;
+                }
+            }
             if !seen.insert(e.name.as_str()) {
                 continue;
             }
@@ -626,7 +1124,11 @@ impl<'a> Emitter<'a> {
             Operand::Bool(v) => ((*v as u8).to_string(), Ty::Bool),
             Operand::Str(i) => {
                 let v = self.tmp();
-                let _ = writeln!(self.out, "  {v} = ptrtoint ptr @kode_str_{i} to i64");
+                let sym = match &self.string_syms {
+                    Some(syms) => syms[*i].clone(),
+                    None => format!("kode_str_{i}"),
+                };
+                let _ = writeln!(self.out, "  {v} = ptrtoint ptr @{sym} to i64");
                 (v, Ty::Ref)
             }
             Operand::NullRef => ("0".to_string(), Ty::Ref),
@@ -1947,12 +2449,19 @@ mod rt_contract_tests {
             RtFn::ListSlice,
             RtFn::ListSlice8,
             RtFn::MapNew,
+            RtFn::MapNewWide,
             RtFn::MapSet,
+            RtFn::MapSetWide,
+            RtFn::MapSetWideOwned,
             RtFn::MapGet,
+            RtFn::MapGetWideVal,
+            RtFn::MapGetWideFlag,
             RtFn::MapHas,
             RtFn::MapLen,
             RtFn::MapKeyAt,
             RtFn::MapValAt,
+            RtFn::MapValAtWideVal,
+            RtFn::MapValAtWideFlag,
             RtFn::MapKeys,
             RtFn::ObjNew,
             RtFn::ObjNewClass,

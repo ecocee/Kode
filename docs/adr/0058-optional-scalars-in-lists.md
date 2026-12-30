@@ -23,7 +23,7 @@ slots.
 - The list is marked with a new kind bit, `WIDE = 1 << 10`, distinct from
   `PACKED1` (`1 << 9`) used by bool lists. A list is never both.
 - The element type is `Type::Opt(scalar)` (`int?`, `float?` or `bool?`). The
-  checker allows it in `TypeAnnKind::List` (E0219 stays only for maps).
+  checker allows it in `TypeAnnKind::List`; maps follow in ADR 0074.
 - The value/flag pair is unboxed: no allocation per element, no box, no
   indirection. The flag is a `u64` (0 = none, 1 = present) for simple
   alignment.
@@ -40,8 +40,7 @@ slots.
 - `assignable` allows `[T]` → `[T?]` for optional scalars, so a plain list can
   be used where an optional-scalar list is expected.
 
-Maps of optional scalars remain `E0219`. A map value is one slot and would
-need the same widening or a box; that is a follow-up.
+Maps of optional scalars use the same pair per entry in a wide map (ADR 0074).
 
 ## Consequences
 

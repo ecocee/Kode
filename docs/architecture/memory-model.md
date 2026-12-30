@@ -11,7 +11,7 @@ function can free anything, including the items inside a list or the fields of a
 |---|---|
 | string | `[length][bytes...]` |
 | list | `[length][capacity][pointer to 8-byte items]`; a flag says whether the items are heap values |
-| map | `[pointer to the runtime map]` (string keys, insertion order); same flag for values |
+| map | `[pointer to the runtime map]` (string keys, insertion order); same flag for values; a `WIDE` flag means each value is a value+flag pair for an optional scalar (ADR 0074) |
 | class instance (also closures and `spawn` blocks) | `[refmask][weakmask][weak count][extra mask words past 64 slots][fields...]`, 8 bytes per field; the masks say which fields are heap and weak values |
 
 ## Rules (`crates/kode-mir/src/lower/mod.rs`)
@@ -29,6 +29,9 @@ function can free anything, including the items inside a list or the fields of a
    (the lowering tracks the live temporaries as `pending`).
 8. A collection or object that is being looped over is held in a hidden variable so it cannot
    be freed during the loop.
+9. A wide map entry stores its optional scalar value and flag as two scalars; neither owns a
+   reference, so writing or removing the entry never retains or releases the value. Map keys
+   are always retained and released by the map.
 
 ## Checking it
 

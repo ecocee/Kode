@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use kode_diagnostics::Diagnostic;
+use kode_diagnostics::{Diagnostic, Span};
 use kode_syntax::ast::*;
 
 use super::{
@@ -94,17 +94,7 @@ impl Checker {
             }
             TypeAnnKind::Map(inner) => {
                 let t = self.resolve_type(inner)?;
-                if crate::types::is_opt_scalar(&t).is_some() {
-                    self.errors.push(
-                        Diagnostic::error(
-                            "E0219",
-                            format!("a map of `{}` is not supported yet", t.name()),
-                            ann.span,
-                        )
-                        .with_help("keep the value and a `bool` in a class for now"),
-                    );
-                    return None;
-                }
+                // Optional scalars are stored as wide value+flag entries (ADR 0074).
                 Some(Type::Map(Box::new(t)))
             }
             TypeAnnKind::Fn(params, ret) => {
@@ -745,6 +735,7 @@ impl Checker {
             self.bodies.push(f.clone());
             self.direct_throw.push(false);
             self.calls.push(Vec::new());
+            self.skip_bodies.push(false);
         }
     }
 
@@ -911,9 +902,16 @@ impl Checker {
         self.pop_scope();
     }
 
-    pub(crate) fn check_field_defaults(&mut self, program: &Program) {
+    pub(crate) fn check_field_defaults(
+        &mut self,
+        program: &Program,
+        should_check: &dyn Fn(Span) -> bool,
+    ) {
         for item in &program.items {
             let Item::Class(c) = item else { continue };
+            if !should_check(c.name_span) {
+                continue;
+            }
             // A generic class is checked per instantiation, where its type
             // parameters are concrete (ADR 0040).
             if !c.type_params.is_empty() {

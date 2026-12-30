@@ -511,9 +511,9 @@ loop over `[Color]` is silent. The gate after it is **138/169** with **self-chec
 `functions.call_fails` and the loop's binding to `containers.open_for_in`.
 
 **Slice 10 is in: optionals and `none`.** `selfhost/optional.kode` holds the rules for a
-value that may be none. `E0219` covers the shapes that are not supported yet — a list of
-`int?`, a map of `int?`, an optional of something that is neither a reference nor a
-scalar — and `none` written without a type; `E0222` an empty list or map with no type to
+value that may be none. `E0219` covers the shapes that are not supported yet — an
+optional of something that is neither a reference nor a scalar — and `none` written
+without a type; `E0222` an empty list or map with no type to
 take (both of them report only for a *new* name, since `x = none` on an existing optional
 is a plain assignment). `E0220` is reaching inside: `.` without `?.`, a method call, an
 index (in `containers.kode`), and `!` on a value that cannot be none. `E0221` is the other

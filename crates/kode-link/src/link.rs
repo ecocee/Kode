@@ -50,11 +50,41 @@ pub fn link_for_with(
     extra_args: &[String],
     debug: bool,
 ) -> Result<(), String> {
+    link_objects_for_with(
+        &[object],
+        output,
+        runtime_libs,
+        strip,
+        target,
+        extra_args,
+        debug,
+    )
+}
+
+/// Link several object files with the Kode runtime into an executable. The
+/// objects are passed to the linker in the order given.
+pub fn link_objects_for_with(
+    objects: &[&[u8]],
+    output: &Path,
+    runtime_libs: &[&Path],
+    strip: bool,
+    target: &kode_target::TargetSpec,
+    extra_args: &[String],
+    debug: bool,
+) -> Result<(), String> {
     if target.exe_format == kode_target::ExeFormat::Wasm {
-        return crate::link_wasm(object, output, target);
+        return match objects {
+            [one] => crate::link_wasm(one, output, target),
+            _ => Err("the wasm backend expects one object file".into()),
+        };
     }
-    let obj_path = format!("{}.kode.o", output.display());
-    std::fs::write(&obj_path, object).map_err(|e| format!("cannot write {obj_path}: {e}"))?;
+    let mut obj_paths: Vec<String> = Vec::with_capacity(objects.len());
+    for (i, object) in objects.iter().enumerate() {
+        let obj_path = format!("{}.kode.{i}.o", output.display());
+        std::fs::write(&obj_path, object).map_err(|e| format!("cannot write {obj_path}: {e}"))?;
+        obj_paths.push(obj_path);
+    }
+    let obj_refs: Vec<&Path> = obj_paths.iter().map(|p| Path::new(p.as_str())).collect();
     // The flavour of LLD is chosen by the name it runs under, so it must be
     // resolved for this target, not for the host.
     let tool = Linker::resolve_for(target);
@@ -66,8 +96,8 @@ pub fn link_for_with(
     let sysroot = kode_toolchain::pack_dir(target.triple)
         .map(|dir| dir.join("sysroot"))
         .filter(|dir| dir.is_dir());
-    let mut args = tool.args(
-        Path::new(&obj_path),
+    let mut args = tool.args_for_objects(
+        &obj_refs,
         output,
         runtime_libs,
         strip,
@@ -157,7 +187,9 @@ pub fn link_for_with(
             ))
         }
     };
-    let _ = std::fs::remove_file(&obj_path);
+    for obj_path in &obj_paths {
+        let _ = std::fs::remove_file(obj_path);
+    }
     result
 }
 
