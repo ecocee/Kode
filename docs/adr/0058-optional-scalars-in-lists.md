@@ -51,8 +51,8 @@ need the same widening or a box; that is a follow-up.
   items.
 - `WIDE` and `PACKED1` are mutually exclusive flags; `drop_list` handles wide
   lists by freeing `len * 2` slots.
-- Closure capture of an optional scalar is still `E0219` (ADR 0028): the pair
-  does not fit one capture slot.
+- Closure capture of an optional scalar works by boxing the pair in the capture
+  slot (ADR 0072).
 - Map/filter callbacks on wide lists keep their element type; creating the
   output list widens it when the result is an optional scalar.
 

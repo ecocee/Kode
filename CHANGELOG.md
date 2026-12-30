@@ -5,6 +5,10 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ## Unreleased
 
+### Added
+
+- **Optional scalars in closure captures.** Closures can now capture `int?`, `float?` and `bool?`; the pair is stored as a boxed pair in the capture slot (ADR 0072, #112).
+
 ## 0.3.17 — 2026-12-26
 
 ### Added

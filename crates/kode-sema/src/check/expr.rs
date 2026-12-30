@@ -1927,20 +1927,6 @@ impl Checker {
             if pnames.contains(&name) {
                 continue;
             }
-            if crate::types::is_opt_scalar(&ty).is_some() {
-                self.errors.push(
-                    Diagnostic::error(
-                        "E0219",
-                        format!(
-                            "a closure cannot capture `{name}` yet, because it is {}",
-                            ty.article()
-                        ),
-                        body.span,
-                    )
-                    .with_help("give the closure a plain value, or read the optional before it"),
-                );
-                continue;
-            }
             captures.push((name, ty));
         }
         let ty = Type::Fn(ptys.clone(), Box::new(ret.clone()));

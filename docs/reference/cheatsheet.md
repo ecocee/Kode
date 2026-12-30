@@ -155,7 +155,7 @@ print(apply(|x: int| x * x, 7))
 
 - A function type is `fn(int) -> int`; `fn()` takes nothing.
 - A closure captures **every variable visible** where it is written, by value.
-  An optional number or bool cannot be captured yet (E0219).
+  A captured optional number or bool is boxed in the capture slot (ADR 0072).
 - Call a value by name: `f(1)`. Calling the result of an expression does not
   parse yet.
 - Inside a closure a field of `this` is not visible (E0242); copy it out first.
