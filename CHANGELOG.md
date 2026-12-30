@@ -5,6 +5,8 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ## Unreleased
 
+## 0.3.18 — 2026-12-30
+
 ### Added
 
 - **Seeded property testing, `debug_assert`, and developer workflow tooling.** Added `std/prop` (`Tape`, `check`, `decode_token`, `kt1_...` shrinking/replay tokens) with `kode test --seed` / `--replay`; added `debug_assert(cond[, msg])` stripped under `--release`; added `kode test --deterministic-tasks` virtual clock, `--failed`, `--last`, `--slowest`, and call-graph `--list`; added `kode cache status|prune`, `kode show [--callers]`, `kode lint [--dead]`, `--self-profile`, and sub-millisecond `KODEICF 2` clean `kode check` fast-path (ADR 0075).
