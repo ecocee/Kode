@@ -197,7 +197,7 @@ fn run_instr(mir: Mir, f: Function, i: Instr, st: State, owned: Owned) {
         return
     }
     if i.kind == "bitand" {
-        st.values[i.dest] = masked(left, operand_int(i.args[1], st))
+        st.values[i.dest] = left & operand_int(i.args[1], st)
         return
     }
     if i.kind == "bitor" {

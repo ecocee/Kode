@@ -48,6 +48,10 @@ pub fn lower_stmt(b: Builder, id: int) {
         lower_while_stmt(b, id)
         return
     }
+    if kind == "For" {
+        lower_for_range(b, id)
+        return
+    }
     if kind == "ForIn" {
         lower_for_in(b, id)
         return
@@ -73,6 +77,62 @@ pub fn lower_stmt(b: Builder, id: int) {
         return
     }
     b.stop("statement `${kind}`")
+}
+
+/// `for i in a..b { ... }` and `for i in a..=b { ... }`: range bounds are
+/// evaluated once before the loop, then `head`, `body`, `step`, `exit`.
+pub fn lower_for_range(b: Builder, id: int) {
+    var_name = b.ast.attr_text(id, "var")
+    inclusive = b.ast.attr_raw(id, "inclusive") == "true"
+    kids = b.ast.nodes[id].kids
+    if var_name == "" or kids.len() < 3 {
+        b.stop("a `for` this slice cannot lower")
+        return
+    }
+    start_id = kids[0]
+    end_id = kids[1]
+    body_id = kids[2]
+    s = lower_expr(b, start_id)
+    if not b.ok {
+        return
+    }
+    en = lower_expr(b, end_id)
+    if not b.ok {
+        return
+    }
+    loop_var = b.temp(var_name, "int")
+    b.names.add(var_name)
+    b.slots.add(loop_var)
+    b.var_class.add("")
+    end_local = b.temp("", "int")
+    b.emit(Instr(kind: "assign", dest: loop_var, args: [s]))
+    b.emit(Instr(kind: "assign", dest: end_local, args: [en]))
+    head = b.new_block()
+    body = b.new_block()
+    step = b.new_block()
+    exit = b.new_block()
+    b.emit(Instr(kind: "goto", target: head.label))
+    b.switch_to(head)
+    cond = b.temp("", "bool")
+    cmp = "lt"
+    if inclusive {
+        cmp = "le"
+    }
+    b.emit(Instr(kind: cmp, dest: cond, args: [Operand(is_temp: true, index: loop_var), Operand(is_temp: true, index: end_local)]))
+    b.emit(Instr(kind: "branch", args: [Operand(is_temp: true, index: cond)], target: body.label, alt: exit.label))
+    b.switch_to(body)
+    b.break_to.add(exit.label)
+    b.continue_to.add(step.label)
+    for kid in b.ast.nodes[body_id].kids {
+        lower_stmt(b, kid)
+    }
+    b.break_to = drop_last(b.break_to)
+    b.continue_to = drop_last(b.continue_to)
+    b.emit(Instr(kind: "goto", target: step.label))
+    b.switch_to(step)
+    b.emit(Instr(kind: "add", dest: loop_var, args: [Operand(is_temp: true, index: loop_var), Operand(value: Value(kind: "int", int_value: 1))]))
+    b.emit(Instr(kind: "goto", target: head.label))
+    b.switch_to(exit)
 }
 
 /// `for x in xs { ... }`: the list is held by a copy of its own, its length and an index
