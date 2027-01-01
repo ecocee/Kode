@@ -199,10 +199,12 @@ pub class Builder {
     }
 
     fn slot(name: string) -> int {
-        for k in 0..names.len() {
+        k = names.len() - 1
+        while k >= 0 {
             if names[k] == name {
                 return slots[k]
             }
+            k -= 1
         }
         return -1
     }

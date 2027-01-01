@@ -452,6 +452,12 @@ pub fn lower_binary(b: Builder, id: int) -> Operand {
         }
         index = b.temp("", "ref")
         b.emit(Instr(kind: "call", dest: index, callee: "rt::StrConcat", args: [left, right]))
+        if left.is_temp and not b.borrowed(left) {
+            b.emit(Instr(kind: "release", args: [left]))
+        }
+        if right.is_temp and not b.borrowed(right) {
+            b.emit(Instr(kind: "release", args: [right]))
+        }
         return Operand(is_temp: true, index: index)
     }
     if compare_name(op) != "" {

@@ -8,27 +8,28 @@
 # `corpus` regenerates it and fails when the file differs, so a program cannot
 # quietly leave the list (it lowers now) or join it (it stopped lowering) without
 # the commit saying so. `report` is the per-program view behind it.
-bitops.kode	statement `For`
 bool_list_methods.kode	a list whose elements this slice cannot type
 bool_list_methods.kode	a statement that is not a call
 bool_list_methods.kode	an index on a value this slice cannot type
 bool_list_methods.kode	an expression of kind `Catch`
 bool_lists.kode	a list whose elements this slice cannot type
-bool_lists.kode	statement `For`
+bool_lists.kode	a statement that is not a call
 bool_lists.kode	an assignment to something other than a name
 bool_lists.kode	an index on a value this slice cannot type
 bool_lists.kode	a `for` over a value this slice cannot type
 bools_logic.kode	`==` on a `bool` and a `bool`
 bools_logic.kode	`!=` on a `bool` and a `bool`
 bounded_list_reduction.kode	a list whose elements this slice cannot type
-bounded_list_reduction.kode	statement `For`
+bounded_list_reduction.kode	a statement that is not a call
+bounded_list_reduction.kode	a `for` over a value this slice cannot type
 bytes_buffers.kode	a return type of `bytes`
 bytes_buffers.kode	a call to `bytes`, which this slice cannot lower
 bytes_buffers.kode	a statement that is not a call
 bytes_buffers.kode	a method call `get` on a value this slice cannot type
 bytes_buffers.kode	a method call `size` on a value this slice cannot type
 channel_early_exit.kode	a parameter of type `TypeChannel`
-channel_early_exit.kode	statement `For`
+channel_early_exit.kode	a call to `recv`, which this slice cannot lower
+channel_early_exit.kode	a call to `send`, which this slice cannot lower
 channel_early_exit.kode	a call to `channel`, which this slice cannot lower
 channel_early_exit.kode	an expression of kind `Spawn`
 channel_early_exit.kode	a call to `close`, which this slice cannot lower
@@ -42,13 +43,11 @@ channel_heap.kode	a call to `send`, which this slice cannot lower
 channel_heap.kode	a call to `recv`, which this slice cannot lower
 channel_heap.kode	a call to `close`, which this slice cannot lower
 channels.kode	a call to `channel`, which this slice cannot lower
-channels.kode	statement `For`
 channels.kode	a call to `send`, which this slice cannot lower
 channels.kode	a call to `recv`, which this slice cannot lower
 channels.kode	a call to `close`, which this slice cannot lower
 channels.kode	statement `Try`
 channels_threads.kode	a parameter of type `TypeChannel`
-channels_threads.kode	statement `For`
 channels_threads.kode	a call to `send`, which this slice cannot lower
 channels_threads.kode	a call to `channel`, which this slice cannot lower
 channels_threads.kode	an expression of kind `Spawn`
@@ -85,18 +84,16 @@ collection_print.kode	an expression of kind `Map`
 collection_print.kode	a method call `map` on a value this slice cannot type
 collection_print.kode	a method call `split` on a value this slice cannot type
 collections_memory.kode	a list whose elements this slice cannot type
-collections_memory.kode	statement `For`
+collections_memory.kode	a statement that is not a call
 collections_memory.kode	a parameter of type `[string]`
 collections_memory.kode	a `len` of a `int`
-collections_memory.kode	an expression of kind `Map`
-collections_memory.kode	an assignment to something other than a name
-collections_memory.kode	a statement that is not a call
 collections_memory.kode	an index on a value this slice cannot type
 collections_memory.kode	a `len` of a `?`
-concurrency_stress.kode	statement `For`
+collections_memory.kode	an expression of kind `Map`
+collections_memory.kode	an assignment to something other than a name
 concurrency_stress.kode	a list whose elements this slice cannot type
+concurrency_stress.kode	a statement that is not a call
 concurrency_stress.kode	a `for` over a value this slice cannot type
-control_flow.kode	statement `For`
 debug_assert_test.kode	a call to `debug_assert`, which this slice cannot lower
 debug_assert_test.kode	statement `Try`
 debug_assert_test.kode	statement `Throw`
@@ -135,7 +132,6 @@ errors.kode	`==` on a `str` and a `str`
 errors.kode	statement `Throw`
 errors.kode	an expression of kind `Catch`
 errors.kode	statement `Try`
-errors.kode	statement `For`
 extern_fn_llabs.kode	a call to `llabs`, which this slice cannot lower
 file_io.kode	an expression of kind `Coalesce`
 file_io.kode	a call to `write_file`, which this slice cannot lower
@@ -148,9 +144,9 @@ file_io.kode	a call to `sleep`, which this slice cannot lower
 file_io.kode	a call to `args`, which this slice cannot lower
 finally.kode	statement `Try`
 finally.kode	statement `Throw`
-finally.kode	statement `For`
 flat_struct_list.kode	a list whose elements this slice cannot type
-flat_struct_list.kode	statement `For`
+flat_struct_list.kode	a `Item` whose fields need arguments
+flat_struct_list.kode	a statement that is not a call
 flat_struct_list.kode	a `for` over a value this slice cannot type
 flat_struct_list.kode	a `len` of a `?`
 floats.kode	`x` holding a `float`
@@ -339,7 +335,7 @@ request_response.kode	an assignment to something other than a name
 request_response.kode	a call to `json_map`, which this slice cannot lower
 request_response.kode	a call to `response`, which this slice cannot lower
 scoped_arena_objects.kode	a list whose elements this slice cannot type
-scoped_arena_objects.kode	statement `For`
+scoped_arena_objects.kode	a statement that is not a call
 scoped_arena_objects.kode	a `for` over a value this slice cannot type
 scoped_arena_objects.kode	a `len` of a `?`
 spawn_many_args.kode	a method call `len` on a value this slice cannot type
@@ -362,16 +358,13 @@ stdlib_collections.kode	a method call `is_empty` on a value this slice cannot ty
 stdlib_collections.kode	a method call `count` on a value this slice cannot type
 string_builder.kode	a call to `StringBuilder`, which this slice cannot lower
 string_builder.kode	a statement that is not a call
-string_builder.kode	statement `For`
-string_memory.kode	statement `For`
 strings.kode	`==` on a `str` and a `str`
 strings.kode	`!=` on a `str` and a `str`
-strings.kode	statement `For`
+strings.kode	a call to `string`, which this slice cannot lower
 strings.kode	a hole that is a `Binary`
 strings.kode	a hole that is a `Float`
 strings.kode	a hole that is a `Bool`
 strings.kode	a hole that is a `Call`
-strings.kode	a call to `string`, which this slice cannot lower
 strings_std.kode	a method call `size` on a value this slice cannot type
 strings_std.kode	a method call `upper` on a value this slice cannot type
 strings_std.kode	a method call `lower` on a value this slice cannot type
@@ -396,18 +389,16 @@ strings_std.kode	a method call `join` on a value this slice cannot type
 strings_std.kode	a list whose elements this slice cannot type
 strings_std.kode	an index on a value this slice cannot type
 strings_std.kode	an expression of kind `Map`
-tasks.kode	statement `For`
 tasks.kode	`/` on a `float` and a `float`
 tasks.kode	statement `Throw`
 tasks.kode	an expression of kind `Spawn`
 tasks.kode	an expression of kind `Await`
 tasks.kode	a list whose elements this slice cannot type
-tasks.kode	a `for` over a value this slice cannot type
 tasks.kode	a statement that is not a call
+tasks.kode	a `for` over a value this slice cannot type
 tasks.kode	an expression of kind `Catch`
 variables_scope.kode	`z` holding a `float`
 variables_scope.kode	a read of `z`, which this slice cannot bind
-variables_scope.kode	statement `For`
 weak_after_free.kode	`parent` holding a `str`
 weak_after_free.kode	an expression of kind `None`
 weak_nested_drop.kode	a statement that is not a call
