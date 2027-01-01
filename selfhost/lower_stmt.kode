@@ -294,7 +294,7 @@ pub fn lower_assign(b: Builder, id: int) {
     held = ""
     if b.ast.nodes[value].kind == "Call" {
         callee = b.ast.attr_text(value, "callee")
-        if find_class(b.classes, callee) >= 0 {
+        if find_class(b.classes, callee) >= 0 or callee == "StringBuilder" {
             held = callee
         }
     }
