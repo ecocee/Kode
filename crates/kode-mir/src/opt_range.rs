@@ -47,6 +47,7 @@ pub fn elide_list_reduction_overflow(f: &mut MirFunc) {
     // Track single-step `bb0 -> hdr` counted loop bounds: block -> max trips,
     // and loop index local -> max absolute value inside its loop.
     let (loop_bounds, loop_var_bounds) = find_counted_loop_bounds(f, &const_ints);
+    elide_counted_loop_counter_overflow(f, &const_ints, &loop_bounds);
 
     // Find every local list root created by `rt::ListNew(0)` and never mutated via `ListSet`
     // or escaped.
@@ -292,6 +293,74 @@ pub fn elide_list_reduction_overflow(f: &mut MirFunc) {
             {
                 *op = BinOp::AddNsw;
             }
+        }
+    }
+}
+
+/// Rewrite `acc = acc + const_k` to `AddNsw` inside a counted `0..N` loop when
+/// `N * |const_k| + |init| <= i64::MAX` and `acc` has no other writes.
+fn elide_counted_loop_counter_overflow(
+    f: &mut MirFunc,
+    const_ints: &HashMap<LocalId, i64>,
+    loop_bounds: &HashMap<usize, i128>,
+) {
+    let i64_max = i64::MAX as i128;
+    let mut rewrites: Vec<(usize, usize)> = Vec::new();
+    for (&hdr, &trips) in loop_bounds {
+        if trips <= 0 {
+            continue;
+        }
+        let outer = enclosing_loop_trips(f, hdr, loop_bounds).unwrap_or(1);
+        if outer <= 0 {
+            continue;
+        }
+        let body_bb = match f.blocks[hdr].term {
+            Terminator::Branch { then_bb, .. } => then_bb,
+            _ => continue,
+        };
+        let Some((body_bbs, _)) = collect_loop_body(f, hdr, body_bb) else {
+            continue;
+        };
+        for &bb in &body_bbs {
+            let insts = &f.blocks[bb].insts;
+            for (ii, inst) in insts.iter().enumerate() {
+                let Inst::Assign {
+                    dst,
+                    rv: Rvalue::Binary(BinOp::Add, Operand::Local(acc), Operand::Int(step_c)),
+                } = inst
+                else {
+                    continue;
+                };
+                let is_acc_copy = matches!(
+                    insts.get(ii + 1),
+                    Some(Inst::Assign {
+                        dst: nd,
+                        rv: Rvalue::Use(Operand::Local(src)),
+                    }) if *nd == *acc && *src == *dst
+                );
+                if !is_acc_copy {
+                    continue;
+                }
+                let Some(&init_val) = const_ints.get(acc) else {
+                    continue;
+                };
+                let total_max = outer
+                    .saturating_mul(trips)
+                    .saturating_mul((*step_c as i128).abs())
+                    .saturating_add((init_val as i128).abs());
+                if total_max <= i64_max && acc_only_init_and_here(f, *acc, bb, ii + 1) {
+                    rewrites.push((bb, ii));
+                }
+            }
+        }
+    }
+    for (bb, ii) in rewrites {
+        if let Inst::Assign {
+            rv: Rvalue::Binary(op, _, _),
+            ..
+        } = &mut f.blocks[bb].insts[ii]
+        {
+            *op = BinOp::AddNsw;
         }
     }
 }
