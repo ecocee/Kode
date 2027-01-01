@@ -142,7 +142,31 @@ fn run_instr(mir: Mir, f: Function, i: Instr, st: State, owned: Owned) {
         return
     }
     if i.kind == "call" {
-        if i.callee.starts_with("rt::") {
+        if i.callee == "std::kode_int_add_wrap" {
+            st.values[i.dest] = wrapping_add(operand_int(i.args[0], st), operand_int(i.args[1], st))
+            return
+        }
+        if i.callee == "std::kode_int_sub_wrap" {
+            st.values[i.dest] = wrapping_sub(operand_int(i.args[0], st), operand_int(i.args[1], st))
+            return
+        }
+        if i.callee == "std::kode_int_mul_wrap" {
+            st.values[i.dest] = wrapping_mul(operand_int(i.args[0], st), operand_int(i.args[1], st))
+            return
+        }
+        if i.callee == "std::kode_int_add_wrap" {
+        st.values[i.dest] = wrapping_add(operand_int(i.args[0], st), operand_int(i.args[1], st))
+        return
+    }
+    if i.callee == "std::kode_int_sub_wrap" {
+        st.values[i.dest] = wrapping_sub(operand_int(i.args[0], st), operand_int(i.args[1], st))
+        return
+    }
+    if i.callee == "std::kode_int_mul_wrap" {
+        st.values[i.dest] = wrapping_mul(operand_int(i.args[0], st), operand_int(i.args[1], st))
+        return
+    }
+    if i.callee.starts_with("rt::") {
             run_runtime(f, i, st, owned)
             return
         }

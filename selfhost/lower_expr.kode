@@ -68,6 +68,30 @@ pub fn lower_call_expr(b: Builder, id: int) -> Operand {
     }
     // `P()` is not a call: it builds an object, and the oracle's shape for that is
     // `rt::ObjNewClass` plus one `store` per field's default.
+    if name == "wrapping_add" or name == "wrapping_sub" or name == "wrapping_mul" {
+        kids = b.ast.nodes[id].kids
+        if kids.len() != 2 or b.ast.nodes[kids[0]].kids.len() < 1 or b.ast.nodes[kids[1]].kids.len() < 1 {
+            b.stop("a call to `${name}`, which this slice cannot lower")
+            return Operand(value: Value(kind: "?"))
+        }
+        a0 = lower_expr(b, b.ast.nodes[kids[0]].kids[0])
+        if not b.ok {
+            return Operand(value: Value(kind: "?"))
+        }
+        a1 = lower_expr(b, b.ast.nodes[kids[1]].kids[0])
+        if not b.ok {
+            return Operand(value: Value(kind: "?"))
+        }
+        callee = "std::kode_int_add_wrap"
+        if name == "wrapping_sub" {
+            callee = "std::kode_int_sub_wrap"
+        } else if name == "wrapping_mul" {
+            callee = "std::kode_int_mul_wrap"
+        }
+        t = b.temp("", "int")
+        b.emit(Instr(kind: "call", dest: t, callee: callee, args: [a0, a1]))
+        return Operand(is_temp: true, index: t)
+    }
     ci = find_class(b.classes, name)
     if ci >= 0 {
         return lower_new(b, ci)
