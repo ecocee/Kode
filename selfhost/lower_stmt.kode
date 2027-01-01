@@ -4,7 +4,7 @@
 from "./ast" import Ast
 from "./classes" import find_class, find_field, slot_of
 from "./lower_core" import Builder
-from "./lower_expr" import lower_binary, lower_call_expr, lower_expr, lower_stmt_call
+from "./lower_expr" import lower_binary, lower_call_expr, lower_expr, lower_method_call, lower_stmt_call
 from "./lists" import line_at, record_elem
 from "./pieces" import lower_interp
 from "./mir" import Instr, Operand, Value
@@ -17,14 +17,21 @@ pub fn lower_stmt(b: Builder, id: int) {
     kind = b.ast.nodes[id].kind
     if kind == "ExprStmt" {
         for kid in b.ast.nodes[id].kids {
-            if b.ast.nodes[kid].kind != "Call" {
+            kid_kind = b.ast.nodes[kid].kind
+            if kid_kind == "Call" {
+                if b.ast.attr_text(kid, "callee") == "print" {
+                    lower_print_call(b, kid)
+                } else {
+                    lower_stmt_call(b, kid)
+                }
+            } else if kid_kind == "MethodCall" {
+                res = lower_method_call(b, kid)
+                if b.ok and res.is_temp and b.main.temps[res.index].kind == "ref" and not b.borrowed(res) {
+                    b.emit(Instr(kind: "release", args: [res]))
+                }
+            } else {
                 b.stop("a statement that is not a call")
                 return
-            }
-            if b.ast.attr_text(kid, "callee") == "print" {
-                lower_print_call(b, kid)
-            } else {
-                lower_stmt_call(b, kid)
             }
         }
         return

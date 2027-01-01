@@ -228,6 +228,16 @@ fn run_instr(mir: Mir, f: Function, i: Instr, st: State, owned: Owned) {
         st.bools[i.dest] = not operand_bool(i.args[0], st)
         return
     }
+    if i.kind == "eq" or i.kind == "ne" {
+        if operand_is_bool(f, i.args[0]) {
+            eq_b = operand_bool(i.args[0], st) == operand_bool(i.args[1], st)
+            if i.kind == "ne" {
+                eq_b = not eq_b
+            }
+            st.bools[i.dest] = eq_b
+            return
+        }
+    }
     if i.kind == "lt" or i.kind == "le" or i.kind == "gt" or i.kind == "ge" or i.kind == "eq" or i.kind == "ne" {
         st.bools[i.dest] = compare(i.kind, operand_int(i.args[0], st), operand_int(i.args[1], st))
         return
@@ -448,6 +458,13 @@ fn operand_str(o: Operand, st: State) -> string {
         return st.refs[o.index]
     }
     return o.value.str_value
+}
+
+fn operand_is_bool(f: Function, o: Operand) -> bool {
+    if o.is_temp {
+        return f.temps[o.index].kind == "bool"
+    }
+    return o.value.kind == "bool"
 }
 
 fn operand_bool(o: Operand, st: State) -> bool {

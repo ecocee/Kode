@@ -44,6 +44,11 @@ pub fn list_elem_of(b: Builder, node: int) -> string {
     if kind == "Int" {
         return "int"
     }
+    if kind == "Unary" and b.ast.nodes[first].kids.len() > 0 {
+        if b.ast.nodes[b.ast.nodes[first].kids[0]].kind == "Int" {
+            return "int"
+        }
+    }
     if kind == "Ident" {
         slot = b.slot(b.ast.attr_text(first, "name"))
         if slot < 0 {
