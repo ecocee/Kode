@@ -35,6 +35,37 @@ pub fn lower_call_expr(b: Builder, id: int) -> Operand {
     if name == "len" {
         return lower_len(b, id)
     }
+    if name == "StringBuilder" {
+        t = b.temp("", "ref")
+        b.emit(Instr(kind: "call", dest: t, callee: "rt::BufferNew", args: []))
+        return Operand(is_temp: true, index: t)
+    }
+    if name == "string" {
+        kids = b.ast.nodes[id].kids
+        if kids.len() != 1 or b.ast.nodes[kids[0]].kids.len() < 1 {
+            b.stop("a call to `string`, which this slice cannot lower")
+            return Operand(value: Value(kind: "?"))
+        }
+        op = lower_expr(b, b.ast.nodes[kids[0]].kids[0])
+        if not b.ok {
+            return Operand(value: Value(kind: "?"))
+        }
+        k = b.kind_of(op)
+        if k == "str" {
+            return op
+        }
+        t = b.temp("", "ref")
+        if k == "int" {
+            b.emit(Instr(kind: "call", dest: t, callee: "rt::IntToStr", args: [op]))
+            return Operand(is_temp: true, index: t)
+        }
+        if k == "bool" {
+            b.emit(Instr(kind: "call", dest: t, callee: "rt::BoolToStr", args: [op]))
+            return Operand(is_temp: true, index: t)
+        }
+        b.stop("a call to `string` on a `${k}`")
+        return Operand(value: Value(kind: "?"))
+    }
     // `P()` is not a call: it builds an object, and the oracle's shape for that is
     // `rt::ObjNewClass` plus one `store` per field's default.
     ci = find_class(b.classes, name)
@@ -332,7 +363,35 @@ pub fn lower_method_call(b: Builder, id: int) -> Operand {
         cls = b.class_of(receiver.index)
     }
     if cls == "" {
+        if b.kind_of(receiver) == "str" and name == "len" and kids.len() == 1 {
+            t = b.temp("", "int")
+            b.emit(Instr(kind: "call", dest: t, callee: "rt::StrLen", args: [receiver]))
+            if receiver.is_temp and not b.is_variable(receiver.index) and not b.borrowed(receiver) {
+                b.emit(Instr(kind: "release", args: [receiver]))
+            }
+            return Operand(is_temp: true, index: t)
+        }
         b.stop("a method call `${name}` on a value this slice cannot type")
+        return Operand(value: Value(kind: "?"))
+    }
+    if cls == "StringBuilder" {
+        if name == "push" and kids.len() == 2 and b.ast.nodes[kids[1]].kids.len() > 0 {
+            arg = lower_expr(b, b.ast.nodes[kids[1]].kids[0])
+            if not b.ok {
+                return Operand(value: Value(kind: "?"))
+            }
+            b.emit(Instr(kind: "call", callee: "rt::BufferPush", args: [receiver, arg]))
+            if arg.is_temp and b.main.temps[arg.index].kind == "ref" and not b.is_variable(arg.index) and not b.borrowed(arg) {
+                b.emit(Instr(kind: "release", args: [arg]))
+            }
+            return Operand(value: Value(kind: "unit"))
+        }
+        if name == "build" and kids.len() == 1 {
+            t = b.temp("", "ref")
+            b.emit(Instr(kind: "call", dest: t, callee: "rt::BufferBuild", args: [receiver]))
+            return Operand(is_temp: true, index: t)
+        }
+        b.stop("a method call `${name}` on a `StringBuilder`")
         return Operand(value: Value(kind: "?"))
     }
     ci = find_class(b.classes, cls)

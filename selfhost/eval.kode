@@ -274,6 +274,25 @@ fn run_runtime(f: Function, i: Instr, st: State, owned: Owned) {
         if i.callee == "rt::IntToStr" {
             st.refs[i.dest] = "${operand_int(i.args[0], st)}"
             st.objects[i.dest] = new_object(owned, 0)
+        } else if i.callee == "rt::BoolToStr" {
+            if operand_bool(i.args[0], st) {
+                st.refs[i.dest] = "true"
+            } else {
+                st.refs[i.dest] = "false"
+            }
+            st.objects[i.dest] = new_object(owned, 0)
+        } else if i.callee == "rt::BufferNew" {
+            st.objects[i.dest] = new_object(owned, 0)
+        } else if i.callee == "rt::BufferBuild" {
+            obj = objects_of(f, i.args[0], st)
+            out = ""
+            if obj != 0 {
+                for item in owned.items[obj] {
+                    out += item.s
+                }
+            }
+            st.refs[i.dest] = out
+            st.objects[i.dest] = new_object(owned, 0)
         } else if i.callee == "rt::StrConcat" {
             check_use(owned, f, i.args[0], st)
             check_use(owned, f, i.args[1], st)
@@ -313,6 +332,16 @@ fn run_runtime(f: Function, i: Instr, st: State, owned: Owned) {
     if i.callee == "rt::PrintNl" {
         print(st.pending)
         st.pending = ""
+        return
+    }
+    if i.callee == "rt::BufferPush" {
+        obj = objects_of(f, i.args[0], st)
+        if obj == 0 {
+            own_fail(owned, "a push into a StringBuilder that is not there")
+            return
+        }
+        check_use(owned, f, i.args[1], st)
+        owned.items[obj].add(read_operand(f, i.args[1], st))
         return
     }
     if i.callee == "rt::ErrStr" or i.callee == "rt::ErrInt" or i.callee == "rt::ErrBool" or i.callee == "rt::ErrSep" or i.callee == "rt::ErrNl" {
