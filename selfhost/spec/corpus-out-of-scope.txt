@@ -221,13 +221,10 @@ list_map_filter.kode	a list whose elements this slice cannot type
 list_slice.kode	an expression of kind `Slice`
 list_slice.kode	an index on a value this slice cannot type
 list_slice.kode	a list whose elements this slice cannot type
-list_slice.kode	a method call `len` on a value this slice cannot type
-list_sort_cmp.kode	a method call `len` on a value this slice cannot type
 list_sort_cmp.kode	a list whose elements this slice cannot type
 list_sort_cmp.kode	a method call `sort` on a value this slice cannot type
 list_sort_cmp.kode	a `for` over a value this slice cannot type
 lists.kode	a method call `add` on a value this slice cannot type
-lists.kode	a method call `len` on a value this slice cannot type
 lists.kode	an assignment to something other than a name
 lists.kode	a read of `i`, which this slice cannot bind
 lists.kode	a list whose elements this slice cannot type
@@ -258,7 +255,6 @@ optional_list_methods.kode	a method call `reverse` on a value this slice cannot 
 optional_list_methods.kode	a method call `insert` on a value this slice cannot type
 optional_list_methods.kode	a method call `remove_at` on a value this slice cannot type
 optional_list_methods.kode	a method call `clear` on a value this slice cannot type
-optional_list_methods.kode	a method call `len` on a value this slice cannot type
 optional_list_methods.kode	a list whose elements this slice cannot type
 optional_list_methods.kode	an expression of kind `Catch`
 optional_numbers.kode	an expression of kind `None`
@@ -324,7 +320,6 @@ request_response.kode	a call to `response`, which this slice cannot lower
 scoped_arena_objects.kode	a list whose elements this slice cannot type
 scoped_arena_objects.kode	a `for` over a value this slice cannot type
 scoped_arena_objects.kode	a `len` of a `?`
-spawn_many_args.kode	a method call `len` on a value this slice cannot type
 spawn_many_args.kode	an expression of kind `Spawn`
 spawn_many_args.kode	an expression of kind `Await`
 stdlib_collections.kode	a method call `contains` on a value this slice cannot type
@@ -343,14 +338,13 @@ stdlib_collections.kode	a method call `lines` on a value this slice cannot type
 stdlib_collections.kode	a method call `char_at` on a value this slice cannot type
 stdlib_collections.kode	a method call `is_empty` on a value this slice cannot type
 stdlib_collections.kode	a method call `count` on a value this slice cannot type
-string_builder.kode	a call to `StringBuilder`, which this slice cannot lower
 strings.kode	`==` on a `str` and a `str`
 strings.kode	`!=` on a `str` and a `str`
-strings.kode	a call to `string`, which this slice cannot lower
 strings.kode	a hole that is a `Binary`
 strings.kode	a hole that is a `Float`
 strings.kode	a hole that is a `Bool`
 strings.kode	a hole that is a `Call`
+strings.kode	a call to `string` on a `float`
 strings_std.kode	a method call `size` on a value this slice cannot type
 strings_std.kode	a method call `upper` on a value this slice cannot type
 strings_std.kode	a method call `lower` on a value this slice cannot type
