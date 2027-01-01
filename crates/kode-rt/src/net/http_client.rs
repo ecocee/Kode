@@ -234,11 +234,15 @@ fn read_chunked(reader: &mut impl BufRead) -> Result<Vec<u8>, String> {
 }
 
 unsafe fn response(status: i64, body: &[u8], headers: *mut Header) -> *mut Header {
-    let p = kode_obj_new(3, 0b110);
-    *((p as *mut i64).add(5)) = status;
-    *((p as *mut *mut Header).add(6)) = from_external(body);
-    *((p as *mut *mut Header).add(7)) = headers;
-    p
+    // SAFETY: `kode_obj_new(3, 0b110)` allocates 3 fields (`status`, `body`, `headers`)
+    // at 8-byte slots 5, 6, 7. Caller guarantees `headers` is an owned `MAP` header.
+    unsafe {
+        let p = kode_obj_new(3, 0b110);
+        *((p as *mut i64).add(5)) = status;
+        *((p as *mut *mut Header).add(6)) = from_external(body);
+        *((p as *mut *mut Header).add(7)) = headers;
+        p
+    }
 }
 
 struct Fetched {
@@ -385,12 +389,15 @@ unsafe fn request_inner(
     body: &[u8],
 ) -> Result<*mut Header, String> {
     let fetched = fetch(method, url, extra, body, tls::client_config())?;
-    let map = kode_map_new(1);
-    for (name, value) in &fetched.headers {
-        let key = from_bytes(name.as_bytes());
-        kode_map_set_owned(map, key, from_external(value.as_bytes()) as i64);
+    // SAFETY: `kode_map_new(1)` returns a live `MAP`; keys/values are newly allocated strings.
+    unsafe {
+        let map = kode_map_new(1);
+        for (name, value) in &fetched.headers {
+            let key = from_bytes(name.as_bytes());
+            kode_map_set_owned(map, key, from_external(value.as_bytes()) as i64);
+        }
+        Ok(response(fetched.status as i64, &fetched.body, map))
     }
-    Ok(response(fetched.status as i64, &fetched.body, map))
 }
 
 unsafe fn finish(
@@ -399,8 +406,14 @@ unsafe fn finish(
     extra: &[(String, String)],
     body: &[u8],
 ) -> *mut Header {
-    let url = std::str::from_utf8_unchecked(bytes(url));
-    match request_inner(method, url, extra, body) {
+    // SAFETY: Caller guarantees `url` is a valid `STR` header.
+    let url_bytes = unsafe { bytes(url) };
+    let Ok(url) = std::str::from_utf8(url_bytes) else {
+        throw_msg("the URL is not valid UTF-8");
+        return std::ptr::null_mut();
+    };
+    // SAFETY: `request_inner` builds a valid `Response` object or returns `Err`.
+    match unsafe { request_inner(method, url, extra, body) } {
         Ok(r) => r,
         Err(msg) => {
             throw_msg(&msg);
@@ -414,7 +427,8 @@ unsafe fn finish(
 #[no_mangle]
 pub unsafe extern "C" fn kode_http_get(url: *const Header) -> *mut Header {
     crate::core::object::mark_threads_started();
-    finish("GET", url, &[], &[])
+    // SAFETY: Caller guarantees `url` is a valid `STR` header.
+    unsafe { finish("GET", url, &[], &[]) }
 }
 
 /// # Safety
@@ -427,11 +441,17 @@ pub unsafe extern "C" fn kode_http_post(
 ) -> *mut Header {
     crate::core::object::mark_threads_started();
     let mut extra = Vec::new();
-    let ctype = std::str::from_utf8_unchecked(bytes(content_type));
+    // SAFETY: Caller guarantees `content_type` and `body` are valid `STR` headers.
+    let ctype_bytes = unsafe { bytes(content_type) };
+    let Ok(ctype) = std::str::from_utf8(ctype_bytes) else {
+        throw_msg("the Content-Type header is not valid UTF-8");
+        return std::ptr::null_mut();
+    };
     if !ctype.is_empty() {
         extra.push(("Content-Type".to_string(), ctype.to_string()));
     }
-    finish("POST", url, &extra, bytes(body))
+    // SAFETY: `url` and `body` are valid `STR` headers.
+    unsafe { finish("POST", url, &extra, bytes(body)) }
 }
 
 /// # Safety
@@ -446,14 +466,21 @@ pub unsafe extern "C" fn kode_http_request(
 ) -> *mut Header {
     crate::core::object::mark_threads_started();
     let mut extra = Vec::new();
-    for (key, value) in entries(headers) {
-        extra.push((
-            String::from_utf8_lossy(bytes(key)).to_string(),
-            String::from_utf8_lossy(bytes(value as *const Header)).to_string(),
-        ));
+    // SAFETY: Caller guarantees `headers` is a valid `MAP` of `STR` -> `STR`, and
+    // `method`, `url`, `body` are valid `STR` headers.
+    unsafe {
+        for (key, value) in entries(headers) {
+            extra.push((
+                String::from_utf8_lossy(bytes(key)).to_string(),
+                String::from_utf8_lossy(bytes(value as *const Header)).to_string(),
+            ));
+        }
+        let Ok(method) = std::str::from_utf8(bytes(method)) else {
+            throw_msg("the HTTP method is not valid UTF-8");
+            return std::ptr::null_mut();
+        };
+        finish(method, url, &extra, bytes(body))
     }
-    let method = std::str::from_utf8_unchecked(bytes(method));
-    finish(method, url, &extra, bytes(body))
 }
 
 #[cfg(test)]

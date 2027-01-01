@@ -34,27 +34,35 @@ impl Arena {
 
     /// Allocate `size` bytes (rounded up to 8-byte alignment) from the current
     /// chunk, growing with a new slab chunk if needed.
+    ///
+    /// # Safety
+    /// `self.cur` and `self.end` must either both be null or point into the
+    /// same allocated slab chunk with `self.cur <= self.end`.
     unsafe fn alloc_bytes(&mut self, size: usize) -> *mut u8 {
         let size = (size + 7) & !7;
         let avail = if self.cur.is_null() {
             0
         } else {
-            self.end.offset_from(self.cur) as usize
+            // SAFETY: `self.cur` and `self.end` belong to the same slab chunk.
+            unsafe { self.end.offset_from(self.cur) as usize }
         };
         if avail < size {
             let chunk_cap = self.next_cap.max(size);
             let layout = Layout::from_size_align(chunk_cap, 8).expect("valid arena layout");
-            let ptr = alloc(layout);
+            // SAFETY: `chunk_cap >= size > 0` and 8-byte aligned.
+            let ptr = unsafe { alloc(layout) };
             if ptr.is_null() {
                 handle_alloc_error(layout);
             }
             self.chunks.push((ptr, layout));
             self.cur = ptr;
-            self.end = ptr.add(chunk_cap);
+            // SAFETY: `ptr` was just allocated with `chunk_cap` bytes.
+            self.end = unsafe { ptr.add(chunk_cap) };
             self.next_cap = (self.next_cap * 2).min(MAX_CHUNK_BYTES);
         }
         let out = self.cur;
-        self.cur = self.cur.add(size);
+        // SAFETY: `avail >= size` holds after the grow branch above.
+        self.cur = unsafe { self.cur.add(size) };
         out
     }
 }
@@ -90,20 +98,24 @@ pub unsafe extern "C" fn kode_arena_alloc_class(
     class_id: i64,
     weakmask: i64,
 ) -> *mut Header {
-    let arena = &mut *arena;
+    // SAFETY: Caller guarantees `arena` is a live handle from `kode_arena_new`.
+    let arena = unsafe { &mut *arena };
     let nf = nfields.max(0) as usize;
     let size = CLASS_BASE_BYTES + 8 * nf;
-    let raw = arena.alloc_bytes(size);
-    std::ptr::write_bytes(raw, 0, size);
-
-    let p = raw as *mut Header;
-    let kind = OBJ | ((class_id & 0xff) << 8) | (nfields << 16) | WEAK;
-    AtomicI64::from_ptr(&mut (*p).rc).store(-1, Ordering::Relaxed);
-    (*p).kind = kind;
-    *((p as *mut i64).add(2)) = refmask;
-    *((p as *mut i64).add(3)) = weakmask;
-    AtomicI64::from_ptr((p as *mut i64).add(4)).store(0, Ordering::Relaxed);
-    p
+    // SAFETY: `size >= CLASS_BASE_BYTES` and `arena` is valid.
+    let raw = unsafe { arena.alloc_bytes(size) };
+    // SAFETY: `raw` is a fresh, 8-byte-aligned `size`-byte slice inside the slab.
+    unsafe {
+        std::ptr::write_bytes(raw, 0, size);
+        let p = raw as *mut Header;
+        let kind = OBJ | ((class_id & 0xff) << 8) | (nfields << 16) | WEAK;
+        AtomicI64::from_ptr(&mut (*p).rc).store(-1, Ordering::Relaxed);
+        (*p).kind = kind;
+        *((p as *mut i64).add(2)) = refmask;
+        *((p as *mut i64).add(3)) = weakmask;
+        AtomicI64::from_ptr((p as *mut i64).add(4)).store(0, Ordering::Relaxed);
+        p
+    }
 }
 
 /// Free all slab chunks owned by `arena` and drop the handle.
@@ -116,7 +128,10 @@ pub unsafe extern "C" fn kode_arena_drop(arena: *mut Arena) {
     if arena.is_null() {
         return;
     }
-    drop(Box::from_raw(arena));
+    // SAFETY: `arena` is non-null and owned exclusively by the caller.
+    unsafe {
+        drop(Box::from_raw(arena));
+    }
     bump_live(-1);
 }
 

@@ -106,7 +106,11 @@ pub fn link_objects_for_with(
     )?;
     if debug && target.exe_format == kode_target::ExeFormat::MachO {
         // Keep the debug map so dsymutil can find the object while it runs.
-        args.push("-Wl,-no_deduplicate".into());
+        // `-Wl,-no_deduplicate` is a cc-driver -> Apple ld64 flag; ld64.lld
+        // rejects `-Wl,` and does not require it.
+        if tool.kind == LinkerKind::Cc {
+            args.push("-Wl,-no_deduplicate".into());
+        }
     }
     // GCC on Windows strips in the link (`-s`), and `strip` afterwards only pads.
     let mingw = target.exe_format == kode_target::ExeFormat::Coff && tool.kind == LinkerKind::Cc;

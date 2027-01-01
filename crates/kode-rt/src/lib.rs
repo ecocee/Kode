@@ -17,6 +17,7 @@
 
 // Some helpers are only called from the modules `net` turns on.
 #![cfg_attr(not(feature = "net"), allow(dead_code))]
+#![deny(unsafe_op_in_unsafe_fn)]
 
 mod collections;
 mod core;
@@ -68,6 +69,7 @@ pub extern "C" fn kode_rt_finish() {
     if std::env::var_os("KODE_LEAK_CHECK").is_some() {
         let live = core::object::live_objects();
         if core::object::COUNT_LIVE.load(std::sync::atomic::Ordering::Relaxed) && live != 0 {
+            core::object::diagnose_leaks();
             eprintln!("kode: memory leak: {live} object(s) were never freed");
             std::process::exit(3);
         }

@@ -24,9 +24,10 @@ struct Chan {
 }
 
 /// # Safety
-/// `p` must be a channel.
+/// `p` must be a valid, live `CHAN` object.
 unsafe fn chan(p: *mut Header) -> &'static Chan {
-    &**((p as *mut *mut Chan).add(2))
+    // SAFETY: Caller guarantees `p` is a live `CHAN` whose slot 2 holds `Box::into_raw(Chan)`.
+    unsafe { &**((p as *mut *mut Chan).add(2)) }
 }
 
 #[no_mangle]
@@ -56,7 +57,8 @@ pub extern "C" fn kode_chan_new() -> *mut Header {
 /// `p` must be a channel.
 #[no_mangle]
 pub unsafe extern "C" fn kode_chan_send(p: *mut Header, raw: i64, is_ref: i64) {
-    let c = chan(p);
+    // SAFETY: Caller guarantees `p` is a live `CHAN`.
+    let c = unsafe { chan(p) };
     let mut guard = c.inner.lock().unwrap_or_else(|e| e.into_inner());
     if guard.closed {
         drop(guard);
@@ -76,7 +78,8 @@ pub unsafe extern "C" fn kode_chan_send(p: *mut Header, raw: i64, is_ref: i64) {
 /// `p` must be a channel.
 #[no_mangle]
 pub unsafe extern "C" fn kode_chan_recv(p: *mut Header) -> i64 {
-    let c = chan(p);
+    // SAFETY: Caller guarantees `p` is a live `CHAN`.
+    let c = unsafe { chan(p) };
     let mut guard = c.inner.lock().unwrap_or_else(|e| e.into_inner());
     loop {
         if let Some((raw, _)) = guard.items.pop_front() {
@@ -97,20 +100,26 @@ pub unsafe extern "C" fn kode_chan_recv(p: *mut Header) -> i64 {
 /// `p` must be a channel.
 #[no_mangle]
 pub unsafe extern "C" fn kode_chan_close(p: *mut Header) {
-    let c = chan(p);
+    // SAFETY: Caller guarantees `p` is a live `CHAN`.
+    let c = unsafe { chan(p) };
     let mut guard = c.inner.lock().unwrap_or_else(|e| e.into_inner());
     guard.closed = true;
     drop(guard);
     c.ready.notify_all();
 }
 
+/// # Safety
+/// `p` must be a `CHAN` object whose strong reference count has reached zero.
 pub unsafe fn drop_chan(p: *mut Header) {
-    let boxed = Box::from_raw(*((p as *mut *mut Chan).add(2)));
+    // SAFETY: `p` is uniquely owned at refcount 0 and holds `Box::into_raw(Chan)` at slot 2.
+    let boxed = unsafe { Box::from_raw(*((p as *mut *mut Chan).add(2))) };
     let inner = std::mem::take(&mut *boxed.inner.lock().unwrap_or_else(|e| e.into_inner()));
     for (raw, is_ref) in inner.items {
         if is_ref {
-            kode_release(raw as *mut Header);
+            // SAFETY: Each queued `is_ref` entry holds one transferred strong reference.
+            unsafe { kode_release(raw as *mut Header) };
         }
     }
-    free_object(p, SIZE);
+    // SAFETY: `p` was allocated with `alloc_object(SIZE, CHAN)`.
+    unsafe { free_object(p, SIZE) };
 }

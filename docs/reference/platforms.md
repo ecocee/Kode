@@ -83,8 +83,8 @@ builds have no debug sections and unchanged runtime error output.
 
 | Variable | Effect | Default |
 |---|---|---|
-| `KODE_LEAK_CHECK` | count live objects and exit 3 if any are left at the end | off |
-| `KODE_TASK_STACK_MB` | stack reserved for each `spawn` task, 1–1024 MiB; a task may recurse, so the default is generous | 64 |
+| `KODE_LEAK_CHECK` | count live objects, print strong-cycle hints on single-threaded exit, and exit 3 if any are left | off |
+| `KODE_TASK_STACK_MB` | stack reserved for each `spawn` task, 1–1024 MiB; matches default OS thread stacks | 8 |
 | `KODE_HTTP_WORKERS` | server worker threads | `max(4, cores)` |
 
 `kode doctor` prints the resolved clang and linker driver with their versions.

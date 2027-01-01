@@ -5,6 +5,20 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ## Unreleased
 
+## 0.3.19 — 2027-01-01
+
+### Fixed
+
+- **Mach-O `--debug` linking with `ld64.lld`.** Gate `-Wl,-no_deduplicate` on `LinkerKind::Cc` in `kode-link` so `ld64.lld` links `--debug` binaries cleanly while Apple `ld64` keeps its debug map for `dsymutil`.
+- **Safe UTF-8 validation in HTTP/JSON/PG runtime entry points.** Replaced `std::str::from_utf8_unchecked` in `kode_http_*`, `kode_json_parse`, `kode_json_encode`, and `pg/client.rs` with checked `std::str::from_utf8` error reporting.
+
+### Changed
+
+- **Runtime `unsafe_op_in_unsafe_fn` audit.** Enabled `unsafe_op_in_unsafe_fn = "deny"` across the workspace and `kode-rt`, wrapping every raw pointer and FFI operation in explicit `unsafe` blocks with documented `// SAFETY:` invariants.
+- **Tier-0 C11 ABI & layout verification.** Added `_Static_assert` offset/size checks in `rt/nano/rt_nano.c` and `kode_rt_abi_0006` symbol verification in `build.rs` and `embed.rs`.
+- **Exit-time cycle-leak diagnostics.** `KODE_LEAK_CHECK=1` now records class instances and prints read-only strong-cycle hints (`weak` suggestion) at single-threaded exit without introducing an online production garbage collector.
+- **Default task stack size.** Lowered default `spawn` stack reservation from 64 MiB to 8 MiB (`KODE_TASK_STACK_MB` remains configurable 1–1024).
+
 ## 0.3.18 — 2026-12-30
 
 ### Added
