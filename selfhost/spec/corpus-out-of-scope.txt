@@ -214,7 +214,6 @@ json.kode	a read of `JsonKind`, which this slice cannot bind
 json.kode	an index on a value this slice cannot type
 json.kode	a call to `json_map`, which this slice cannot lower
 json.kode	an expression of kind `Catch`
-lines_comments.kode	a call to `assert`, which this slice cannot lower
 list_map_filter.kode	a method call `map` on a value this slice cannot type
 list_map_filter.kode	an index on a value this slice cannot type
 list_map_filter.kode	a method call `filter` on a value this slice cannot type
@@ -328,7 +327,6 @@ scoped_arena_objects.kode	a `len` of a `?`
 spawn_many_args.kode	a method call `len` on a value this slice cannot type
 spawn_many_args.kode	an expression of kind `Spawn`
 spawn_many_args.kode	an expression of kind `Await`
-stderr_stream.kode	a call to `stderr`, which this slice cannot lower
 stdlib_collections.kode	a method call `contains` on a value this slice cannot type
 stdlib_collections.kode	a method call `index_of` on a value this slice cannot type
 stdlib_collections.kode	a method call `reverse` on a value this slice cannot type

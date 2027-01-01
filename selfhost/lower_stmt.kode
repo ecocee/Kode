@@ -19,8 +19,13 @@ pub fn lower_stmt(b: Builder, id: int) {
         for kid in b.ast.nodes[id].kids {
             kid_kind = b.ast.nodes[kid].kind
             if kid_kind == "Call" {
-                if b.ast.attr_text(kid, "callee") == "print" {
+                callee = b.ast.attr_text(kid, "callee")
+                if callee == "print" {
                     lower_print_call(b, kid)
+                } else if callee == "stderr" {
+                    lower_stream_call(b, kid, true)
+                } else if callee == "assert" {
+                    lower_assert_call(b, kid)
                 } else {
                     lower_stmt_call(b, kid)
                 }
@@ -367,10 +372,33 @@ pub fn lower_ret_operand(b: Builder, o: Operand) {
 }
 
 pub fn lower_print_call(b: Builder, call: int) {
+    lower_stream_call(b, call, false)
+}
+
+fn err_primitive(b: Builder, o: Operand) -> string {
+    kind = b.kind_of(o)
+    if kind == "int" {
+        return "rt::ErrInt"
+    }
+    if kind == "bool" {
+        return "rt::ErrBool"
+    }
+    return "rt::ErrStr"
+}
+
+fn lower_stream_call(b: Builder, call: int, is_err: bool) {
+    sep = "rt::PrintSep"
+    str_fn = "rt::PrintStr"
+    nl = "rt::PrintNl"
+    if is_err {
+        sep = "rt::ErrSep"
+        str_fn = "rt::ErrStr"
+        nl = "rt::ErrNl"
+    }
     first = true
     for arg in b.ast.nodes[call].kids {
         if not first {
-            b.emit(Instr(kind: "call", callee: "rt::PrintSep"))
+            b.emit(Instr(kind: "call", callee: sep))
         }
         first = false
         if b.ast.nodes[arg].kids.len() < 1 {
@@ -385,7 +413,7 @@ pub fn lower_print_call(b: Builder, call: int) {
             if not b.ok {
                 return
             }
-            b.emit(Instr(kind: "call", callee: "rt::PrintStr", args: [operand]))
+            b.emit(Instr(kind: "call", callee: str_fn, args: [operand]))
             b.emit(Instr(kind: "release", args: [operand]))
             continue
         }
@@ -396,14 +424,60 @@ pub fn lower_print_call(b: Builder, call: int) {
         if b.kind_of(operand) == "?" {
             continue
         }
-        b.emit(Instr(kind: "call", callee: b.print_primitive(operand), args: [operand]))
+        if operand.is_temp and b.elem_of(operand.index) != "" {
+            elem = b.elem_of(operand.index)
+            desc = "[i]"
+            if elem == "str" {
+                desc = "[s]"
+            }
+            repr = b.temp("", "ref")
+            b.emit(Instr(kind: "call", dest: repr, callee: "rt::Repr", args: [operand, Operand(value: Value(kind: "str", str_value: desc))]))
+            if not b.is_variable(operand.index) and not b.main.temps[operand.index].borrowed {
+                b.emit(Instr(kind: "release", args: [operand]))
+            }
+            b.emit(Instr(kind: "call", callee: str_fn, args: [Operand(is_temp: true, index: repr)]))
+            b.emit(Instr(kind: "release", args: [Operand(is_temp: true, index: repr)]))
+            continue
+        }
+        callee = b.print_primitive(operand)
+        if is_err {
+            callee = err_primitive(b, operand)
+        }
+        b.emit(Instr(kind: "call", callee: callee, args: [operand]))
         // A variable lives to the end of the function and a borrowed field read lives
         // in its field; an intermediate dies here.
         if operand.is_temp and b.main.temps[operand.index].kind == "ref" and not b.is_variable(operand.index) and not b.main.temps[operand.index].borrowed {
             b.emit(Instr(kind: "release", args: [operand]))
         }
     }
-    b.emit(Instr(kind: "call", callee: "rt::PrintNl"))
+    b.emit(Instr(kind: "call", callee: nl))
+}
+
+fn lower_assert_call(b: Builder, call: int) {
+    kids = b.ast.nodes[call].kids
+    if kids.len() != 1 or b.ast.nodes[kids[0]].kids.len() < 1 {
+        b.stop("a call to `assert`, which this slice cannot lower")
+        return
+    }
+    cond = lower_expr(b, b.ast.nodes[kids[0]].kids[0])
+    if not b.ok {
+        return
+    }
+    ok_bb = b.new_block()
+    fail_bb = b.new_block()
+    b.emit(Instr(kind: "branch", args: [cond], target: ok_bb.label, alt: fail_bb.label))
+    b.switch_to(fail_bb)
+    p = b.temp("", "ref")
+    b.emit(Instr(kind: "call", dest: p, callee: "rt::ObjNew", args: [Operand(value: Value(kind: "int", int_value: 2)), Operand(value: Value(kind: "int", int_value: 1))]))
+    line = line_at(b.ast.src, b.ast.nodes[call].start)
+    b.emit(Instr(kind: "store", args: [Operand(is_temp: true, index: p), Operand(value: Value(kind: "str", str_value: "assertion failed at line ${line}"))], offset: 40))
+    b.emit(Instr(kind: "call", callee: "rt::ErrThrow", args: [Operand(is_temp: true, index: p)]))
+    err_bb = b.new_block()
+    b.emit(Instr(kind: "goto", target: err_bb.label))
+    b.switch_to(err_bb)
+    b.emit(Instr(kind: "call", callee: "rt::Uncaught"))
+    b.emit(Instr(kind: "unreachable"))
+    b.switch_to(ok_bb)
 }
 
 pub fn lower_if_stmt(b: Builder, id: int) {
