@@ -1346,9 +1346,9 @@ mod tests {
                 reg.remove(&(b as usize));
             }
             *((a as *mut *mut Header).add(5)) = std::ptr::null_mut();
-            kode_release(b);
             *((b as *mut *mut Header).add(5)) = std::ptr::null_mut();
             kode_release(a);
+            kode_release(b);
         }
     }
 }
