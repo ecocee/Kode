@@ -315,6 +315,9 @@ fn run_runtime(f: Function, i: Instr, st: State, owned: Owned) {
         st.pending = ""
         return
     }
+    if i.callee == "rt::ErrStr" or i.callee == "rt::ErrInt" or i.callee == "rt::ErrBool" or i.callee == "rt::ErrSep" or i.callee == "rt::ErrNl" {
+        return
+    }
     if i.callee == "rt::PrintSep" {
         st.pending += " "
         return
