@@ -9,7 +9,10 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
+
+static NEXT_DIR_ID: AtomicUsize = AtomicUsize::new(0);
 
 /// The compiler under test. `KODE_TEST_BIN` runs the suite through a packaged
 /// SDK, which is how the shipped pipeline is checked: the installation's code
@@ -104,8 +107,9 @@ fn build(src: &Path, exe: &Path, extra: &[&str], tag: &str) -> Output {
 
 fn compare(src: &Path, expected: Option<&str>, args: &[String]) {
     let name = src.file_stem().unwrap().to_string_lossy().replace('.', "_");
+    let seq = NEXT_DIR_ID.fetch_add(1, Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!(
-        "kode-cli-conformance-{}-{name}",
+        "kode-cli-conformance-{}-{seq}-{name}",
         std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&dir);
