@@ -9,22 +9,16 @@
 # quietly leave the list (it lowers now) or join it (it stopped lowering) without
 # the commit saying so. `report` is the per-program view behind it.
 bool_list_methods.kode	a list whose elements this slice cannot type
-bool_list_methods.kode	a statement that is not a call
 bool_list_methods.kode	an index on a value this slice cannot type
 bool_list_methods.kode	an expression of kind `Catch`
 bool_lists.kode	a list whose elements this slice cannot type
-bool_lists.kode	a statement that is not a call
 bool_lists.kode	an assignment to something other than a name
 bool_lists.kode	an index on a value this slice cannot type
 bool_lists.kode	a `for` over a value this slice cannot type
-bools_logic.kode	`==` on a `bool` and a `bool`
-bools_logic.kode	`!=` on a `bool` and a `bool`
 bounded_list_reduction.kode	a list whose elements this slice cannot type
-bounded_list_reduction.kode	a statement that is not a call
 bounded_list_reduction.kode	a `for` over a value this slice cannot type
 bytes_buffers.kode	a return type of `bytes`
 bytes_buffers.kode	a call to `bytes`, which this slice cannot lower
-bytes_buffers.kode	a statement that is not a call
 bytes_buffers.kode	a method call `get` on a value this slice cannot type
 bytes_buffers.kode	a method call `size` on a value this slice cannot type
 channel_early_exit.kode	a parameter of type `TypeChannel`
@@ -62,7 +56,6 @@ classes.kode	a read of `x`, which this slice cannot bind
 classes.kode	a read of `y`, which this slice cannot bind
 classes.kode	a return type of `Account`
 classes.kode	a `Account` whose fields need arguments
-classes.kode	a statement that is not a call
 classes.kode	a `Point` whose fields need arguments
 classes.kode	a `len` of a `?`
 classes.kode	an index on a value this slice cannot type
@@ -84,7 +77,6 @@ collection_print.kode	an expression of kind `Map`
 collection_print.kode	a method call `map` on a value this slice cannot type
 collection_print.kode	a method call `split` on a value this slice cannot type
 collections_memory.kode	a list whose elements this slice cannot type
-collections_memory.kode	a statement that is not a call
 collections_memory.kode	a parameter of type `[string]`
 collections_memory.kode	a `len` of a `int`
 collections_memory.kode	an index on a value this slice cannot type
@@ -92,7 +84,6 @@ collections_memory.kode	a `len` of a `?`
 collections_memory.kode	an expression of kind `Map`
 collections_memory.kode	an assignment to something other than a name
 concurrency_stress.kode	a list whose elements this slice cannot type
-concurrency_stress.kode	a statement that is not a call
 concurrency_stress.kode	a `for` over a value this slice cannot type
 debug_assert_test.kode	a call to `debug_assert`, which this slice cannot lower
 debug_assert_test.kode	statement `Try`
@@ -146,7 +137,6 @@ finally.kode	statement `Try`
 finally.kode	statement `Throw`
 flat_struct_list.kode	a list whose elements this slice cannot type
 flat_struct_list.kode	a `Item` whose fields need arguments
-flat_struct_list.kode	a statement that is not a call
 flat_struct_list.kode	a `for` over a value this slice cannot type
 flat_struct_list.kode	a `len` of a `?`
 floats.kode	`x` holding a `float`
@@ -232,13 +222,12 @@ list_map_filter.kode	a list whose elements this slice cannot type
 list_slice.kode	an expression of kind `Slice`
 list_slice.kode	an index on a value this slice cannot type
 list_slice.kode	a list whose elements this slice cannot type
-list_slice.kode	a statement that is not a call
 list_slice.kode	a method call `len` on a value this slice cannot type
 list_sort_cmp.kode	a method call `len` on a value this slice cannot type
 list_sort_cmp.kode	a list whose elements this slice cannot type
-list_sort_cmp.kode	a statement that is not a call
+list_sort_cmp.kode	a method call `sort` on a value this slice cannot type
 list_sort_cmp.kode	a `for` over a value this slice cannot type
-lists.kode	a statement that is not a call
+lists.kode	a method call `add` on a value this slice cannot type
 lists.kode	a method call `len` on a value this slice cannot type
 lists.kode	an assignment to something other than a name
 lists.kode	a read of `i`, which this slice cannot bind
@@ -256,18 +245,20 @@ modules.kode	an assignment to something other than a name
 modules.kode	a read of `math`, which this slice cannot bind
 modules.kode	an expression of kind `Catch`
 modules.kode	a read of `time`, which this slice cannot bind
-modules.kode	a statement that is not a call
 modules_alias.kode	a read of `words`, which this slice cannot bind
 optional_fields.kode	a read of `x`, which this slice cannot bind
 optional_fields.kode	an expression of kind `None`
 optional_fields.kode	a `Span` whose fields need arguments
 optional_fields.kode	an expression of kind `Unwrap`
 optional_fields.kode	an expression of kind `Coalesce`
-optional_fields.kode	a statement that is not a call
+optional_fields.kode	a `Point` whose fields need arguments
 optional_fields.kode	a `Line` whose fields need arguments
 optional_list_methods.kode	an expression of kind `None`
 optional_list_methods.kode	an expression of kind `Coalesce`
-optional_list_methods.kode	a statement that is not a call
+optional_list_methods.kode	a method call `reverse` on a value this slice cannot type
+optional_list_methods.kode	a method call `insert` on a value this slice cannot type
+optional_list_methods.kode	a method call `remove_at` on a value this slice cannot type
+optional_list_methods.kode	a method call `clear` on a value this slice cannot type
 optional_list_methods.kode	a method call `len` on a value this slice cannot type
 optional_list_methods.kode	a list whose elements this slice cannot type
 optional_list_methods.kode	an expression of kind `Catch`
@@ -280,7 +271,6 @@ optional_params.kode	a parameter of type `TypeOpt`
 optional_params.kode	an expression of kind `Coalesce`
 optional_params.kode	an expression of kind `None`
 optional_params.kode	a `Acc` whose fields need arguments
-optional_params.kode	a statement that is not a call
 optional_params.kode	a read of `maybe`, which this slice cannot bind
 optional_params.kode	a call to `pick`, which this slice cannot lower
 optional_scalar_closures.kode	an expression of kind `None`
@@ -300,7 +290,6 @@ optional_scalar_closures.kode	a call to `on`, which this slice cannot lower
 optional_scalar_closures.kode	a call to `cap`, which this slice cannot lower
 optional_scalar_lists.kode	a list whose elements this slice cannot type
 optional_scalar_lists.kode	an index on a value this slice cannot type
-optional_scalar_lists.kode	a statement that is not a call
 optional_scalar_lists.kode	a `for` over a value this slice cannot type
 optional_scalar_lists.kode	an assignment to something other than a name
 optional_scalar_lists.kode	an expression of kind `Slice`
@@ -312,7 +301,6 @@ optional_scalar_maps.kode	an expression of kind `Coalesce`
 optional_scalar_maps.kode	an expression of kind `None`
 optional_scalar_maps.kode	an expression of kind `Unwrap`
 optional_scalar_maps.kode	a `for` over a value this slice cannot type
-optional_scalar_maps.kode	a statement that is not a call
 optional_scalar_print.kode	an expression of kind `None`
 optionals.kode	a parameter of type `[User]`
 optionals.kode	a `for` over a value this slice cannot type
@@ -335,7 +323,6 @@ request_response.kode	an assignment to something other than a name
 request_response.kode	a call to `json_map`, which this slice cannot lower
 request_response.kode	a call to `response`, which this slice cannot lower
 scoped_arena_objects.kode	a list whose elements this slice cannot type
-scoped_arena_objects.kode	a statement that is not a call
 scoped_arena_objects.kode	a `for` over a value this slice cannot type
 scoped_arena_objects.kode	a `len` of a `?`
 spawn_many_args.kode	a method call `len` on a value this slice cannot type
@@ -344,7 +331,9 @@ spawn_many_args.kode	an expression of kind `Await`
 stderr_stream.kode	a call to `stderr`, which this slice cannot lower
 stdlib_collections.kode	a method call `contains` on a value this slice cannot type
 stdlib_collections.kode	a method call `index_of` on a value this slice cannot type
-stdlib_collections.kode	a statement that is not a call
+stdlib_collections.kode	a method call `reverse` on a value this slice cannot type
+stdlib_collections.kode	a method call `insert` on a value this slice cannot type
+stdlib_collections.kode	a method call `remove_at` on a value this slice cannot type
 stdlib_collections.kode	a method call `first` on a value this slice cannot type
 stdlib_collections.kode	a method call `last` on a value this slice cannot type
 stdlib_collections.kode	a list whose elements this slice cannot type
@@ -357,7 +346,6 @@ stdlib_collections.kode	a method call `char_at` on a value this slice cannot typ
 stdlib_collections.kode	a method call `is_empty` on a value this slice cannot type
 stdlib_collections.kode	a method call `count` on a value this slice cannot type
 string_builder.kode	a call to `StringBuilder`, which this slice cannot lower
-string_builder.kode	a statement that is not a call
 strings.kode	`==` on a `str` and a `str`
 strings.kode	`!=` on a `str` and a `str`
 strings.kode	a call to `string`, which this slice cannot lower
@@ -383,25 +371,26 @@ strings_std.kode	a method call `to_float` on a value this slice cannot type
 strings_std.kode	a call to `chr`, which this slice cannot lower
 strings_std.kode	an expression of kind `Catch`
 strings_std.kode	a method call `byte_at` on a value this slice cannot type
-strings_std.kode	a statement that is not a call
+strings_std.kode	a method call `sort` on a value this slice cannot type
 strings_std.kode	a method call `pop` on a value this slice cannot type
 strings_std.kode	a method call `join` on a value this slice cannot type
 strings_std.kode	a list whose elements this slice cannot type
 strings_std.kode	an index on a value this slice cannot type
+strings_std.kode	a method call `clear` on a value this slice cannot type
 strings_std.kode	an expression of kind `Map`
 tasks.kode	`/` on a `float` and a `float`
 tasks.kode	statement `Throw`
 tasks.kode	an expression of kind `Spawn`
 tasks.kode	an expression of kind `Await`
 tasks.kode	a list whose elements this slice cannot type
-tasks.kode	a statement that is not a call
 tasks.kode	a `for` over a value this slice cannot type
+tasks.kode	a statement that is not a call
 tasks.kode	an expression of kind `Catch`
 variables_scope.kode	`z` holding a `float`
 variables_scope.kode	a read of `z`, which this slice cannot bind
 weak_after_free.kode	`parent` holding a `str`
 weak_after_free.kode	an expression of kind `None`
-weak_nested_drop.kode	a statement that is not a call
+weak_nested_drop.kode	a method call `add` on a value this slice cannot type
 weak_nested_drop.kode	an expression of kind `None`
 weak_parent.kode	an expression of kind `Unwrap`
 weak_self.kode	`parent` holding a `str`

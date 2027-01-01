@@ -461,7 +461,8 @@ pub fn lower_binary(b: Builder, id: int) -> Operand {
         return Operand(is_temp: true, index: index)
     }
     if compare_name(op) != "" {
-        if left_kind != "int" or right_kind != "int" {
+        ok_bool = (op == "==" or op == "!=") and left_kind == "bool" and right_kind == "bool"
+        if not ok_bool and (left_kind != "int" or right_kind != "int") {
             b.stop("`${op}` on a `${left_kind}` and a `${right_kind}`")
             return Operand(value: Value(kind: "?"))
         }
