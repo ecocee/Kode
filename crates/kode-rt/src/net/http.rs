@@ -82,8 +82,13 @@ pub unsafe extern "C" fn kode_http_serve(port: i64, handler: Handler) {
 }
 
 /// Read a TLS file path passed to `serve_tls` from a Kode string.
+///
+/// # Safety
+/// `path` must be a valid string object (`STR` header) or null.
 pub(crate) unsafe fn tls_path(path: *mut Header, what: &str) -> String {
-    match std::str::from_utf8(bytes(path)) {
+    // SAFETY: Caller guarantees `path` is a valid string header.
+    let raw = unsafe { bytes(path) };
+    match std::str::from_utf8(raw) {
         Ok(text) => text.to_string(),
         Err(_) => fatal(&format!("the {what} path is not valid UTF-8")),
     }
@@ -145,8 +150,9 @@ pub unsafe extern "C" fn kode_http_serve_tls(
     handler: Handler,
 ) {
     crate::core::object::mark_threads_started();
-    let cert = tls_path(cert, "certificate");
-    let key = tls_path(key, "private key");
+    // SAFETY: Caller guarantees `cert` and `key` are valid string headers.
+    let cert = unsafe { tls_path(cert, "certificate") };
+    let key = unsafe { tls_path(key, "private key") };
     let (listener, config) = tls_listener(port, &cert, &key);
     let h = handler as usize;
     tls_event_loop(listener, config, move |req| {

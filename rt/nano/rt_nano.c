@@ -4,6 +4,7 @@
 
 #include <stdatomic.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,6 +26,13 @@ typedef struct {
     int64_t len;
     char bytes[];
 } KodeStr;
+
+/* Compile-time ABI 0006 / layout=3 verification against KODE_RT_LAYOUT. */
+_Static_assert(sizeof(KodeHeader) == 16, "ABI 0006 requires 16-byte header");
+_Static_assert(offsetof(KodeHeader, rc) == 0, "ABI 0006 requires rc at offset 0");
+_Static_assert(offsetof(KodeHeader, kind) == 8, "ABI 0006 requires kind at offset 8");
+_Static_assert(offsetof(KodeStr, len) == 16, "ABI 0006 requires string len at offset 16");
+_Static_assert(offsetof(KodeStr, bytes) == 24, "ABI 0006 requires string bytes at offset 24");
 
 const char KODE_RT_LAYOUT[] =
     "kode-layout/abi=0006/layout=3/hdr=16/rc=0/kind=8/refmask=16/weakmask=24/"

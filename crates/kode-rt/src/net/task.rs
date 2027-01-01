@@ -15,15 +15,15 @@ type Thunk = extern "C" fn(*mut Header) -> i64;
 
 /// Stack reserved for each task, in MiB.
 ///
-/// 64 MiB is the default because a task may recurse deeply; `KODE_TASK_STACK_MB`
-/// lowers it for programs that spawn many tasks (1,000 tasks reserve 64 GiB of
-/// address space at the default, which is free until touched but not free
-/// everywhere). Values outside 1–1024, or junk, fall back to the default.
+/// 8 MiB matches the default OS thread stack on macOS and Linux, avoiding
+/// 64 GiB virtual-address-space spikes under 1,000+ spawned tasks while
+/// allowing `KODE_TASK_STACK_MB` (1–1024) to raise or lower it. Values outside
+/// 1–1024, or junk, fall back to the default.
 fn stack_mb(value: Option<&str>) -> usize {
     value
         .and_then(|v| v.trim().parse::<usize>().ok())
         .filter(|mb| (1..=1024).contains(mb))
-        .unwrap_or(64)
+        .unwrap_or(8)
 }
 
 fn stack_size() -> usize {
@@ -45,52 +45,71 @@ pub unsafe extern "C" fn kode_task_spawn(
     let handle = Builder::new()
         .stack_size(stack_size())
         .spawn(move || {
-            let thunk: Thunk = std::mem::transmute(f);
+            // SAFETY: `f` is the address of a compiled `extern "C" fn(*mut Header) -> i64`
+            // thunk and `b` is its owned argument block transferred to this task.
+            let thunk: Thunk = unsafe { std::mem::transmute(f) };
             let raw = thunk(b as *mut Header) as u64;
-            kode_release(b as *mut Header);
+            // SAFETY: `b` was retained for this task by the caller before `kode_task_spawn`.
+            unsafe { kode_release(b as *mut Header) };
             (raw, take_err() as usize)
         })
         .unwrap_or_else(|e| fatal(&format!("cannot start a task: {e}")));
-    let p = alloc_object(24, TASK);
-    let inner = Box::new(TaskInner {
-        handle: Some(handle),
-        result_is_ref: result_is_ref != 0,
-    });
-    *((p as *mut *mut TaskInner).add(2)) = Box::into_raw(inner);
-    p
+    // SAFETY: `alloc_object(24, TASK)` returns a 24-byte zeroed object with 8-byte
+    // payload slot at offset 16 (2 * 8-byte words).
+    unsafe {
+        let p = alloc_object(24, TASK);
+        let inner = Box::new(TaskInner {
+            handle: Some(handle),
+            result_is_ref: result_is_ref != 0,
+        });
+        *((p as *mut *mut TaskInner).add(2)) = Box::into_raw(inner);
+        p
+    }
 }
 
 /// Wait for a task and take its result (the caller owns it). If the task failed,
 /// the error is raised here.
 ///
 /// # Safety
-/// `t` must be a task.
+/// `t` must be a valid `TASK` object whose `TaskInner` pointer is non-null.
 #[no_mangle]
 pub unsafe extern "C" fn kode_task_await(t: *mut Header) -> i64 {
-    let inner = &mut **((t as *mut *mut TaskInner).add(2));
+    if t.is_null() || unsafe { (*t).kind } != TASK {
+        fatal("kode_task_await called on non-task value");
+    }
+    // SAFETY: `t` is a valid `TASK` object; slot 2 holds `Box::into_raw(TaskInner)`.
+    let inner = unsafe { &mut **((t as *mut *mut TaskInner).add(2)) };
     let Some(h) = inner.handle.take() else {
         fatal("this task was already awaited");
     };
     let (raw, err) = h.join().unwrap_or_else(|_| fatal("a task crashed"));
     if err != 0 {
-        kode_err_throw(err as *mut Header);
+        // SAFETY: `err` is an owned `Error` header returned from `take_err()`.
+        unsafe { kode_err_throw(err as *mut Header) };
         return 0;
     }
     raw as i64
 }
 
 /// A task that was never awaited: wait for it and free what it produced.
+///
+/// # Safety
+/// `p` must be a `TASK` object whose strong reference count has reached zero.
 pub unsafe fn drop_task(p: *mut Header) {
-    let inner = Box::from_raw(*((p as *mut *mut TaskInner).add(2)));
+    // SAFETY: `p` is uniquely owned at refcount 0 and holds `Box::into_raw(TaskInner)` at slot 2.
+    let inner = unsafe { Box::from_raw(*((p as *mut *mut TaskInner).add(2))) };
     if let Some(h) = inner.handle {
         if let Ok((raw, err)) = h.join() {
             if inner.result_is_ref {
-                kode_release(raw as *mut Header);
+                // SAFETY: `raw` is an owned reference returned by the thunk.
+                unsafe { kode_release(raw as *mut Header) };
             }
-            kode_release(err as *mut Header);
+            // SAFETY: `err` is either null or an owned `Error` header.
+            unsafe { kode_release(err as *mut Header) };
         }
     }
-    free_object(p, 24);
+    // SAFETY: `p` was allocated with `alloc_object(24, TASK)`.
+    unsafe { free_object(p, 24) };
 }
 
 #[cfg(test)]
@@ -98,11 +117,11 @@ mod tests {
     use super::stack_mb;
 
     #[test]
-    fn the_task_stack_defaults_to_64_mib() {
-        assert_eq!(stack_mb(None), 64);
-        assert_eq!(stack_mb(Some("junk")), 64);
-        assert_eq!(stack_mb(Some("0")), 64);
-        assert_eq!(stack_mb(Some("4096")), 64);
+    fn the_task_stack_defaults_to_8_mib() {
+        assert_eq!(stack_mb(None), 8);
+        assert_eq!(stack_mb(Some("junk")), 8);
+        assert_eq!(stack_mb(Some("0")), 8);
+        assert_eq!(stack_mb(Some("4096")), 8);
     }
 
     #[test]

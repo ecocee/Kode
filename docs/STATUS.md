@@ -1,6 +1,6 @@
 # Status
 
-Kode 0.3.18 is an ahead-of-time compiler for a statically typed language. The
+Kode 0.3.19 is an ahead-of-time compiler for a statically typed language. The
 front end (lexer, parser, checker, MIR) is Rust; code generation is textual LLVM
 IR assembled by clang or by the bundled `kode-codegen`; compiled programs link a
 C-ABI runtime archive with reference-counted heap values. The development target
@@ -16,8 +16,8 @@ describes.
 <!-- generated:facts:begin -->
 | Measure | Value |
 | --- | --- |
-| Version | 0.3.18 |
-| Rust | 177 files, 59191 lines |
+| Version | 0.3.19 |
+| Rust | 177 files, 59731 lines |
 | Kode in the port | 68 files, 16147 lines |
 | Kode in the port, examples and tests | 20968 lines |
 | Run-pass / compile-fail programs | 84 / 138 |
@@ -126,11 +126,9 @@ checks the compiler, the SDK and each runtime pack against the budgets in
 
 Recorded here because it is real, not because it is scheduled.
 
-- **`unsafe` context in the runtime.** 635 operations rely on the implicit
-  `unsafe` context of an enclosing `unsafe fn`. The
-  `unsafe_op_in_unsafe_fn` lint would make the required blocks explicit, but
-  doing so is an audit of every one of those sites, so the lint stays off
-  rather than downgraded to a warning that everyone ignores.
+- **`unsafe_op_in_unsafe_fn` is enabled workspace-wide.** `kode-rt` and all
+  workspace crates enforce `#![deny(unsafe_op_in_unsafe_fn)]` with explicit
+  `unsafe` blocks and documented `// SAFETY:` invariants.
 - **Two SHA-256 implementations.** `crates/kode-rt/src/sha256.rs` (SCRAM) and
   `crates/kode-toolchain/src/sha256.rs` (pack digests) cannot share code: the
   runtime must not depend on build tooling. Both are tested against published

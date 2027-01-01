@@ -53,7 +53,8 @@ pub fn fatal(msg: &str) -> ! {
 #[no_mangle]
 pub unsafe extern "C" fn kode_err_throw(obj: *mut Header) {
     let old = ERR.with(|e| e.replace(obj));
-    kode_release(old);
+    // SAFETY: `old` was previously stored via `kode_err_throw` as an owned `Error` or null.
+    unsafe { kode_release(old) };
 }
 
 #[no_mangle]

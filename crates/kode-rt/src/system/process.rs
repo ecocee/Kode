@@ -23,15 +23,20 @@ const FIELDS: i64 = 3;
 const MASK: i64 = 0b110;
 
 unsafe fn text(p: *const Header) -> String {
-    String::from_utf8_lossy(bytes(p)).to_string()
+    // SAFETY: Caller guarantees `p` is a valid string header.
+    String::from_utf8_lossy(unsafe { bytes(p) }).to_string()
 }
 
-unsafe fn result(code: i64, out: &[u8], err: &[u8]) -> *mut Header {
-    let p = kode_obj_new(FIELDS, MASK);
-    *((p as *mut i64).add(5)) = code;
-    *((p as *mut *mut Header).add(6)) = from_external(out);
-    *((p as *mut *mut Header).add(7)) = from_external(err);
-    p
+fn result(code: i64, out: &[u8], err: &[u8]) -> *mut Header {
+    // SAFETY: `kode_obj_new(3, 0b110)` allocates 3 fields (`code`, `stdout`, `stderr`)
+    // at 8-byte slots 5, 6, 7.
+    unsafe {
+        let p = kode_obj_new(FIELDS, MASK);
+        *((p as *mut i64).add(5)) = code;
+        *((p as *mut *mut Header).add(6)) = from_external(out);
+        *((p as *mut *mut Header).add(7)) = from_external(err);
+        p
+    }
 }
 
 /// # Safety
@@ -42,17 +47,19 @@ pub unsafe extern "C" fn kode_proc_exec(
     args: *const Header,
     cwd: *const Header,
 ) -> *mut Header {
-    let name = text(program);
+    // SAFETY: Caller guarantees `program`, `cwd`, and `args` elements are valid headers.
+    let name = unsafe { text(program) };
     if name.is_empty() {
         throw_msg("exec needs a program name");
         return std::ptr::null_mut();
     }
     let mut cmd = Command::new(&name);
-    for i in 0..kode_list_len(args) {
-        let item = kode_list_get(args as *mut Header, i, 0) as *const Header;
-        cmd.arg(text(item));
+    let len = unsafe { kode_list_len(args) };
+    for i in 0..len {
+        let item = unsafe { kode_list_get(args as *mut Header, i, 0) } as *const Header;
+        cmd.arg(unsafe { text(item) });
     }
-    let dir = text(cwd);
+    let dir = unsafe { text(cwd) };
     if !dir.is_empty() {
         cmd.current_dir(&dir);
     }

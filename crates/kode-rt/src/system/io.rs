@@ -27,10 +27,12 @@ pub extern "C" fn kode_err_bool(v: i64) {
 }
 
 /// # Safety
-/// `p` must be a valid string.
+/// `p` must be a valid string object (`STR` header) or null.
 #[no_mangle]
 pub unsafe extern "C" fn kode_err_str(p: *const Header) {
-    let _ = std::io::stderr().lock().write_all(bytes(p));
+    // SAFETY: Caller guarantees `p` is a valid string header.
+    let s = unsafe { bytes(p) };
+    let _ = std::io::stderr().lock().write_all(s);
 }
 
 #[no_mangle]
@@ -63,10 +65,12 @@ pub extern "C" fn kode_print_bool(v: i64) {
 }
 
 /// # Safety
-/// `p` must be a valid string.
+/// `p` must be a valid string object (`STR` header) or null.
 #[no_mangle]
 pub unsafe extern "C" fn kode_print_str(p: *const Header) {
-    let _ = std::io::stdout().lock().write_all(bytes(p));
+    // SAFETY: Caller guarantees `p` is a valid string header.
+    let s = unsafe { bytes(p) };
+    let _ = std::io::stdout().lock().write_all(s);
 }
 
 #[no_mangle]

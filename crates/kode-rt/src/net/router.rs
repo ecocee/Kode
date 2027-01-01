@@ -61,9 +61,15 @@ pub unsafe extern "C" fn kode_router_add(
     pattern: *mut Header,
     handler: usize,
 ) {
-    let id = *((router as *const i64).add(5));
-    let method = String::from_utf8_lossy(bytes(method)).to_ascii_uppercase();
-    let pattern = String::from_utf8_lossy(bytes(pattern)).to_string();
+    // SAFETY: Caller guarantees `router` is a valid `Router` object and
+    // `method`/`pattern` are valid `STR` headers.
+    let (id, method, pattern) = unsafe {
+        (
+            *((router as *const i64).add(5)),
+            String::from_utf8_lossy(bytes(method)).to_ascii_uppercase(),
+            String::from_utf8_lossy(bytes(pattern)).to_string(),
+        )
+    };
     let segs = pattern_segments(&pattern);
     routes()
         .write()
@@ -164,13 +170,19 @@ fn parse_query(query: &str) -> Vec<(String, String)> {
 }
 
 unsafe fn put(map: *mut Header, key: &str, value: &str) {
-    let k = from_bytes(key.as_bytes());
-    let v = from_bytes(value.as_bytes());
-    kode_map_set_owned(map, k, v as i64);
+    // SAFETY: Caller guarantees `map` is a live `MAP` header; `k` and `v` are fresh strings.
+    unsafe {
+        let k = from_bytes(key.as_bytes());
+        let v = from_bytes(value.as_bytes());
+        kode_map_set_owned(map, k, v as i64);
+    }
 }
 
 unsafe fn set_field(obj: *mut Header, index: usize, value: *mut Header) {
-    *((obj as *mut *mut Header).add(5 + index)) = value;
+    // SAFETY: Caller guarantees `obj` has at least `index + 1` fields after the 5-word header.
+    unsafe {
+        *((obj as *mut *mut Header).add(5 + index)) = value;
+    }
 }
 
 unsafe fn build_request(
@@ -181,60 +193,69 @@ unsafe fn build_request(
     headers: &[(String, String)],
     body: &[u8],
 ) -> *mut Header {
-    let req = kode_obj_new(REQUEST_FIELDS, REQUEST_MASK);
-    set_field(req, 0, from_bytes(method.as_bytes()));
-    set_field(req, 1, from_bytes(path.as_bytes()));
+    // SAFETY: `Request` has `REQUEST_FIELDS` slots matching `REQUEST_MASK`.
+    unsafe {
+        let req = kode_obj_new(REQUEST_FIELDS, REQUEST_MASK);
+        set_field(req, 0, from_bytes(method.as_bytes()));
+        set_field(req, 1, from_bytes(path.as_bytes()));
 
-    let params_map = kode_map_new(1);
-    for (k, v) in params {
-        put(params_map, &k, &v);
+        let params_map = kode_map_new(1);
+        for (k, v) in params {
+            put(params_map, &k, &v);
+        }
+        set_field(req, 2, params_map);
+
+        let query_map = kode_map_new(1);
+        for (k, v) in parse_query(query) {
+            put(query_map, &k, &v);
+        }
+        set_field(req, 3, query_map);
+
+        let header_map = kode_map_new(1);
+        for (k, v) in headers {
+            put(header_map, k, v);
+        }
+        set_field(req, 4, header_map);
+
+        set_field(req, 5, from_external(body));
+        req
     }
-    set_field(req, 2, params_map);
-
-    let query_map = kode_map_new(1);
-    for (k, v) in parse_query(query) {
-        put(query_map, &k, &v);
-    }
-    set_field(req, 3, query_map);
-
-    let header_map = kode_map_new(1);
-    for (k, v) in headers {
-        put(header_map, k, v);
-    }
-    set_field(req, 4, header_map);
-
-    set_field(req, 5, from_external(body));
-    req
 }
 
 unsafe fn read_response(resp: *mut Header) -> (i64, Vec<u8>, Vec<u8>) {
-    let status = *((resp as *const i64).add(5));
-    let body = *((resp as *const *mut Header).add(6));
-    let ctype = *((resp as *const *mut Header).add(7));
-    let body = if body.is_null() {
-        Vec::new()
-    } else {
-        bytes(body).to_vec()
-    };
-    let ctype = if ctype.is_null() {
-        Vec::new()
-    } else {
-        bytes(ctype).to_vec()
-    };
-    (status, body, ctype)
+    // SAFETY: Caller guarantees `resp` is a valid `Response` object (`3` fields at slots 5..8).
+    unsafe {
+        let status = *((resp as *const i64).add(5));
+        let body = *((resp as *const *mut Header).add(6));
+        let ctype = *((resp as *const *mut Header).add(7));
+        let body = if body.is_null() {
+            Vec::new()
+        } else {
+            bytes(body).to_vec()
+        };
+        let ctype = if ctype.is_null() {
+            Vec::new()
+        } else {
+            bytes(ctype).to_vec()
+        };
+        (status, body, ctype)
+    }
 }
 
 unsafe fn read_error(err: *mut Header) -> (Vec<u8>, i64) {
-    let message = *((err as *const *mut Header).add(5));
-    let code = *((err as *const i64).add(6));
-    (
-        if message.is_null() {
-            Vec::new()
-        } else {
-            bytes(message).to_vec()
-        },
-        code,
-    )
+    // SAFETY: Caller guarantees `err` is a valid `Error` object (`message` at 5, `code` at 6).
+    unsafe {
+        let message = *((err as *const *mut Header).add(5));
+        let code = *((err as *const i64).add(6));
+        (
+            if message.is_null() {
+                Vec::new()
+            } else {
+                bytes(message).to_vec()
+            },
+            code,
+        )
+    }
 }
 
 fn content_type_for(body: &[u8]) -> Vec<u8> {
@@ -328,9 +349,14 @@ pub unsafe extern "C" fn kode_http_serve_tls_router(
     key: *mut Header,
     router: *mut Header,
 ) {
-    let cert = crate::net::http::tls_path(cert, "certificate");
-    let key = crate::net::http::tls_path(key, "private key");
-    let id = *((router as *const i64).add(5));
+    // SAFETY: Caller guarantees `cert`/`key` are valid `STR` headers and `router` is a `Router`.
+    let (cert, key, id) = unsafe {
+        (
+            crate::net::http::tls_path(cert, "certificate"),
+            crate::net::http::tls_path(key, "private key"),
+            *((router as *const i64).add(5)),
+        )
+    };
     let (listener, config) = crate::net::http::tls_listener(port, &cert, &key);
     crate::net::http_wire::tls_event_loop(listener, config, move |req| {
         dispatch(id, &req.method, &req.target, &req.headers, &req.body)
@@ -343,7 +369,8 @@ pub unsafe extern "C" fn kode_http_serve_tls_router(
 /// `router` must be a valid `Router` object.
 #[no_mangle]
 pub unsafe extern "C" fn kode_http_serve_router(port: i64, router: *mut Header) {
-    let id = *((router as *const i64).add(5));
+    // SAFETY: Caller guarantees `router` is a valid `Router` object with `id` at slot 5.
+    let id = unsafe { *((router as *const i64).add(5)) };
     let port = checked_port(port);
     let listener = TcpListener::bind(("0.0.0.0", port))
         .unwrap_or_else(|e| fatal(&format!("cannot listen on port {port}: {e}")));
@@ -359,8 +386,12 @@ pub unsafe extern "C" fn kode_http_serve_router(port: i64, router: *mut Header) 
 /// `req` must be a valid `Request`.
 #[no_mangle]
 pub unsafe extern "C" fn kode_request_json(req: *mut Header) -> *mut Header {
-    let body = *((req as *const *mut Header).add(10));
-    let text = match std::str::from_utf8(bytes(body)) {
+    // SAFETY: Caller guarantees `req` is a `Request` whose field 5 (slot 10) is a `STR` body.
+    let body_bytes = unsafe {
+        let body = *((req as *const *mut Header).add(10));
+        bytes(body)
+    };
+    let text = match std::str::from_utf8(body_bytes) {
         Ok(text) => text,
         Err(_) => {
             throw_msg("the request body is not valid UTF-8");
@@ -382,6 +413,31 @@ pub extern "C" fn kode_json_obj() -> *mut Header {
     kode_map_new(1)
 }
 
+/// Build a `Response` object, retaining borrowed `body` and `ctype` headers when `retain` is true.
+unsafe fn build_response_obj(
+    status: i64,
+    body: *mut Header,
+    retain_body: bool,
+    ctype: *mut Header,
+    retain_ctype: bool,
+) -> *mut Header {
+    // SAFETY: `Response` has `RESPONSE_FIELDS` slots matching `RESPONSE_MASK`; caller
+    // guarantees `body` and `ctype` are valid `STR` headers.
+    unsafe {
+        let p = kode_obj_new(RESPONSE_FIELDS, RESPONSE_MASK);
+        *((p as *mut i64).add(5)) = status;
+        if retain_body {
+            kode_retain(body);
+        }
+        *((p as *mut *mut Header).add(6)) = body;
+        if retain_ctype {
+            kode_retain(ctype);
+        }
+        *((p as *mut *mut Header).add(7)) = ctype;
+        p
+    }
+}
+
 /// `response(status, body, content_type)`.
 ///
 /// # Safety
@@ -392,13 +448,8 @@ pub unsafe extern "C" fn kode_response_new(
     body: *mut Header,
     ctype: *mut Header,
 ) -> *mut Header {
-    let p = kode_obj_new(RESPONSE_FIELDS, RESPONSE_MASK);
-    *((p as *mut i64).add(5)) = status;
-    kode_retain(body);
-    *((p as *mut *mut Header).add(6)) = body;
-    kode_retain(ctype);
-    *((p as *mut *mut Header).add(7)) = ctype;
-    p
+    // SAFETY: Caller guarantees `body` and `ctype` are valid `STR` headers.
+    unsafe { build_response_obj(status, body, true, ctype, true) }
 }
 
 /// `Response.text(text)`: 200 with a plain text content type.
@@ -407,13 +458,11 @@ pub unsafe extern "C" fn kode_response_new(
 /// `body` must be a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_response_text(body: *mut Header) -> *mut Header {
-    let ctype = from_bytes(b"text/plain; charset=utf-8");
-    let p = kode_obj_new(RESPONSE_FIELDS, RESPONSE_MASK);
-    *((p as *mut i64).add(5)) = 200;
-    kode_retain(body);
-    *((p as *mut *mut Header).add(6)) = body;
-    *((p as *mut *mut Header).add(7)) = ctype;
-    p
+    // SAFETY: `from_bytes` returns an owned `STR`; caller guarantees `body` is a valid `STR`.
+    unsafe {
+        let ctype = from_bytes(b"text/plain; charset=utf-8");
+        build_response_obj(200, body, true, ctype, false)
+    }
 }
 
 /// `Response.json(value)`: 200 with the encoded value and a JSON content type.
@@ -422,18 +471,18 @@ pub unsafe extern "C" fn kode_response_text(body: *mut Header) -> *mut Header {
 /// `value` must be a valid `Json` value.
 #[no_mangle]
 pub unsafe extern "C" fn kode_response_json(value: *mut Header) -> *mut Header {
-    let text = match crate::json::value::encode_value(value) {
+    // SAFETY: Caller guarantees `value` is a valid `Json` header.
+    let text = match unsafe { crate::json::value::encode_value(value) } {
         Ok(text) => text,
         Err(msg) => {
             throw_msg(&msg);
             return std::ptr::null_mut();
         }
     };
-    let body = from_bytes(text.as_bytes());
-    let ctype = from_bytes(b"application/json");
-    let p = kode_obj_new(RESPONSE_FIELDS, RESPONSE_MASK);
-    *((p as *mut i64).add(5)) = 200;
-    *((p as *mut *mut Header).add(6)) = body;
-    *((p as *mut *mut Header).add(7)) = ctype;
-    p
+    // SAFETY: `from_bytes` returns fresh owned `STR` headers.
+    unsafe {
+        let body = from_bytes(text.as_bytes());
+        let ctype = from_bytes(b"application/json");
+        build_response_obj(200, body, false, ctype, false)
+    }
 }

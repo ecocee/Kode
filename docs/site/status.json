@@ -5,8 +5,8 @@
     "docs/reference/platforms.md"
   ],
   "facts": {
-    "Version": "0.3.18",
-    "Rust": "177 files, 59191 lines",
+    "Version": "0.3.19",
+    "Rust": "177 files, 59731 lines",
     "Kode in the port": "68 files, 16147 lines",
     "Kode in the port, examples and tests": "20968 lines",
     "Run-pass / compile-fail programs": "84 / 138",

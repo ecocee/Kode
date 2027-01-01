@@ -99,3 +99,18 @@ fn the_compiler_stays_inside_its_size_budget() {
          (raise KODE_MAX_COMPILER_BYTES deliberately, or find what grew)"
     );
 }
+
+#[test]
+fn the_nano_runtime_matches_abi_and_layout() {
+    let nano = blob("libkode_rt_nano.a");
+    assert!(
+        !nano.is_empty(),
+        "the C11 nano runtime archive must not be empty"
+    );
+    kode_target::check_layout(&nano).expect("libkode_rt_nano.a must carry matching KODE_RT_LAYOUT");
+    let abi = format!("kode_rt_abi_{}", kode_target::RUNTIME_ABI);
+    assert!(
+        nano.windows(abi.len()).any(|w| w == abi.as_bytes()),
+        "libkode_rt_nano.a must export {abi}"
+    );
+}

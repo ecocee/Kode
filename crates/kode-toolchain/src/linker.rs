@@ -439,4 +439,28 @@ mod tests {
         };
         assert!(name == "lld-link.exe" || name == "lld-link");
     }
+
+    #[test]
+    fn macho_lld_never_receives_cc_driver_wl_flags() {
+        let mac = *kode_target::TargetSpec::by_name("macos-arm64").unwrap();
+        // `system_interface` needs the macOS SDK; run only on macOS hosts where it exists.
+        if let Ok(args) = tool(LinkerKind::Lld).args_for_objects(
+            &[Path::new("a.o")],
+            Path::new("a"),
+            &[Path::new("libkode_rt.a")],
+            false,
+            &mac,
+            None,
+        ) {
+            let text: Vec<String> = args
+                .iter()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect();
+            assert!(
+                !text.iter().any(|f| f.starts_with("-Wl,")),
+                "ld64.lld must never receive -Wl, driver flags: {text:?}"
+            );
+            assert!(text.contains(&"-dead_strip".to_string()));
+        }
+    }
 }

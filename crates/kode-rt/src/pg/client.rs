@@ -205,9 +205,10 @@ fn shared(handle: i64) -> Result<Shared, String> {
 }
 
 /// # Safety
-/// `p` must be a valid string.
-unsafe fn text<'a>(p: *const Header) -> &'a str {
-    std::str::from_utf8_unchecked(bytes(p))
+/// `p` must be a valid string header.
+unsafe fn text<'a>(p: *const Header) -> Result<&'a str, String> {
+    // SAFETY: Caller guarantees `p` is a valid `STR` header.
+    std::str::from_utf8(unsafe { bytes(p) }).map_err(|_| "string is not valid UTF-8".to_string())
 }
 
 /// `pg.connect(url)` → a connection handle.
@@ -216,7 +217,15 @@ unsafe fn text<'a>(p: *const Header) -> &'a str {
 /// `url` must be a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_pg_connect(url: *const Header) -> i64 {
-    match Conn::open(text(url)) {
+    // SAFETY: Caller guarantees `url` is a valid `STR` header.
+    let url_str = match unsafe { text(url) } {
+        Ok(s) => s,
+        Err(message) => {
+            throw_msg(&message);
+            return 0;
+        }
+    };
+    match Conn::open(url_str) {
         Ok(conn) => {
             let handle = NEXT_HANDLE.fetch_add(1, Ordering::Relaxed);
             lock(connections()).insert(handle, Arc::new(Mutex::new(conn)));
@@ -244,7 +253,14 @@ pub unsafe extern "C" fn kode_pg_pool(
     max_connections: i64,
     idle_timeout_ms: i64,
 ) -> i64 {
-    let url_str = text(url);
+    // SAFETY: Caller guarantees `url` is a valid `STR` header.
+    let url_str = match unsafe { text(url) } {
+        Ok(s) => s,
+        Err(message) => {
+            throw_msg(&message);
+            return 0;
+        }
+    };
     let mut pool = Pool::new(
         url_str.to_string(),
         min_connections,
@@ -338,14 +354,17 @@ pub extern "C" fn kode_pg_pool_release(conn_handle: i64) {
 /// `pool` must be a valid pool handle and `sql` a valid string.
 #[no_mangle]
 pub unsafe extern "C" fn kode_pg_pool_exec(pool_handle: i64, sql: *const Header) -> *mut Header {
-    let conn_handle = kode_pg_pool_connect(pool_handle);
-    if conn_handle == 0 {
-        return std::ptr::null_mut();
-    }
+    // SAFETY: Caller guarantees `pool_handle` and `sql` are valid.
+    unsafe {
+        let conn_handle = kode_pg_pool_connect(pool_handle);
+        if conn_handle == 0 {
+            return std::ptr::null_mut();
+        }
 
-    let result = kode_pg_exec_via_pool(conn_handle, sql);
-    kode_pg_pool_release(conn_handle);
-    result
+        let result = kode_pg_exec_via_pool(conn_handle, sql);
+        kode_pg_pool_release(conn_handle);
+        result
+    }
 }
 
 /// `pg.pool_query(pool, sql, params)` → the result of one prepared statement.
@@ -361,20 +380,23 @@ pub unsafe extern "C" fn kode_pg_pool_query(
     sql: *const Header,
     params: *mut Header,
 ) -> *mut Header {
-    let conn_handle = kode_pg_pool_connect(pool_handle);
-    if conn_handle == 0 {
-        return std::ptr::null_mut();
-    }
+    // SAFETY: Caller guarantees `pool_handle`, `sql`, and `params` are valid.
+    unsafe {
+        let conn_handle = kode_pg_pool_connect(pool_handle);
+        if conn_handle == 0 {
+            return std::ptr::null_mut();
+        }
 
-    let result = kode_pg_query_via_pool(conn_handle, sql, params);
-    kode_pg_pool_release(conn_handle);
-    result
+        let result = kode_pg_query_via_pool(conn_handle, sql, params);
+        kode_pg_pool_release(conn_handle);
+        result
+    }
 }
 
 /// `pg.exec` for a pool connection - looks up connection in pool directly.
 ///
 /// # Safety
-/// `conn_handle` must be a valid connection handle from a pool.
+/// `conn_handle` must be a valid connection handle from a pool and `sql` a valid string.
 unsafe extern "C" fn kode_pg_exec_via_pool(handle: i64, sql: *const Header) -> *mut Header {
     // Look up the connection in the pool
     let (conn, _pool_handle) = match pool_slot_for_query(handle) {
@@ -384,12 +406,20 @@ unsafe extern "C" fn kode_pg_exec_via_pool(handle: i64, sql: *const Header) -> *
             return std::ptr::null_mut();
         }
     };
+    // SAFETY: Caller guarantees `sql` is a valid `STR` header.
+    let sql_str = match unsafe { text(sql) } {
+        Ok(s) => s,
+        Err(message) => {
+            throw_msg(&message);
+            return std::ptr::null_mut();
+        }
+    };
     let outcome = {
         let mut guard = lock(&conn);
-        guard.simple(text(sql))
+        guard.simple(sql_str)
     };
     match outcome {
-        Ok(outcome) => outcome_json(&outcome),
+        Ok(outcome) => unsafe { outcome_json(&outcome) },
         Err(message) => {
             throw_msg(&message);
             std::ptr::null_mut()
@@ -400,7 +430,8 @@ unsafe extern "C" fn kode_pg_exec_via_pool(handle: i64, sql: *const Header) -> *
 /// `pg.query` for a pool connection - looks up connection in pool directly.
 ///
 /// # Safety
-/// `conn_handle` must be a valid connection handle from a pool.
+/// `conn_handle` must be a valid connection handle from a pool, `sql` a valid string,
+/// and `params` a list of JSON values.
 unsafe extern "C" fn kode_pg_query_via_pool(
     handle: i64,
     sql: *const Header,
@@ -415,25 +446,38 @@ unsafe extern "C" fn kode_pg_query_via_pool(
         }
     };
 
-    let count = kode_list_len(params);
-    let mut bound: Vec<Option<Vec<u8>>> = Vec::with_capacity(count as usize);
-    for i in 0..count {
-        let raw = kode_list_get(params, i, 0) as *mut Header;
-        match parameter(raw) {
-            Ok(value) => bound.push(value),
-            Err(message) => {
-                throw_msg(&message);
-                return std::ptr::null_mut();
+    // SAFETY: Caller guarantees `params` is a valid `LIST` of JSON headers.
+    let bound = unsafe {
+        let count = kode_list_len(params);
+        let mut bound: Vec<Option<Vec<u8>>> = Vec::with_capacity(count as usize);
+        for i in 0..count {
+            let raw = kode_list_get(params, i, 0) as *mut Header;
+            match parameter(raw) {
+                Ok(value) => bound.push(value),
+                Err(message) => {
+                    throw_msg(&message);
+                    return std::ptr::null_mut();
+                }
             }
         }
-    }
+        bound
+    };
+
+    // SAFETY: Caller guarantees `sql` is a valid `STR` header.
+    let sql_str = match unsafe { text(sql) } {
+        Ok(s) => s,
+        Err(message) => {
+            throw_msg(&message);
+            return std::ptr::null_mut();
+        }
+    };
 
     let outcome = {
         let mut guard = lock(&conn);
-        guard.query(text(sql), &bound)
+        guard.query(sql_str, &bound)
     };
     match outcome {
-        Ok(outcome) => outcome_json(&outcome),
+        Ok(outcome) => unsafe { outcome_json(&outcome) },
         Err(message) => {
             throw_msg(&message);
             std::ptr::null_mut()
@@ -498,12 +542,20 @@ pub unsafe extern "C" fn kode_pg_exec(handle: i64, sql: *const Header) -> *mut H
             }
         }
     };
+    // SAFETY: Caller guarantees `sql` is a valid `STR` header.
+    let sql_str = match unsafe { text(sql) } {
+        Ok(s) => s,
+        Err(message) => {
+            throw_msg(&message);
+            return std::ptr::null_mut();
+        }
+    };
     let outcome = {
         let mut guard = lock(&conn);
-        guard.simple(text(sql))
+        guard.simple(sql_str)
     };
     match outcome {
-        Ok(outcome) => outcome_json(&outcome),
+        Ok(outcome) => unsafe { outcome_json(&outcome) },
         Err(message) => {
             throw_msg(&message);
             std::ptr::null_mut()
@@ -535,26 +587,38 @@ pub unsafe extern "C" fn kode_pg_query(
             }
         }
     };
+    // SAFETY: Caller guarantees `sql` is a valid `STR` header.
+    let sql_str = match unsafe { text(sql) } {
+        Ok(s) => s,
+        Err(message) => {
+            throw_msg(&message);
+            return std::ptr::null_mut();
+        }
+    };
 
-    let count = kode_list_len(params);
-    let mut bound: Vec<Option<Vec<u8>>> = Vec::with_capacity(count as usize);
-    for i in 0..count {
-        let raw = kode_list_get(params, i, 0) as *mut Header;
-        match parameter(raw) {
-            Ok(value) => bound.push(value),
-            Err(message) => {
-                throw_msg(&message);
-                return std::ptr::null_mut();
+    // SAFETY: Caller guarantees `params` is a valid `LIST` of JSON headers.
+    let bound = unsafe {
+        let count = kode_list_len(params);
+        let mut bound: Vec<Option<Vec<u8>>> = Vec::with_capacity(count as usize);
+        for i in 0..count {
+            let raw = kode_list_get(params, i, 0) as *mut Header;
+            match parameter(raw) {
+                Ok(value) => bound.push(value),
+                Err(message) => {
+                    throw_msg(&message);
+                    return std::ptr::null_mut();
+                }
             }
         }
-    }
+        bound
+    };
 
     let outcome = {
         let mut guard = lock(&conn);
-        guard.query(text(sql), &bound)
+        guard.query(sql_str, &bound)
     };
     match outcome {
-        Ok(outcome) => outcome_json(&outcome),
+        Ok(outcome) => unsafe { outcome_json(&outcome) },
         Err(message) => {
             throw_msg(&message);
             std::ptr::null_mut()
@@ -576,21 +640,27 @@ pub extern "C" fn kode_pg_close(handle: i64) {
 /// A parameter is sent in PostgreSQL's text format: `json.null` binds NULL,
 /// and a list or map is rejected rather than stringified into something that
 /// silently matches no row.
+///
+/// # Safety
+/// `value` must be null or a valid JSON `Header`.
 unsafe fn parameter(value: *mut Header) -> Result<Option<Vec<u8>>, String> {
     if value.is_null() {
         return Ok(None);
     }
-    match kind_of(value) {
-        NULL => Ok(None),
-        BOOL => Ok(Some(if bool_of(value) {
-            b"true".to_vec()
-        } else {
-            b"false".to_vec()
-        })),
-        INT => Ok(Some(int_of(value).to_string().into_bytes())),
-        FLOAT => Ok(Some(float_of(value).to_string().into_bytes())),
-        STR => Ok(Some(bytes(string_of(value)).to_vec())),
-        _ => Err("a query parameter must be null, a bool, an int, a float or a string".into()),
+    // SAFETY: Caller guarantees `value` is a live JSON `Header`.
+    unsafe {
+        match kind_of(value) {
+            NULL => Ok(None),
+            BOOL => Ok(Some(if bool_of(value) {
+                b"true".to_vec()
+            } else {
+                b"false".to_vec()
+            })),
+            INT => Ok(Some(int_of(value).to_string().into_bytes())),
+            FLOAT => Ok(Some(float_of(value).to_string().into_bytes())),
+            STR => Ok(Some(bytes(string_of(value)).to_vec())),
+            _ => Err("a query parameter must be null, a bool, an int, a float or a string".into()),
+        }
     }
 }
 
@@ -605,66 +675,75 @@ fn affected(tag: &str) -> i64 {
 
 unsafe fn cell(oid: u32, value: Option<&[u8]>) -> *mut Header {
     let raw = match value {
-        None => return make_null(),
+        None => return unsafe { make_null() },
         Some(raw) => raw,
     };
     let text = match std::str::from_utf8(raw) {
         Ok(text) => text,
-        Err(_) => return make_string(from_bytes(raw)),
+        Err(_) => return unsafe { make_string(from_bytes(raw)) },
     };
-    match oid {
-        16 => make_bool(text == "t" || text == "true"),
-        20 | 21 | 23 | 26 => match text.parse::<i64>() {
-            Ok(n) => make_int(n),
-            Err(_) => make_string(from_bytes(raw)),
-        },
-        700 | 701 => match text.parse::<f64>() {
-            Ok(n) => make_float(n),
-            Err(_) => make_string(from_bytes(raw)),
-        },
-        _ => make_string(from_bytes(raw)),
+    // SAFETY: `make_*` and `from_bytes` allocate fresh owned JSON/string objects.
+    unsafe {
+        match oid {
+            16 => make_bool(text == "t" || text == "true"),
+            20 | 21 | 23 | 26 => match text.parse::<i64>() {
+                Ok(n) => make_int(n),
+                Err(_) => make_string(from_bytes(raw)),
+            },
+            700 | 701 => match text.parse::<f64>() {
+                Ok(n) => make_float(n),
+                Err(_) => make_string(from_bytes(raw)),
+            },
+            _ => make_string(from_bytes(raw)),
+        }
     }
 }
 
 unsafe fn set(map: *mut Header, key: &str, value: *mut Header) {
-    let key = from_bytes(key.as_bytes());
-    kode_map_set_owned(map, key, value as i64);
+    // SAFETY: Caller guarantees `map` is a live `MAP` and `value` is an owned JSON object.
+    unsafe {
+        let key = from_bytes(key.as_bytes());
+        kode_map_set_owned(map, key, value as i64);
+    }
 }
 
 /// Build the JSON object a `pg.exec` or `pg.query` call returns.
 unsafe fn outcome_json(out: &Outcome) -> *mut Header {
-    let result = kode_map_new(1);
-    set(
-        result,
-        "command",
-        make_string(from_bytes(out.tag.as_bytes())),
-    );
-
-    let columns = kode_list_new(1);
-    for column in &out.columns {
-        kode_list_push(
-            columns,
-            make_string(from_bytes(column.name.as_bytes())) as i64,
+    // SAFETY: All created maps/lists/strings are fresh owned allocations.
+    unsafe {
+        let result = kode_map_new(1);
+        set(
+            result,
+            "command",
+            make_string(from_bytes(out.tag.as_bytes())),
         );
-    }
-    set(result, "columns", wrap_list(columns));
 
-    let rows = kode_list_new(1);
-    for row in &out.rows {
-        let object = kode_map_new(1);
-        for (column, value) in out.columns.iter().zip(row.iter()) {
-            let key = from_bytes(column.name.as_bytes());
-            kode_map_set_owned(object, key, cell(column.oid, value.as_deref()) as i64);
+        let columns = kode_list_new(1);
+        for column in &out.columns {
+            kode_list_push(
+                columns,
+                make_string(from_bytes(column.name.as_bytes())) as i64,
+            );
         }
-        kode_list_push(rows, wrap_map(object) as i64);
-    }
-    set(result, "rows", wrap_list(rows));
-    set(result, "affected", make_int(affected(&out.tag)));
+        set(result, "columns", wrap_list(columns));
 
-    if let Some(notice) = &out.notice {
-        set(result, "notice", make_string(from_bytes(notice.as_bytes())));
+        let rows = kode_list_new(1);
+        for row in &out.rows {
+            let object = kode_map_new(1);
+            for (column, value) in out.columns.iter().zip(row.iter()) {
+                let key = from_bytes(column.name.as_bytes());
+                kode_map_set_owned(object, key, cell(column.oid, value.as_deref()) as i64);
+            }
+            kode_list_push(rows, wrap_map(object) as i64);
+        }
+        set(result, "rows", wrap_list(rows));
+        set(result, "affected", make_int(affected(&out.tag)));
+
+        if let Some(notice) = &out.notice {
+            set(result, "notice", make_string(from_bytes(notice.as_bytes())));
+        }
+        wrap_map(result)
     }
-    wrap_map(result)
 }
 
 #[cfg(test)]

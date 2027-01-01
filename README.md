@@ -131,7 +131,7 @@ In a 1 vCPU / 1 GiB Docker container ([benchmarks/http/stage2.sh](benchmarks/htt
 
 ## Known limitations
 
-- **Reference counting leaks cycles unless `weak` is used** (no cycle collector).
+- **Reference counting uses `weak` references for cycles** (`KODE_LEAK_CHECK=1` reports strong-cycle hints at single-threaded exit; `KODE_CYCLE_COLLECT=1` enables the opt-in exit-time collector).
 - **Channels carry plain values only** (`int`, `float`, `bool`, `string`, or `Channel<T>`, `E0243`).
 - **TLS servers are thread-per-connection** (~1,024 connection ceiling); plaintext HTTP uses the event loop.
 - **Scalar-only C FFI** (`extern fn`); self-hosted compiler is front-end only (no codegen).
@@ -169,4 +169,4 @@ review process.
 
 [Apache-2.0](LICENSE) · ship [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) when redistributing compiled binaries · see [TRADEMARKS.md](TRADEMARKS.md).
 
-<p align="center"><sub>Kode 0.3.16 · runtime ABI 0006 · made by <a href="https://github.com/ecocee">Ecocee</a></sub></p>
+<p align="center"><sub>Kode 0.3.19 · runtime ABI 0006 · made by <a href="https://github.com/ecocee">Ecocee</a></sub></p>

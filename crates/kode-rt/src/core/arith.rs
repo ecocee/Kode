@@ -98,57 +98,46 @@ pub extern "C" fn kode_int_neg_sat(a: i64) -> i64 {
 }
 
 // checked optional helpers: return boxed pair or null
+fn box_checked_pair(val: i64) -> *mut crate::core::object::Header {
+    // SAFETY: `kode_obj_new_class(2, 0, 0, 0)` allocates 40 + 16 bytes with 2 scalar slots.
+    unsafe {
+        let p = kode_obj_new_class(2, 0, 0, 0);
+        *((p as *mut i64).add(5)) = val;
+        *((p as *mut i64).add(6)) = 1;
+        p
+    }
+}
+
 #[no_mangle]
-pub unsafe extern "C" fn kode_int_add_checked_opt(
-    a: i64,
-    b: i64,
-) -> *mut crate::core::object::Header {
+pub extern "C" fn kode_int_add_checked_opt(a: i64, b: i64) -> *mut crate::core::object::Header {
     if overflow_add(a, b) {
         return std::ptr::null_mut();
     }
-    let p = kode_obj_new_class(2, 0, 0, 0);
-    *((p as *mut i64).add(5)) = a.wrapping_add(b);
-    *((p as *mut i64).add(6)) = 1;
-    p
+    box_checked_pair(a.wrapping_add(b))
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn kode_int_sub_checked_opt(
-    a: i64,
-    b: i64,
-) -> *mut crate::core::object::Header {
+pub extern "C" fn kode_int_sub_checked_opt(a: i64, b: i64) -> *mut crate::core::object::Header {
     if overflow_sub(a, b) {
         return std::ptr::null_mut();
     }
-    let p = kode_obj_new_class(2, 0, 0, 0);
-    *((p as *mut i64).add(5)) = a.wrapping_sub(b);
-    *((p as *mut i64).add(6)) = 1;
-    p
+    box_checked_pair(a.wrapping_sub(b))
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn kode_int_mul_checked_opt(
-    a: i64,
-    b: i64,
-) -> *mut crate::core::object::Header {
+pub extern "C" fn kode_int_mul_checked_opt(a: i64, b: i64) -> *mut crate::core::object::Header {
     if overflow_mul(a, b) {
         return std::ptr::null_mut();
     }
-    let p = kode_obj_new_class(2, 0, 0, 0);
-    *((p as *mut i64).add(5)) = a.wrapping_mul(b);
-    *((p as *mut i64).add(6)) = 1;
-    p
+    box_checked_pair(a.wrapping_mul(b))
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn kode_int_neg_checked_opt(a: i64) -> *mut crate::core::object::Header {
+pub extern "C" fn kode_int_neg_checked_opt(a: i64) -> *mut crate::core::object::Header {
     if overflow_neg(a) {
         return std::ptr::null_mut();
     }
-    let p = kode_obj_new_class(2, 0, 0, 0);
-    *((p as *mut i64).add(5)) = a.wrapping_neg();
-    *((p as *mut i64).add(6)) = 1;
-    p
+    box_checked_pair(a.wrapping_neg())
 }
 
 #[no_mangle]

@@ -459,7 +459,19 @@ fn json_strings(array: &str) -> Vec<String> {
 /// another compiler, another ABI or another target.
 fn verify_runtime(archive: &Path) -> Result<(), String> {
     let bytes = fs::read(archive).map_err(|e| format!("cannot read {}: {e}", archive.display()))?;
-    kode_target::check_layout(&bytes).map_err(|e| format!("{}: {e}", archive.display()))
+    kode_target::check_layout(&bytes).map_err(|e| format!("{}: {e}", archive.display()))?;
+    // Also verify the ABI marker symbol is present in the archive symbol table / bytes.
+    let abi_sym = format!("kode_rt_abi_{}", kode_target::RUNTIME_ABI);
+    if !bytes
+        .windows(abi_sym.len())
+        .any(|w| w == abi_sym.as_bytes())
+    {
+        return Err(format!(
+            "{}: missing ABI marker symbol `{abi_sym}`",
+            archive.display()
+        ));
+    }
+    Ok(())
 }
 
 fn split_archive(lib: &Path, core_lib: &Path, net_lib: &Path) -> Result<(), String> {
