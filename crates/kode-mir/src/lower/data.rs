@@ -2,6 +2,7 @@
 
 use kode_syntax::ast::{Arg, Expr, ExprKind, Stmt};
 
+use kode_sema::types::CFieldKind;
 use kode_sema::Type;
 
 use super::{default_operand, mir_ty, Lowerer, V};
@@ -1084,7 +1085,36 @@ impl<'a> Lowerer<'a> {
                 }
             }
         }
-        let Type::Class(cn) = strip_opt(self.expr_type(obj)) else {
+        let obj_ty = strip_opt(self.expr_type(obj));
+        if let Type::CStruct(cname) = obj_ty {
+            let si = self.checked.cstruct_index[cname];
+            let info = &self.checked.cstructs[si];
+            let fi = info.fields.iter().position(|(f, _)| f == name).unwrap();
+            let kind = info.fields[fi].1;
+            let ov = self.expr(obj);
+            let result_ty = match kind {
+                CFieldKind::I8
+                | CFieldKind::U8
+                | CFieldKind::I16
+                | CFieldKind::U16
+                | CFieldKind::I32
+                | CFieldKind::U32
+                | CFieldKind::I64
+                | CFieldKind::U64 => Type::Int,
+                CFieldKind::Bool => Type::Bool,
+                CFieldKind::F32 | CFieldKind::F64 => Type::Float,
+                CFieldKind::Ptr => Type::Ptr,
+                CFieldKind::CStruct(i) => Type::CStruct(self.checked.cstructs[i].name.clone()),
+            };
+            let dst = self.new_temp(self.mty(&result_ty));
+            self.emit(Inst::Assign {
+                dst,
+                rv: Rvalue::CField(si, fi, ov.op.clone()),
+            });
+            self.release_if_owned(ov);
+            return V::val(Operand::Local(dst));
+        }
+        let Type::Class(cn) = obj_ty else {
             unreachable!("checked: a class value")
         };
         let class = &self.checked.classes[self.checked.class_index[cn]];
@@ -1626,6 +1656,28 @@ impl<'a> Lowerer<'a> {
             });
         }
         p
+    }
+
+    pub(crate) fn construct_cstruct(&mut self, e: &Expr, si: usize, args: &[Arg]) -> V {
+        let checked = self.checked;
+        let info = &checked.cstructs[si];
+        let fields = info.fields.clone();
+        let slots = checked.call_args[&e.id].clone();
+        let mut ops: Vec<Operand> = Vec::new();
+        for (i, _) in fields.iter().enumerate() {
+            let ai = slots[i].expect("the type checker made sure every field is given");
+            let arg = &args[ai].value;
+            let v = self.expr(arg);
+            ops.push(v.op);
+            // C struct fields are not reference-counted Kode values.
+        }
+        let ty = Ty::CStruct(si);
+        let dst = self.new_temp(ty);
+        self.emit(Inst::Assign {
+            dst,
+            rv: Rvalue::CStruct(si, ops),
+        });
+        V::val(Operand::Local(dst))
     }
 
     pub(crate) fn construct(&mut self, e: &Expr, ci: usize, args: &[Arg]) -> V {

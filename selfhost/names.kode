@@ -44,6 +44,7 @@ pub class Names {
     fns: [string] = []
     consts: [string] = []
     classes: [string] = []
+    cstructs: [string] = []
     enums: [string] = []
     interfaces: [string] = []
     /// The classes with type parameters: a bare `Box` is not a type (`E0423`).
@@ -62,7 +63,7 @@ pub class Names {
 
 /// Is `name` a declared type: a class, an enum or an interface?
 pub fn is_type_name(names: Names, name: string) -> bool {
-    if names.classes.contains(name) or names.enums.contains(name) {
+    if names.classes.contains(name) or names.enums.contains(name) or names.cstructs.contains(name) {
         return true
     }
     return names.interfaces.contains(name)
@@ -153,6 +154,8 @@ pub fn collect(ast: Ast, names: Names, builtins: Builtins, diags: [Diag]) {
             declare_fn(ast, names, builtins, diags, id)
         } else if kind == "ExternFn" {
             declare_extern(ast, names, builtins, diags, id)
+        } else if kind == "ExternStruct" {
+            declare_extern_struct(ast, names, diags, id)
         } else if kind == "Const" {
             declare_const(ast, names, diags, id)
         } else if kind == "Class" {
@@ -198,7 +201,7 @@ fn declare_fn(ast: Ast, names: Names, builtins: Builtins, diags: [Diag], id: int
 }
 
 /// `extern fn name(a: int) -> int`: the name joins the namespace, and its
-/// signature may only use the scalar C ABI types (E0427, E0428).
+/// signature may only use the C ABI types (E0427, E0428; ADR 0076).
 fn declare_extern(ast: Ast, names: Names, builtins: Builtins, diags: [Diag], id: int) {
     name = ast.attr_text(id, "name")
     if name.starts_with("kode_") {
@@ -217,18 +220,18 @@ fn declare_extern(ast: Ast, names: Names, builtins: Builtins, diags: [Diag], id:
         if kind == "Param" {
             for ty in ast.nodes[kid].kids {
                 if is_type_node(ast.nodes[ty].kind) {
-                    if not extern_scalar(ast, ty) {
+                    if not extern_param(ast, names, ty) {
                         param = ast.attr_text(kid, "name")
-                        message = "the extern parameter `${param}` must be int, float or bool"
-                        diag_help(ast, diags, "E0427", message, ty, "strings, lists, classes and optionals have no C ABI mapping in this slice")
+                        message = "the extern parameter `${param}` must be int, float, bool, string, ptr or a callback of those"
+                        diag_help(ast, diags, "E0427", message, ty, "lists, maps, classes and optionals have no C ABI mapping; a callback can only take scalars or ptr")
                         ok = false
                     }
                 }
             }
         } else if is_type_node(kind) {
-            if not extern_scalar(ast, kid) {
-                message = "the extern function `${name}` must return int, float, bool or nothing"
-                diag_help(ast, diags, "E0427", message, kid, "strings, lists, classes and optionals have no C ABI mapping in this slice")
+            if not extern_scalar(ast, names, kid) {
+                message = "the extern function `${name}` must return int, float, bool, ptr or nothing"
+                diag_help(ast, diags, "E0427", message, kid, "returning string, a list, a map, a class, an optional or a callback has no ownership rule yet")
                 ok = false
             }
         }
@@ -240,12 +243,68 @@ fn declare_extern(ast: Ast, names: Names, builtins: Builtins, diags: [Diag], id:
     }
 }
 
-fn extern_scalar(ast: Ast, id: int) -> bool {
+fn declare_extern_struct(ast: Ast, names: Names, diags: [Diag], id: int) {
+    name = ast.attr_text(id, "name")
+    if names.decls.contains(name) {
+        message = "the name `${name}` is defined twice"
+        diag_at(ast, diags, "E0301", message, id, "name_span", "")
+        return
+    }
+    add_decl(names, name)
+    names.cstructs.add(name)
+}
+
+fn extern_scalar(ast: Ast, names: Names, id: int) -> bool {
     if ast.nodes[id].kind != "TypeName" {
         return false
     }
     name = ast.attr_text(id, "name")
-    return name == "int" or name == "float" or name == "bool"
+    if name == "int" or name == "float" or name == "bool" or name == "ptr" {
+        return true
+    }
+    return names.cstructs.contains(name)
+}
+
+/// A C callback parameter: scalar or ptr parameters and a scalar, ptr or unit result.
+fn extern_callback(ast: Ast, names: Names, id: int) -> bool {
+    if ast.nodes[id].kind != "TypeFn" {
+        return false
+    }
+    kids: [int] = []
+    for kid in ast.nodes[id].kids {
+        if is_type_node(ast.nodes[kid].kind) {
+            kids.add(kid)
+        }
+    }
+    if kids.len() == 0 {
+        return false
+    }
+    last = kids.len() - 1
+    ret = kids[last]
+    if not (ast.nodes[ret].kind == "TypeName" and ast.attr_text(ret, "name") == "nothing") {
+        if not extern_scalar(ast, names, ret) {
+            return false
+        }
+    }
+    i = 0
+    while i < last {
+        if not extern_scalar(ast, names, kids[i]) {
+            return false
+        }
+        i += 1
+    }
+    return true
+}
+
+/// A parameter an `extern fn` can take: scalar, ptr, string or callback.
+fn extern_param(ast: Ast, names: Names, id: int) -> bool {
+    if ast.nodes[id].kind == "TypeName" and ast.attr_text(id, "name") == "string" {
+        return true
+    }
+    if ast.nodes[id].kind == "TypeFn" {
+        return extern_callback(ast, names, id)
+    }
+    return extern_scalar(ast, names, id)
 }
 
 fn declare_params(ast: Ast, diags: [Diag], id: int) {

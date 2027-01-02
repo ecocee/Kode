@@ -214,7 +214,7 @@ fn fixed_width(name: string) -> bool {
 
 /// The oracle's list of types, which every "unknown type" hint repeats.
 fn available_types() -> string {
-    return "The types are int, float, bool, string, bytes, your classes, interfaces " +
+    return "The types are int, float, bool, string, bytes, ptr, your classes, interfaces " +
         "and enums, [T] for a list, {string: T} for a map, T? for an optional, " +
         "Task<T>, Channel<T> and fn(T) -> U"
 }

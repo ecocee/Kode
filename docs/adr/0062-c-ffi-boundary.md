@@ -1,6 +1,6 @@
 # 0062 — C FFI boundary (`extern fn`)
 
-Status: accepted
+Status: accepted; extended by ADR 0076 (`ptr`, string parameters, named callbacks)
 Date: 2026-12-17.
 
 ## Context

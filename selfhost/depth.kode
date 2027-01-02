@@ -78,6 +78,14 @@ fn push_item(ast: Ast, spots: [Spot], id: int) {
         push_fn(ast, spots, id)
         return
     }
+    if kind == "ExternStruct" {
+        for kid in ast.nodes[id].kids {
+            if ast.nodes[kid].kind == "Field" {
+                push_field(ast, spots, kid)
+            }
+        }
+        return
+    }
     if kind == "Class" {
         for kid in ast.nodes[id].kids {
             member = ast.nodes[kid].kind

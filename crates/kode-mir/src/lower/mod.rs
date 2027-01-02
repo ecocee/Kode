@@ -120,8 +120,12 @@ pub fn lower_with_debug_asserts(
         .values()
         .map(|e| ExternSig {
             name: e.name.clone(),
-            params: e.params.iter().map(|(_, t)| mir_ty(checked, t)).collect(),
-            ret: mir_ty(checked, &e.ret),
+            params: e
+                .params
+                .iter()
+                .map(|(_, t)| extern_mir_ty(checked, t))
+                .collect(),
+            ret: extern_mir_ty(checked, &e.ret),
         })
         .collect();
     externs.sort_by(|a, b| a.name.cmp(&b.name));
@@ -134,6 +138,21 @@ pub fn lower_with_debug_asserts(
         fnvals,
         std_sigs: strings.std_sigs,
         externs,
+        cstructs: checked
+            .cstructs
+            .iter()
+            .map(|s| CStructDef {
+                name: s.name.clone(),
+                fields: s
+                    .fields
+                    .iter()
+                    .map(|(name, kind)| CFieldDef {
+                        name: name.clone(),
+                        kind: *kind,
+                    })
+                    .collect(),
+            })
+            .collect(),
     }
 }
 
@@ -536,11 +555,22 @@ pub(crate) fn mir_ty(checked: &Checked, t: &Type) -> Ty {
             Some(&ei) if checked.enums[ei].has_payloads() => Ty::Ref,
             _ => Ty::Int,
         },
-        Type::Int => Ty::Int,
+        Type::Int | Type::Ptr => Ty::Int,
         Type::Float => Ty::Float,
         Type::Bool => Ty::Bool,
         Type::Unit => Ty::Unit,
+        Type::CStruct(n) => Ty::CStruct(checked.cstruct_index[n]),
         _ => Ty::Ref,
+    }
+}
+
+/// The MIR type of an `extern fn` parameter or result: C callbacks travel as a
+/// plain code pointer (`Ty::Int`), not as a closure object (ADR 0076).
+fn extern_mir_ty(checked: &Checked, t: &Type) -> Ty {
+    match t {
+        Type::Ptr | Type::Fn(..) => Ty::Int,
+        Type::CStruct(_) => mir_ty(checked, t),
+        _ => mir_ty(checked, t),
     }
 }
 
@@ -1028,7 +1058,7 @@ impl<'a> Lowerer<'a> {
             .skip(self.param_count)
             .map(|(i, l)| Inst::Assign {
                 dst: i,
-                rv: Rvalue::Use(default_operand(l.ty)),
+                rv: default_rvalue(l.ty, self.checked),
             })
             .collect();
         let n_inits = inits.len();
@@ -1053,5 +1083,37 @@ pub(crate) fn default_operand(t: Ty) -> Operand {
         Ty::Float => Operand::Float(0.0),
         Ty::Bool => Operand::Bool(false),
         Ty::Ref => Operand::NullRef,
+        Ty::CStruct(_) => Operand::NullRef,
+    }
+}
+
+pub(crate) fn cfield_mir_ty(kind: CFieldKind) -> Ty {
+    match kind {
+        CFieldKind::I8
+        | CFieldKind::U8
+        | CFieldKind::I16
+        | CFieldKind::U16
+        | CFieldKind::I32
+        | CFieldKind::U32
+        | CFieldKind::I64
+        | CFieldKind::U64 => Ty::Int,
+        CFieldKind::Bool => Ty::Bool,
+        CFieldKind::F32 | CFieldKind::F64 => Ty::Float,
+        CFieldKind::Ptr => Ty::Int,
+        CFieldKind::CStruct(i) => Ty::CStruct(i),
+    }
+}
+
+pub(crate) fn default_rvalue(t: Ty, checked: &Checked) -> Rvalue {
+    match t {
+        Ty::CStruct(si) => Rvalue::CStruct(
+            si,
+            checked.cstructs[si]
+                .fields
+                .iter()
+                .map(|f| default_operand(cfield_mir_ty(f.1)))
+                .collect(),
+        ),
+        _ => Rvalue::Use(default_operand(t)),
     }
 }

@@ -45,6 +45,9 @@ pub class Decls {
         if kind == TokenKind.Ident and c.text_of(c.at) == "extern" and c.peek_at(1) == TokenKind.Fn {
             return extern_decl(is_pub)
         }
+        if kind == TokenKind.Ident and c.text_of(c.at) == "extern" and c.peek_at(1) == TokenKind.Ident and c.at + 1 < c.tokens.len() and c.text_of(c.at + 1) == "struct" {
+            return extern_struct_decl(is_pub)
+        }
         if kind == TokenKind.Fn {
             return fn_decl(c.at, is_pub, "Fn")
         }
@@ -142,6 +145,82 @@ pub class Decls {
             if ret >= 0 {
                 ast.kid(id, ret)
             }
+        }
+        return id
+    }
+
+    /// `extern struct Name { field: u8 }`: a C struct layout with no methods.
+    fn extern_struct_decl(is_pub: bool) -> int {
+        ext_at = c.at
+        c.advance()
+        c.advance()
+        if c.peek() != TokenKind.Ident {
+            c.fail(
+                "E0110",
+                "expected a struct name, found ${c.describe(c.at)}",
+                c.token_start(c.at),
+                c.token_end(c.at),
+                "",
+            )
+            c.recover_line()
+            return -1
+        }
+        name_at = c.at
+        c.advance()
+        id = ast.add("ExternStruct")
+        ast.text(id, "name", c.text_of(name_at))
+        ast.span(id, "name_span", c.token_start(name_at), c.token_end(name_at))
+        ast.flag(id, "pub", is_pub)
+        ast.span(id, "span", c.token_start(ext_at), c.token_end(name_at))
+        if c.peek() != TokenKind.LBrace {
+            c.fail(
+                "E0102",
+                "expected `{` to open the struct body",
+                c.token_start(c.at),
+                c.token_end(c.at),
+                "write `extern struct Name { field: u8 }`",
+            )
+            return id
+        }
+        c.advance()
+        c.skip_newlines()
+        while c.peek() != TokenKind.RBrace and not c.done() {
+            if c.peek() == TokenKind.Ident and c.peek_at(1) == TokenKind.Colon {
+                name_at = c.at
+                c.advance()
+                c.advance()
+                f = ast.add("Field")
+                ast.text(f, "name", c.text_of(name_at))
+                ast.span(f, "name_span", c.token_start(name_at), c.token_end(name_at))
+                ast.kid(id, f)
+                ty = ty().type_ann()
+                if ty >= 0 {
+                    ast.kid(f, ty)
+                }
+                c.end_statement()
+            } else {
+                c.fail(
+                    "E0114",
+                    "expected a field, found ${c.describe(c.at)}",
+                    c.token_start(c.at),
+                    c.token_end(c.at),
+                    "fields look like `r: u8`",
+                )
+                c.recover_line()
+                return id
+            }
+            c.skip_newlines()
+        }
+        if c.peek() == TokenKind.RBrace {
+            c.advance()
+        } else {
+            c.fail(
+                "E0106",
+                "this struct is never closed",
+                c.token_start(ext_at),
+                c.token_end(ext_at),
+                "add a matching `}`",
+            )
         }
         return id
     }

@@ -294,3 +294,23 @@ int64_t kode_str_len(int64_t ptr) {
     return chars;
 }
 
+int64_t kode_str_cstr(int64_t ptr) {
+    const KodeStr *s = (const KodeStr *)(uintptr_t)ptr;
+    size_t len = s ? (size_t)s->len : 0;
+    char *p = (char *)malloc(len + 1);
+    if (!p) {
+        fatal_msg("kode: error: out of memory while copying a string for C");
+    }
+    if (len > 0) {
+        memcpy(p, s->bytes, len);
+    }
+    p[len] = '\0';
+    return (int64_t)(uintptr_t)p;
+}
+
+void kode_cstr_free(int64_t ptr) {
+    if (ptr != 0) {
+        free((void *)(uintptr_t)ptr);
+    }
+}
+

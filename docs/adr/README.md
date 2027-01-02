@@ -94,3 +94,4 @@ the tests instead of repeating them.
 | 0073 | Incremental checking and compilation caches |
 | 0074 | Optional scalars in maps |
 | 0075 | Seeded property testing (`std/prop`), `debug_assert`, and workflow tooling |
+| 0076 | C FFI pointers, string parameters and named callbacks |

@@ -2,6 +2,7 @@
 
 use crate::core::error::fatal;
 use crate::core::object::{alloc_object, free_object, Header, STR};
+use std::alloc::{alloc, dealloc, Layout};
 
 const HEADER: usize = 24;
 
@@ -132,6 +133,51 @@ pub unsafe extern "C" fn kode_str_eq(a: *const Header, b: *const Header) -> i64 
 pub unsafe extern "C" fn kode_str_len(a: *const Header) -> i64 {
     // SAFETY: caller guarantees `a` is a valid UTF-8 Kode string.
     unsafe { std::str::from_utf8_unchecked(bytes(a)).chars().count() as i64 }
+}
+
+/// A temporary NUL-terminated copy of a Kode string for an `extern fn` call.
+/// The caller must free it with `kode_cstr_free` (ADR 0076).
+///
+/// # Safety
+/// `a` must be a valid string.
+#[no_mangle]
+pub unsafe extern "C" fn kode_str_cstr(a: *const Header) -> i64 {
+    // SAFETY: caller guarantees `a` is valid; we allocate `len + 1` writable bytes
+    // (plus a leading size word so `kode_cstr_free` can reconstruct the layout).
+    unsafe {
+        let b = bytes(a);
+        let total = b.len() + 1 + std::mem::size_of::<usize>();
+        let layout = Layout::from_size_align(total, std::mem::align_of::<usize>())
+            .unwrap_or_else(|_| Layout::new::<usize>());
+        let base = alloc(layout);
+        if base.is_null() {
+            fatal("out of memory while copying a string for C");
+        }
+        *(base as *mut usize) = total;
+        let p = base.add(std::mem::size_of::<usize>());
+        std::ptr::copy_nonoverlapping(b.as_ptr(), p, b.len());
+        *p.add(b.len()) = 0;
+        p as i64
+    }
+}
+
+/// Free a C string made by `kode_str_cstr`.
+///
+/// # Safety
+/// `p` must be 0 or a pointer returned by `kode_str_cstr` that has not been freed.
+#[no_mangle]
+pub unsafe extern "C" fn kode_cstr_free(p: i64) {
+    // SAFETY: caller guarantees `p` is a live allocation from `kode_str_cstr` or null.
+    unsafe {
+        if p != 0 {
+            let data = p as *mut u8;
+            let base = data.sub(std::mem::size_of::<usize>());
+            let total = *(base as *const usize);
+            let layout = Layout::from_size_align(total, std::mem::align_of::<usize>())
+                .unwrap_or_else(|_| Layout::new::<usize>());
+            dealloc(base, layout);
+        }
+    }
 }
 
 #[no_mangle]

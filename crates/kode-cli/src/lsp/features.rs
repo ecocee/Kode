@@ -331,6 +331,7 @@ pub fn symbols(text: &str) -> Json {
         match item {
             Item::Fn(d) => out.push(symbol(&d.name, 12, d.name_span, text, Vec::new())),
             Item::ExternFn(e) => out.push(symbol(&e.name, 12, e.name_span, text, Vec::new())),
+            Item::ExternStruct(e) => out.push(symbol(&e.name, 12, e.name_span, text, Vec::new())),
             Item::Test(t) => out.push(symbol(
                 &format!("test \"{}\"", t.name),
                 12,

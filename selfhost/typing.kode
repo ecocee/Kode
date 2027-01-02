@@ -61,7 +61,7 @@ pub fn type_inner(t: Type) -> Type {
 /// `type_named`, which `annotations.kode` builds because only it knows what is
 /// declared.
 pub fn type_of_name(name: string) -> Type {
-    if name == "int" or name == "float" or name == "bool" or name == "string" or name == "bytes" {
+    if name == "int" or name == "float" or name == "bool" or name == "string" or name == "bytes" or name == "ptr" {
         return type_prim(name)
     }
     return type_any()
@@ -83,6 +83,9 @@ pub fn type_article(t: Type) -> string {
     }
     if t.kind == "bytes" {
         return "a bytes buffer"
+    }
+    if t.kind == "ptr" {
+        return "a ptr"
     }
     if t.kind == "unit" {
         return "nothing"
@@ -140,7 +143,7 @@ pub fn type_assignable(got: Type, to: Type) -> bool {
     // `none` fits only where an optional is expected, which is what makes
     // `[1, none]` an `E0213` while `x: int? = none` is fine.
     if got.kind == "none" {
-        return to.kind == "opt" or to.kind == "none" or to.kind == "any"
+        return to.kind == "opt" or to.kind == "none" or to.kind == "any" or to.kind == "ptr"
     }
     // An optional fits an optional when what it wraps fits: `int?` is assignable to
     // `int?`, which is not the same question as `int` fitting `int?`.

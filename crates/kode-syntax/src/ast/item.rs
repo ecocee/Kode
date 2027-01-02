@@ -14,6 +14,8 @@ pub enum Item {
     Fn(FnDecl),
     /// `extern fn puts(s: int) -> int`: a C function, called through the C ABI.
     ExternFn(ExternFnDecl),
+    /// `extern struct Color { r: u8 }`: a C struct passed by value.
+    ExternStruct(ExternStructDecl),
     Const(ConstDecl),
     Class(ClassDecl),
     Interface(InterfaceDecl),
@@ -53,6 +55,15 @@ pub struct ExternFnDecl {
     pub is_pub: bool,
     pub params: Vec<Param>,
     pub ret: Option<TypeAnn>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone)]
+pub struct ExternStructDecl {
+    pub name: String,
+    pub name_span: Span,
+    pub is_pub: bool,
+    pub fields: Vec<FieldDecl>,
     pub span: Span,
 }
 

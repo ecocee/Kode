@@ -5,6 +5,11 @@ language: a patch release fixes bugs, a minor release may add syntax.
 
 ## Unreleased
 
+### Added
+
+- **C FFI structs by value.** `extern struct` declares a C struct layout; `extern fn` can now take and return structs by value, with generated C wrappers matching clang's ABI (ADR 0077). `extern struct` is parsed, checked, lowered, and supported by the self-hosted compiler.
+
+
 ## 0.3.19 — 2027-01-01
 
 ### Fixed

@@ -4,6 +4,10 @@ pub enum Type {
     Float,
     Bool,
     Str,
+    /// An opaque C pointer (ADR 0076). It is not reference counted.
+    Ptr,
+    /// A C struct passed by value (ADR 0077).
+    CStruct(String),
     /// `bytes(n)`: a buffer of `n` bytes (ADR 0043).
     Bytes,
     /// `StringBuilder()`: a growable buffer for building text (ADR 0044).
@@ -36,12 +40,13 @@ impl Type {
             Type::Float => "float".into(),
             Type::Bool => "bool".into(),
             Type::Str => "string".into(),
+            Type::Ptr => "ptr".into(),
             Type::Bytes => "bytes".into(),
             Type::Builder => "StringBuilder".into(),
             Type::Unit => "nothing".into(),
             Type::List(t) => format!("[{}]", t.name()),
             Type::Map(t) => format!("{{string: {}}}", t.name()),
-            Type::Class(n) | Type::Interface(n) | Type::Enum(n) => n.clone(),
+            Type::Class(n) | Type::Interface(n) | Type::Enum(n) | Type::CStruct(n) => n.clone(),
             Type::Opt(t) => format!("{}?", t.name()),
             Type::NoneT => "none".into(),
             Type::Task(t) => format!("Task<{}>", t.name()),
@@ -60,6 +65,7 @@ impl Type {
             Type::Float => "a float".into(),
             Type::Bool => "a bool".into(),
             Type::Str => "a string".into(),
+            Type::Ptr => "a ptr".into(),
             Type::Bytes => "a bytes buffer".into(),
             Type::Builder => "a StringBuilder".into(),
             Type::Unit => "nothing".into(),
@@ -108,6 +114,7 @@ impl Type {
             "float" => Some(Type::Float),
             "bool" => Some(Type::Bool),
             "string" => Some(Type::Str),
+            "ptr" => Some(Type::Ptr),
             "bytes" => Some(Type::Bytes),
             "StringBuilder" => Some(Type::Builder),
             _ => None,
@@ -161,7 +168,13 @@ pub fn ann_type(ann: &kode_syntax::ast::TypeAnn, checked: &crate::Checked) -> Op
                     .get(n)
                     .map(|_| Type::Interface(n.clone()))
             })
-            .or_else(|| checked.enum_index.get(n).map(|_| Type::Enum(n.clone()))),
+            .or_else(|| checked.enum_index.get(n).map(|_| Type::Enum(n.clone())))
+            .or_else(|| {
+                checked
+                    .cstruct_index
+                    .get(n)
+                    .map(|_| Type::CStruct(n.clone()))
+            }),
         // `Box<int>` is syntax only until instantiation lands (ADR 0040).
         TypeAnnKind::Generic(_, _) => None,
         TypeAnnKind::List(i) => Some(Type::List(Box::new(ann_type(i, checked)?))),
@@ -190,7 +203,7 @@ pub fn assignable(from: &Type, to: &Type) -> bool {
         return true;
     }
     match (from, to) {
-        (Type::NoneT, Type::Opt(_)) => true,
+        (Type::NoneT, Type::Opt(_)) | (Type::NoneT, Type::Ptr) => true,
         (Type::List(a), Type::List(b)) | (Type::Map(a), Type::Map(b))
             if {
                 **a == Type::NoneT || (crate::types::is_opt_scalar(b).is_some() && assignable(a, b))
@@ -203,4 +216,23 @@ pub fn assignable(from: &Type, to: &Type) -> bool {
         (_, Type::Opt(inner)) => assignable(from, inner),
         _ => false,
     }
+}
+
+/// The C-side shape of one field of an `extern struct`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CFieldKind {
+    I8,
+    U8,
+    I16,
+    U16,
+    I32,
+    U32,
+    I64,
+    U64,
+    F32,
+    F64,
+    Bool,
+    Ptr,
+    /// Index into `Checked::cstructs`.
+    CStruct(usize),
 }

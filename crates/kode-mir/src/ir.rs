@@ -6,6 +6,22 @@ pub enum Ty {
     /// Pointer to a reference-counted heap object (string, list, map, class instance).
     Ref,
     Unit,
+    /// A C struct passed by value (ADR 0077).
+    CStruct(usize),
+}
+
+pub use kode_sema::types::CFieldKind;
+
+#[derive(Clone, Debug)]
+pub struct CFieldDef {
+    pub name: String,
+    pub kind: CFieldKind,
+}
+
+#[derive(Clone, Debug)]
+pub struct CStructDef {
+    pub name: String,
+    pub fields: Vec<CFieldDef>,
 }
 
 pub type LocalId = usize;
@@ -85,6 +101,10 @@ pub enum Rvalue {
     Cast(CastKind, Operand),
     /// `cond ? a : b` without a branch.
     Select(Operand, Operand, Operand),
+    /// Build a C struct value from its fields (ADR 0077).
+    CStruct(usize, Vec<Operand>),
+    /// Read one field from a C struct value.
+    CField(usize, usize, Operand),
 }
 
 /// Functions provided by the runtime library (`kode-rt`).
@@ -111,6 +131,10 @@ pub enum RtFn {
     /// The text of a list or map; the second argument is a type descriptor.
     Repr,
     StrLen,
+    /// A temporary NUL-terminated C copy of a string for an `extern fn` call.
+    StrCstr,
+    /// Free a copy made by `StrCstr` after the C call.
+    CstrFree,
     ListNew,
     ListPush,
     ListGet,
@@ -303,6 +327,8 @@ pub struct MirProgram {
     pub std_sigs: Vec<StdSig>,
     /// C symbols declared with `extern fn`, sorted by name for deterministic IR.
     pub externs: Vec<ExternSig>,
+    /// C structs declared with `extern struct`, in declaration order.
+    pub cstructs: Vec<CStructDef>,
 }
 
 impl MirFunc {
@@ -357,6 +383,8 @@ impl RtFn {
             | Self::FloatToStr
             | Self::BoolToStr
             | Self::StrLen
+            | Self::StrCstr
+            | Self::CstrFree
             | Self::ListNew
             | Self::ListLen
             | Self::BytesNew
@@ -425,6 +453,7 @@ impl RtFn {
                 | Self::ErrStr
                 | Self::ErrSep
                 | Self::ErrNl
+                | Self::CstrFree
                 | Self::ListPush
                 | Self::ListSet
                 | Self::BytesSet

@@ -18,11 +18,14 @@ const I64: &str = "i64";
 const F64: &str = "double";
 const I8: &str = "i8";
 
-fn ty(t: Ty) -> &'static str {
-    match t {
-        Ty::Int | Ty::Ref | Ty::Unit => I64,
-        Ty::Float => F64,
-        Ty::Bool => I8,
+impl<'a> Emitter<'a> {
+    fn ty(&self, t: Ty) -> String {
+        match t {
+            Ty::Int | Ty::Ref | Ty::Unit => I64.to_string(),
+            Ty::Float => F64.to_string(),
+            Ty::Bool => I8.to_string(),
+            Ty::CStruct(i) => format!("%struct.{}", self.p.cstructs[i].name),
+        }
     }
 }
 
@@ -58,6 +61,8 @@ const RT: &[(RtFn, &str, &[&str], Option<&str>)] = &[
     (RtFn::BoolToStr, "kode_bool_to_str", &[I64], Some(I64)),
     (RtFn::Repr, "kode_repr", &[I64, I64], Some(I64)),
     (RtFn::StrLen, "kode_str_len", &[I64], Some(I64)),
+    (RtFn::StrCstr, "kode_str_cstr", &[I64], Some(I64)),
+    (RtFn::CstrFree, "kode_cstr_free", &[I64], None),
     (RtFn::ListNew, "kode_list_new", &[I64], Some(I64)),
     (RtFn::ListPush, "kode_list_push", &[I64, I64], None),
     (RtFn::ListGet, "kode_list_get", &[I64, I64, I64], Some(I64)),
@@ -510,6 +515,12 @@ fn used_refs(program: &MirProgram, f: &MirFunc) -> UnitRefs {
                 each(b, out);
                 each(c, out);
             }
+            Rvalue::CStruct(_, ops) => {
+                for o in ops {
+                    each(o, out);
+                }
+            }
+            Rvalue::CField(_, _, a) => each(a, out),
         }
     }
     for b in &f.blocks {
@@ -620,6 +631,7 @@ impl<'a> Emitter<'a> {
     fn module(&mut self) -> Result<(), String> {
         self.header();
         self.strings();
+        self.struct_types();
         self.declarations();
 
         for (i, f) in self.p.funcs.iter().enumerate() {
@@ -905,11 +917,15 @@ impl<'a> Emitter<'a> {
     }
 
     fn emit_decl(&mut self, f: &MirFunc, sym: &str) {
-        let ps: Vec<String> = f.param_tys().iter().map(|t| ty(*t).to_string()).collect();
+        let ps: Vec<String> = f
+            .param_tys()
+            .iter()
+            .map(|t| self.ty(*t).to_string())
+            .collect();
         let r = if f.ret == Ty::Unit {
             "void".to_string()
         } else {
-            ty(f.ret).to_string()
+            self.ty(f.ret).to_string()
         };
         let _ = writeln!(self.out, "declare {r} @\"{sym}\"({})", ps.join(", "));
     }
@@ -922,6 +938,143 @@ impl<'a> Emitter<'a> {
         let _ = writeln!(self.out, "  call void @kode_rt_finish()");
         let _ = writeln!(self.out, "  ret i32 0");
         let _ = writeln!(self.out, "}}");
+    }
+
+    fn struct_types(&mut self) {
+        let n = self.p.cstructs.len();
+        let mut emitted = vec![false; n];
+        let mut changed = true;
+        while emitted.iter().any(|x| !*x) && changed {
+            changed = false;
+            for i in 0..n {
+                if emitted[i] {
+                    continue;
+                }
+                let ready = self.p.cstructs[i].fields.iter().all(|f| match f.kind {
+                    CFieldKind::CStruct(j) => emitted[j],
+                    _ => true,
+                });
+                if !ready {
+                    continue;
+                }
+                let fields: Vec<String> = self.p.cstructs[i]
+                    .fields
+                    .iter()
+                    .map(|f| self.cfield_llvm_type(f.kind))
+                    .collect();
+                let _ = writeln!(
+                    self.out,
+                    "%struct.{} = type {{ {} }}",
+                    self.p.cstructs[i].name,
+                    fields.join(", ")
+                );
+                emitted[i] = true;
+                changed = true;
+            }
+        }
+        let _ = writeln!(self.out);
+    }
+
+    fn cfield_llvm_type(&self, kind: CFieldKind) -> String {
+        match kind {
+            CFieldKind::I8 | CFieldKind::U8 | CFieldKind::Bool => I8.to_string(),
+            CFieldKind::I16 | CFieldKind::U16 => "i16".to_string(),
+            CFieldKind::I32 | CFieldKind::U32 => "i32".to_string(),
+            CFieldKind::I64 | CFieldKind::U64 => I64.to_string(),
+            CFieldKind::F32 => "float".to_string(),
+            CFieldKind::F64 => F64.to_string(),
+            CFieldKind::Ptr => "ptr".to_string(),
+            CFieldKind::CStruct(i) => format!("%struct.{}", self.p.cstructs[i].name),
+        }
+    }
+
+    fn convert_to_cfield(&mut self, v: &str, _from: Ty, kind: CFieldKind) -> String {
+        match kind {
+            CFieldKind::I8 | CFieldKind::U8 => {
+                let out = self.tmp();
+                let _ = writeln!(self.out, "  {out} = trunc i64 {v} to i8");
+                out
+            }
+            CFieldKind::I16 | CFieldKind::U16 => {
+                let out = self.tmp();
+                let _ = writeln!(self.out, "  {out} = trunc i64 {v} to i16");
+                out
+            }
+            CFieldKind::I32 | CFieldKind::U32 => {
+                let out = self.tmp();
+                let _ = writeln!(self.out, "  {out} = trunc i64 {v} to i32");
+                out
+            }
+            CFieldKind::I64 | CFieldKind::U64 => v.to_string(),
+            CFieldKind::Bool => v.to_string(),
+            CFieldKind::F32 => {
+                let out = self.tmp();
+                let _ = writeln!(self.out, "  {out} = fptrunc double {v} to float");
+                out
+            }
+            CFieldKind::F64 => v.to_string(),
+            CFieldKind::Ptr => {
+                let out = self.tmp();
+                let _ = writeln!(self.out, "  {out} = inttoptr i64 {v} to ptr");
+                out
+            }
+            CFieldKind::CStruct(_) => {
+                if v == "0" {
+                    "zeroinitializer".to_string()
+                } else {
+                    v.to_string()
+                }
+            }
+        }
+    }
+
+    fn widen_cfield(&mut self, v: &str, kind: CFieldKind) -> String {
+        match kind {
+            CFieldKind::I8 => {
+                let out = self.tmp();
+                let _ = writeln!(self.out, "  {out} = sext i8 {v} to i64");
+                out
+            }
+            CFieldKind::U8 => {
+                let out = self.tmp();
+                let _ = writeln!(self.out, "  {out} = zext i8 {v} to i64");
+                out
+            }
+            CFieldKind::I16 => {
+                let out = self.tmp();
+                let _ = writeln!(self.out, "  {out} = sext i16 {v} to i64");
+                out
+            }
+            CFieldKind::U16 => {
+                let out = self.tmp();
+                let _ = writeln!(self.out, "  {out} = zext i16 {v} to i64");
+                out
+            }
+            CFieldKind::I32 => {
+                let out = self.tmp();
+                let _ = writeln!(self.out, "  {out} = sext i32 {v} to i64");
+                out
+            }
+            CFieldKind::U32 => {
+                let out = self.tmp();
+                let _ = writeln!(self.out, "  {out} = zext i32 {v} to i64");
+                out
+            }
+            CFieldKind::I64 | CFieldKind::U64 => v.to_string(),
+            CFieldKind::Bool => v.to_string(),
+            CFieldKind::F32 => {
+                let out = self.tmp();
+                let _ = writeln!(self.out, "  {out} = fpext float {v} to double");
+                out
+            }
+            CFieldKind::F64 => v.to_string(),
+            CFieldKind::Ptr => {
+                let out = self.tmp();
+                let _ = writeln!(self.out, "  {out} = ptrtoint ptr {v} to i64");
+                out
+            }
+            CFieldKind::CStruct(_) => v.to_string(),
+        }
     }
 
     fn declarations(&mut self) {
@@ -1020,13 +1173,40 @@ impl<'a> Emitter<'a> {
             if !seen.insert(e.name.as_str()) {
                 continue;
             }
-            let ps: Vec<String> = e.params.iter().map(|t| ty(*t).to_string()).collect();
+            let ps: Vec<String> = e.params.iter().map(|t| self.ty(*t).to_string()).collect();
             let r = if e.ret == Ty::Unit {
                 "void".to_string()
             } else {
-                ty(e.ret).to_string()
+                self.ty(e.ret).to_string()
             };
             let _ = writeln!(self.out, "declare {r} @{}({})", e.name, ps.join(", "));
+            // Declare the generated C wrapper for externs that use structs.
+            let has_struct = matches!(e.ret, Ty::CStruct(_))
+                || e.params.iter().any(|t| matches!(t, Ty::CStruct(_)));
+            if has_struct {
+                let mut wps: Vec<String> = Vec::new();
+                if matches!(e.ret, Ty::CStruct(_)) {
+                    wps.push("ptr".to_string());
+                }
+                for t in &e.params {
+                    if matches!(t, Ty::CStruct(_)) {
+                        wps.push("ptr".to_string());
+                    } else {
+                        wps.push(self.ty(*t).to_string());
+                    }
+                }
+                let wr = if matches!(e.ret, Ty::CStruct(_)) || e.ret == Ty::Unit {
+                    "void".to_string()
+                } else {
+                    self.ty(e.ret).to_string()
+                };
+                let _ = writeln!(
+                    self.out,
+                    "declare {wr} @kode_wrap_{}({})",
+                    e.name,
+                    wps.join(", ")
+                );
+            }
         }
         let _ = writeln!(self.out);
     }
@@ -1045,12 +1225,12 @@ impl<'a> Emitter<'a> {
             .param_tys()
             .iter()
             .enumerate()
-            .map(|(i, t)| format!("{} %p{i}", ty(*t)))
+            .map(|(i, t)| format!("{} %p{i}", self.ty(*t)))
             .collect();
         let ret = if f.ret == Ty::Unit {
             "void".to_string()
         } else {
-            ty(f.ret).to_string()
+            self.ty(f.ret).to_string()
         };
         let dbg_scope = if self.debug {
             let id = self.meta();
@@ -1075,11 +1255,15 @@ impl<'a> Emitter<'a> {
         );
         let _ = writeln!(self.out, "entry:");
         for (i, l) in f.locals.iter().enumerate() {
-            let slot = if l.ty == Ty::Unit { I64 } else { ty(l.ty) };
+            let slot = if l.ty == Ty::Unit {
+                I64.to_string()
+            } else {
+                self.ty(l.ty)
+            };
             let _ = writeln!(self.out, "  %l{i} = alloca {slot}, align 8");
         }
         for (i, local) in f.locals.iter().enumerate().take(f.param_count) {
-            let _ = writeln!(self.out, "  store {} %p{i}, ptr %l{i}", ty(local.ty));
+            let _ = writeln!(self.out, "  store {} %p{i}, ptr %l{i}", self.ty(local.ty));
         }
         let _ = writeln!(self.out, "  br label %bb0");
 
@@ -1109,7 +1293,7 @@ impl<'a> Emitter<'a> {
             Operand::Local(i) => {
                 let t = self.f.locals[*i].ty;
                 let v = self.tmp();
-                let _ = writeln!(self.out, "  {v} = load {}, ptr %l{i}", ty(t));
+                let _ = writeln!(self.out, "  {v} = load {}, ptr %l{i}", self.ty(t));
                 (v, t)
             }
             Operand::Int(v) => {
@@ -1158,7 +1342,7 @@ impl<'a> Emitter<'a> {
             }
             _ => self.widen(v, t),
         };
-        let _ = writeln!(self.out, "  store {} {}, ptr %l{dst}", ty(t), v);
+        let _ = writeln!(self.out, "  store {} {}, ptr %l{dst}", self.ty(t), v);
     }
 
     /// Values are emitted already typed: a register name, or an LLVM constant
@@ -1237,13 +1421,13 @@ impl<'a> Emitter<'a> {
                 for a in args {
                     let (v, t) = self.operand(a);
                     vals.push(self.widen(&v, t));
-                    tys.push(ty(t).to_string());
+                    tys.push(self.ty(t).to_string());
                 }
                 let ret = dst.map(|d| self.f.locals[d].ty).unwrap_or(Ty::Unit);
                 let r = if ret == Ty::Unit {
                     "void".to_string()
                 } else {
-                    ty(ret).to_string()
+                    self.ty(ret).to_string()
                 };
                 let mut sig = vec![I64.to_string()];
                 sig.extend(tys.iter().skip(1).cloned());
@@ -1269,7 +1453,7 @@ impl<'a> Emitter<'a> {
                 let v = self.tmp();
                 let _ = writeln!(self.out, "  {p} = inttoptr i64 {b} to ptr");
                 let _ = writeln!(self.out, "  {a} = getelementptr i8, ptr {p}, i64 {offset}");
-                let _ = writeln!(self.out, "  {v} = load {}, ptr {a}, align 8", ty(*t));
+                let _ = writeln!(self.out, "  {v} = load {}, ptr {a}, align 8", self.ty(*t));
                 self.store_local(*dst, &v, *t);
             }
             Inst::Store {
@@ -1284,7 +1468,7 @@ impl<'a> Emitter<'a> {
                 let _ = writeln!(self.out, "  {p} = inttoptr i64 {b} to ptr");
                 let _ = writeln!(self.out, "  {a} = getelementptr i8, ptr {p}, i64 {offset}");
                 let wide = self.widen(&v, t);
-                let _ = writeln!(self.out, "  store {} {wide}, ptr {a}", ty(t));
+                let _ = writeln!(self.out, "  store {} {wide}, ptr {a}", self.ty(t));
             }
             Inst::Retain(op) => {
                 let (v, _) = self.operand(op);
@@ -1832,6 +2016,12 @@ impl<'a> Emitter<'a> {
                     .iter()
                     .find(|e| &e.name == name)
                     .ok_or_else(|| format!("unknown extern function `{name}`"))?;
+                let has_struct = sig.ret == Ty::CStruct(0)
+                    || matches!(sig.ret, Ty::CStruct(_))
+                    || sig.params.iter().any(|t| matches!(t, Ty::CStruct(_)));
+                if has_struct {
+                    return self.call_extern_struct(dst, name, sig, args);
+                }
                 (name.clone(), sig.ret)
             }
         };
@@ -1873,13 +2063,13 @@ impl<'a> Emitter<'a> {
         }
         let rendered: Vec<String> = vals
             .iter()
-            .map(|(v, t)| format!("{} {v}", ty(*t)))
+            .map(|(v, t)| format!("{} {v}", self.ty(*t)))
             .collect();
         // Runtime library functions return 0 or 1 as an i64, never an i8.
         let rty = match (callee, ret) {
             (_, Ty::Unit) => "void".to_string(),
             (Callee::Std(_), Ty::Bool) => I64.to_string(),
-            _ => ty(ret).to_string(),
+            _ => self.ty(ret).to_string(),
         };
         let call = self.tmp();
         if ret == Ty::Unit {
@@ -1906,6 +2096,80 @@ impl<'a> Emitter<'a> {
                 self.store_local(d, &z, Ty::Bool);
             } else {
                 self.store_local(d, &call, ret);
+            }
+        }
+        Ok(())
+    }
+
+    fn call_extern_struct(
+        &mut self,
+        dst: &Option<LocalId>,
+        name: &str,
+        sig: &kode_mir::ExternSig,
+        args: &[Operand],
+    ) -> Result<(), String> {
+        let wrapper = format!("kode_wrap_{}", name);
+        let ret_is_struct = matches!(sig.ret, Ty::CStruct(_));
+        // Return slot for a struct result.
+        let mut rendered: Vec<String> = Vec::new();
+        if ret_is_struct {
+            let si = match sig.ret {
+                Ty::CStruct(i) => i,
+                _ => unreachable!(),
+            };
+            let slot = self.tmp();
+            let ty = format!("%struct.{}", self.p.cstructs[si].name);
+            let _ = writeln!(self.out, "  {slot} = alloca {ty}, align 8");
+            rendered.push(format!("ptr {}", slot));
+        }
+        // Arguments, with struct values passed through stack slots.
+        for (arg, ty) in args.iter().zip(sig.params.iter()) {
+            let ty = *ty;
+            match ty {
+                Ty::CStruct(si) => {
+                    let (v, _) = self.operand(arg);
+                    let slot = self.tmp();
+                    let sty = format!("%struct.{}", self.p.cstructs[si].name);
+                    let _ = writeln!(self.out, "  {slot} = alloca {sty}, align 8");
+                    let _ = writeln!(self.out, "  store {sty} {v}, ptr {slot}");
+                    rendered.push(format!("ptr {}", slot));
+                }
+                _ => {
+                    let (v, t) = self.operand(arg);
+                    let wide = self.widen(&v, t);
+                    rendered.push(format!("{} {}", self.ty(ty), wide));
+                }
+            }
+        }
+        if ret_is_struct {
+            let _ = writeln!(
+                self.out,
+                "  call void @\"{}\"({})",
+                wrapper,
+                rendered.join(", ")
+            );
+            if let Some(d) = *dst {
+                let si = match sig.ret {
+                    Ty::CStruct(i) => i,
+                    _ => unreachable!(),
+                };
+                let slot = rendered[0].split_whitespace().last().unwrap().to_string();
+                let sty = format!("%struct.{}", self.p.cstructs[si].name);
+                let res = self.tmp();
+                let _ = writeln!(self.out, "  {res} = load {sty}, ptr {slot}");
+                self.store_local(d, &res, Ty::CStruct(si));
+            }
+        } else {
+            let rty = self.ty(sig.ret);
+            let call = self.tmp();
+            let _ = writeln!(
+                self.out,
+                "  {call} = call {rty} @\"{}\"({})",
+                wrapper,
+                rendered.join(", ")
+            );
+            if let Some(d) = *dst {
+                self.store_local(d, &call, sig.ret);
             }
         }
         Ok(())
@@ -2008,10 +2272,53 @@ impl<'a> Emitter<'a> {
                 let _ = writeln!(
                     self.out,
                     "  {out} = select i1 {cond}, {} {ab}, {} {bb}",
-                    ty(at),
-                    ty(at)
+                    self.ty(at),
+                    self.ty(at)
                 );
                 (out, at)
+            }
+            Rvalue::CStruct(si, ops) => {
+                let struct_ty = format!("%struct.{}", self.p.cstructs[*si].name);
+                let mut cur = "zeroinitializer".to_string();
+                for (fi, op) in ops.iter().enumerate() {
+                    let (ov, ot) = self.operand(op);
+                    let field = &self.p.cstructs[*si].fields[fi];
+                    let field_ty = self.cfield_llvm_type(field.kind);
+                    let val = self.convert_to_cfield(&ov, ot, field.kind);
+                    let tmp = self.tmp();
+                    let _ = writeln!(
+                        self.out,
+                        "  {tmp} = insertvalue {struct_ty} {cur}, {field_ty} {val}, {fi}"
+                    );
+                    cur = tmp;
+                }
+                (cur, Ty::CStruct(*si))
+            }
+            Rvalue::CField(si, fi, base) => {
+                let (bv, bt) = self.operand(base);
+                let struct_ty = self.ty(bt);
+                let field = &self.p.cstructs[*si].fields[*fi];
+                let extracted = self.tmp();
+                let _ = writeln!(
+                    self.out,
+                    "  {extracted} = extractvalue {struct_ty} {bv}, {fi}"
+                );
+                let result_ty = match field.kind {
+                    CFieldKind::I8
+                    | CFieldKind::U8
+                    | CFieldKind::I16
+                    | CFieldKind::U16
+                    | CFieldKind::I32
+                    | CFieldKind::U32
+                    | CFieldKind::I64
+                    | CFieldKind::U64 => Ty::Int,
+                    CFieldKind::Bool => Ty::Bool,
+                    CFieldKind::F32 | CFieldKind::F64 => Ty::Float,
+                    CFieldKind::Ptr => Ty::Int,
+                    CFieldKind::CStruct(i) => Ty::CStruct(i),
+                };
+                let value = self.widen_cfield(&extracted, field.kind);
+                (value, result_ty)
             }
             Rvalue::Wrapping(op, x, y) => {
                 let name = match op {
@@ -2345,7 +2652,7 @@ impl<'a> Emitter<'a> {
                 let (v, _) = self.operand(op);
                 let t = self.f.ret;
                 let wide = self.widen(&v, t);
-                let _ = writeln!(self.out, "  ret {} {wide}", ty(t));
+                let _ = writeln!(self.out, "  ret {} {wide}", self.ty(t));
             }
             Terminator::Unreachable => {
                 let _ = writeln!(self.out, "  unreachable");

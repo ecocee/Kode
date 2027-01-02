@@ -4,30 +4,70 @@ use kode_diagnostics::{Diagnostic, Span};
 use kode_syntax::ast::*;
 
 use super::{
-    Checker, ClassInfo, EnumInfo, ExternFnInfo, FieldInfo, FnSig, IfaceMethod, InterfaceInfo,
+    CStructInfo, Checker, ClassInfo, EnumInfo, ExternFnInfo, FieldInfo, FnSig, IfaceMethod,
+    InterfaceInfo,
 };
 use crate::builtins;
-use crate::types::Type;
+use crate::types::{CFieldKind, Type};
 
 /// The types a written annotation can name, in one place so every "unknown
 /// type" hint stays true.
 const AVAILABLE_TYPES: &str =
-    "The types are int, float, bool, string, bytes, your classes, interfaces and \
+    "The types are int, float, bool, string, bytes, ptr, your classes, interfaces and \
                               enums, [T] for a list, {string: T} for a map, T? for an optional, \
                               Task<T>, Channel<T> and fn(T) -> U";
 
-/// The only types an `extern fn` may name in this slice. C strings and structs
-/// stay behind the boundary until an ownership model exists (ADR 0062).
-fn extern_scalar(ann: &TypeAnn) -> Option<Type> {
+/// A scalar or pointer type in an `extern fn` signature (ADR 0076).
+fn extern_scalar(ck: &mut Checker, ann: &TypeAnn) -> Option<Type> {
     match &ann.kind {
         TypeAnnKind::Name(n) => match n.as_str() {
             "int" => Some(Type::Int),
             "float" => Some(Type::Float),
             "bool" => Some(Type::Bool),
-            _ => None,
+            "ptr" => Some(Type::Ptr),
+            _ => {
+                if ck.cstruct_index.contains_key(n) {
+                    Some(Type::CStruct(n.clone()))
+                } else {
+                    None
+                }
+            }
         },
         _ => None,
     }
+}
+
+/// A C callback parameter: scalar or pointer parameters and a scalar, pointer or
+/// unit return. Captures, strings and collections do not cross as callbacks.
+fn extern_callback(ck: &mut Checker, ann: &TypeAnn) -> Option<Type> {
+    let TypeAnnKind::Fn(params, ret) = &ann.kind else {
+        return None;
+    };
+    let ps = params
+        .iter()
+        .map(|p| extern_scalar(ck, p))
+        .collect::<Option<Vec<_>>>()?;
+    let r = match &ret.kind {
+        TypeAnnKind::Name(n) if n == "nothing" => Type::Unit,
+        _ => extern_scalar(ck, ret)?,
+    };
+    Some(Type::Fn(ps, Box::new(r)))
+}
+
+/// A parameter an `extern fn` can take: a scalar, `ptr`, `string` (copied to a
+/// temporary NUL-terminated C string for the call) or a callback.
+fn extern_param(ck: &mut Checker, ann: &TypeAnn) -> Option<Type> {
+    match &ann.kind {
+        TypeAnnKind::Name(n) if n == "string" => Some(Type::Str),
+        TypeAnnKind::Fn(..) => extern_callback(ck, ann),
+        _ => extern_scalar(ck, ann),
+    }
+}
+
+/// A return an `extern fn` can give: a scalar or `ptr`. String returns and
+/// callback returns have no ownership rule in this slice.
+fn extern_return(ck: &mut Checker, ann: &TypeAnn) -> Option<Type> {
+    extern_scalar(ck, ann)
 }
 
 /// `u8`, `i32`, `uint16`, `f64`: fixed-width names from other languages. Kode
@@ -61,6 +101,8 @@ impl Checker {
                     Some(Type::Interface(n.clone()))
                 } else if self.enum_index.contains_key(n) {
                     Some(Type::Enum(n.clone()))
+                } else if self.cstruct_index.contains_key(n) {
+                    Some(Type::CStruct(n.clone()))
                 } else {
                     let help = if is_fixed_width_number(n) {
                         format!(
@@ -223,9 +265,35 @@ impl Checker {
                         });
                     }
                 }
+                Item::ExternStruct(s) => {
+                    if self.class_index.contains_key(&s.name)
+                        || self.enum_index.contains_key(&s.name)
+                        || self.interface_index.contains_key(&s.name)
+                        || self.fn_index.contains_key(&s.name)
+                        || self.extern_fns.contains_key(&s.name)
+                        || self.consts.contains_key(&s.name)
+                        || self.cstruct_index.contains_key(&s.name)
+                        || builtins::lookup(&s.name).is_some()
+                        || crate::std_fns::find_free(&s.name).is_some()
+                    {
+                        self.errors.push(Diagnostic::error(
+                            "E0301",
+                            format!("the name `{}` is defined twice", s.name),
+                            s.name_span,
+                        ));
+                    } else {
+                        self.cstruct_index
+                            .insert(s.name.clone(), self.cstructs.len());
+                        self.cstructs.push(CStructInfo {
+                            name: s.name.clone(),
+                            fields: Vec::new(),
+                        });
+                    }
+                }
                 _ => {}
             }
         }
+        self.collect_extern_structs(program);
         // 1b. interface method signatures
         for item in &program.items {
             let Item::Interface(i) = item else { continue };
@@ -577,19 +645,19 @@ impl Checker {
             let mut params = Vec::new();
             let mut ok = true;
             for p in &e.params {
-                match extern_scalar(&p.ty) {
+                match extern_param(self, &p.ty) {
                     Some(t) => params.push((p.name.clone(), t)),
                     None => {
                         self.errors.push(
                             Diagnostic::error(
                                 "E0427",
                                 format!(
-                                    "the extern parameter `{}` must be int, float or bool",
+                                    "the extern parameter `{}` must be int, float, bool, string, ptr or a callback of those",
                                     p.name
                                 ),
                                 p.ty.span,
                             )
-                            .with_help("strings, lists, classes and optionals have no C ABI mapping in this slice"),
+                            .with_help("lists, maps, classes and optionals have no C ABI mapping; a callback can only take scalars or ptr"),
                         );
                         ok = false;
                     }
@@ -597,16 +665,16 @@ impl Checker {
             }
             let ret = match &e.ret {
                 None => Type::Unit,
-                Some(a) => match extern_scalar(a) {
+                Some(a) => match extern_return(self, a) {
                     Some(t) => t,
                     None => {
                         self.errors.push(
                             Diagnostic::error(
                                 "E0427",
-                                format!("the extern function `{}` must return int, float, bool or nothing", e.name),
+                                format!("the extern function `{}` must return int, float, bool, ptr or nothing", e.name),
                                 a.span,
                             )
-                            .with_help("strings, lists, classes and optionals have no C ABI mapping in this slice"),
+                            .with_help("returning string, a list, a map, a class, an optional or a callback has no ownership rule yet"),
                         );
                         ok = false;
                         Type::Unit
@@ -622,6 +690,84 @@ impl Checker {
                         ret,
                     },
                 );
+            }
+        }
+    }
+
+    fn collect_extern_structs(&mut self, program: &Program) {
+        for item in &program.items {
+            let Item::ExternStruct(e) = item else {
+                continue;
+            };
+            let Some(&si) = self.cstruct_index.get(&e.name) else {
+                continue;
+            };
+            // Duplicate field names are rejected.
+            let mut field_names: Vec<String> = Vec::new();
+            let mut fields: Vec<(String, CFieldKind)> = Vec::new();
+            for f in &e.fields {
+                if field_names.contains(&f.name) {
+                    self.errors.push(Diagnostic::error(
+                        "E0228",
+                        format!("the field `{}` appears twice", f.name),
+                        f.name_span,
+                    ));
+                    continue;
+                }
+                field_names.push(f.name.clone());
+                if let Some(kind) = self.extern_field_kind(&f.ty) {
+                    fields.push((f.name.clone(), kind));
+                }
+            }
+            self.cstructs[si].fields = fields;
+        }
+    }
+
+    fn extern_field_kind(&mut self, ann: &TypeAnn) -> Option<CFieldKind> {
+        match &ann.kind {
+            TypeAnnKind::Name(n) => match n.as_str() {
+                "u8" => Some(CFieldKind::U8),
+                "i8" => Some(CFieldKind::I8),
+                "u16" => Some(CFieldKind::U16),
+                "i16" => Some(CFieldKind::I16),
+                "u32" => Some(CFieldKind::U32),
+                "i32" => Some(CFieldKind::I32),
+                "u64" => Some(CFieldKind::U64),
+                "i64" => Some(CFieldKind::I64),
+                "f32" => Some(CFieldKind::F32),
+                "f64" => Some(CFieldKind::F64),
+                "int" => Some(CFieldKind::I64),
+                "float" => Some(CFieldKind::F64),
+                "bool" => Some(CFieldKind::Bool),
+                "ptr" => Some(CFieldKind::Ptr),
+                other => {
+                    if let Some(&si) = self.cstruct_index.get(other) {
+                        Some(CFieldKind::CStruct(si))
+                    } else if is_fixed_width_number(other) {
+                        self.errors.push(Diagnostic::error(
+                            "E0427",
+                            format!("`{other}` is not a supported C field type"),
+                            ann.span,
+                        ).with_help("use u8, i8, u16, i16, u32, i32, u64, i64, f32, f64, bool, ptr, int, float, or another extern struct"));
+                        None
+                    } else {
+                        self.errors.push(
+                            Diagnostic::error("E0303", format!("unknown type `{other}`"), ann.span)
+                                .with_help(
+                                    "an extern struct field must be a C scalar or an extern struct",
+                                ),
+                        );
+                        None
+                    }
+                }
+            },
+            _ => {
+                self.errors.push(Diagnostic::error(
+                    "E0427",
+                    "an extern struct field must be a C scalar or an extern struct",
+                    ann.span,
+                ));
+                None
             }
         }
     }

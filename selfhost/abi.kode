@@ -43,6 +43,8 @@ pub fn rt_table() -> [RtSig] {
         RtSig(name: "BoolToStr", symbol: "kode_bool_to_str", params: ["i64"], ret: "i64"),
         RtSig(name: "Repr", symbol: "kode_repr", params: ["i64", "i64"], ret: "i64"),
         RtSig(name: "StrLen", symbol: "kode_str_len", params: ["i64"], ret: "i64"),
+        RtSig(name: "StrCstr", symbol: "kode_str_cstr", params: ["i64"], ret: "i64"),
+        RtSig(name: "CstrFree", symbol: "kode_cstr_free", params: ["i64"]),
         RtSig(name: "ListNew", symbol: "kode_list_new", params: ["i64"], ret: "i64"),
         RtSig(name: "ListPush", symbol: "kode_list_push", params: ["i64", "i64"]),
         RtSig(name: "ListGet", symbol: "kode_list_get", params: ["i64", "i64", "i64"], ret: "i64"),

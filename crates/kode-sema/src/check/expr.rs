@@ -6,7 +6,7 @@ use super::{Checker, ClosureInfo};
 use crate::builtins::{self, Builtin, BUILTIN_NAMES};
 use crate::std_fns::{self, StdFn};
 use crate::suggest::closest;
-use crate::types::Type;
+use crate::types::{CFieldKind, Type};
 
 impl Checker {
     /// If `e` is a list or map literal, or `none`, remember the type it was
@@ -838,6 +838,23 @@ impl Checker {
             ));
             return None;
         }
+        if let Type::CStruct(sname) = &class_ty {
+            let si = self.cstruct_index[sname];
+            let Some((_, kind)) = self.cstructs[si]
+                .fields
+                .iter()
+                .find(|(f, _)| f == name)
+                .cloned()
+            else {
+                self.errors.push(Diagnostic::error(
+                    "E0217",
+                    format!("`{sname}` has no field `{name}`"),
+                    name_span,
+                ));
+                return None;
+            };
+            return Some(self.cfield_type(&kind));
+        }
         let Type::Class(cn) = &class_ty else {
             self.errors.push(Diagnostic::error(
                 "E0218",
@@ -874,6 +891,23 @@ impl Checker {
             return Some(Type::Opt(Box::new(ft)));
         }
         Some(ft)
+    }
+
+    fn cfield_type(&self, kind: &CFieldKind) -> Type {
+        match kind {
+            CFieldKind::I8
+            | CFieldKind::U8
+            | CFieldKind::I16
+            | CFieldKind::U16
+            | CFieldKind::I32
+            | CFieldKind::U32
+            | CFieldKind::I64
+            | CFieldKind::U64 => Type::Int,
+            CFieldKind::Bool => Type::Bool,
+            CFieldKind::F32 | CFieldKind::F64 => Type::Float,
+            CFieldKind::Ptr => Type::Ptr,
+            CFieldKind::CStruct(si) => Type::CStruct(self.cstructs[*si].name.clone()),
+        }
     }
 
     fn unary(&mut self, op: UnOp, inner: &Expr, span: Span) -> Option<Type> {
@@ -995,9 +1029,17 @@ impl Checker {
                         return Some(Type::Bool);
                     }
                 }
+                if matches!(l, Type::CStruct(_)) || matches!(r, Type::CStruct(_)) {
+                    self.errors.push(Diagnostic::error(
+                        "E0427",
+                        "C struct values cannot be compared with `==` or `!=`",
+                        span,
+                    ));
+                    return Some(Type::Bool);
+                }
                 let ok = (l == r && l != Type::Unit)
-                    || (l == Type::NoneT && matches!(r, Type::Opt(_)))
-                    || (r == Type::NoneT && matches!(l, Type::Opt(_)));
+                    || (l == Type::NoneT && matches!(r, Type::Opt(_) | Type::Ptr))
+                    || (r == Type::NoneT && matches!(l, Type::Opt(_) | Type::Ptr));
                 if ok {
                     Some(Type::Bool)
                 } else {
@@ -2039,7 +2081,48 @@ impl Checker {
         if let Some(info) = self.extern_fns.get(callee).cloned() {
             let defaults = vec![false; info.params.len()];
             self.check_call_args(id, &info.params, args, &tys, &defaults, span, callee);
+            let slots = self.call_args.get(&id).cloned().unwrap_or_default();
+            for (pi, (_, pty)) in info.params.iter().enumerate() {
+                if !matches!(pty, Type::Fn(..)) {
+                    continue;
+                }
+                let Some(ai) = slots.get(pi).and_then(|s| *s) else {
+                    continue;
+                };
+                if !matches!(tys.get(ai), Some(Some(Type::Fn(..)))) {
+                    continue;
+                }
+                let named = match &args[ai].value.kind {
+                    ExprKind::Ident(name) => {
+                        self.scopes.peek_var(name).is_none()
+                            && self.fn_index.contains_key(name)
+                            && !self.consts.contains_key(name)
+                    }
+                    _ => false,
+                };
+                if !named {
+                    self.errors.push(
+                        Diagnostic::error(
+                            "E0208",
+                            "a C callback must be a named function",
+                            args[ai].value.span,
+                        )
+                        .with_help("capturing closures cannot cross the C boundary"),
+                    );
+                }
+            }
             return Some(info.ret);
+        }
+
+        if let Some(&si) = self.cstruct_index.get(callee) {
+            let fields = self.cstructs[si].fields.clone();
+            let params: Vec<(String, Type)> = fields
+                .iter()
+                .map(|(name, kind)| (name.clone(), self.cfield_type(kind)))
+                .collect();
+            let defaults = vec![false; params.len()];
+            self.check_call_args(id, &params, args, &tys, &defaults, span, callee);
+            return Some(Type::CStruct(callee.to_string()));
         }
 
         // `f(1)` where `f` is a variable holding a function value.

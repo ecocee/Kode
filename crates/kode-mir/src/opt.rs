@@ -515,6 +515,8 @@ fn rv_uses(rv: &Rvalue, l: LocalId) -> bool {
             is_local(a, l) || is_local(b, l)
         }
         Rvalue::Select(c, a, b) => is_local(c, l) || is_local(a, l) || is_local(b, l),
+        Rvalue::CStruct(_, ops) => ops.iter().any(|o| is_local(o, l)),
+        Rvalue::CField(_, _, a) => is_local(a, l),
     }
 }
 
@@ -538,6 +540,7 @@ fn call_borrows(callee: &Callee) -> bool {
                 | RtFn::PrintBool
                 | RtFn::PrintNl
                 | RtFn::StrLen
+                | RtFn::StrCstr
                 | RtFn::IntToStr
                 | RtFn::FloatToStr
                 | RtFn::BoolToStr
@@ -672,6 +675,7 @@ fn read_only_callee(std_names: &[String], callee: &Callee) -> bool {
                 | RtFn::MapValAtWideFlag
                 | RtFn::MapKeys
                 | RtFn::StrLen
+                | RtFn::StrCstr
                 | RtFn::StrEq
                 | RtFn::Repr
                 | RtFn::PrintStr
@@ -948,6 +952,7 @@ fn speculable(f: &MirFunc, inst: &Inst) -> bool {
     }
     match rv {
         Rvalue::Use(_) | Rvalue::Select(..) => true,
+        Rvalue::CStruct(..) | Rvalue::CField(..) => false,
         // `-INT_MIN` traps in the checked lowering, so negation stays behind its branch.
         Rvalue::Unary(UnOp::Neg, _) => false,
         Rvalue::Unary(UnOp::Not | UnOp::BitNot, _) => true,
@@ -982,6 +987,10 @@ fn map_rv(rv: &Rvalue, m: &HashMap<LocalId, LocalId>) -> Rvalue {
         Rvalue::Overflow(b, x, y) => Rvalue::Overflow(*b, map_op(x, m), map_op(y, m)),
         Rvalue::Cast(c, a) => Rvalue::Cast(*c, map_op(a, m)),
         Rvalue::Select(c, a, b) => Rvalue::Select(map_op(c, m), map_op(a, m), map_op(b, m)),
+        Rvalue::CStruct(si, ops) => {
+            Rvalue::CStruct(*si, ops.iter().map(|o| map_op(o, m)).collect())
+        }
+        Rvalue::CField(si, fi, a) => Rvalue::CField(*si, *fi, map_op(a, m)),
     }
 }
 
@@ -1318,6 +1327,8 @@ fn shift_rv(rv: &Rvalue, loff: usize) -> Rvalue {
         Rvalue::Overflow(b, x, y) => Rvalue::Overflow(*b, s(x), s(y)),
         Rvalue::Cast(c, a) => Rvalue::Cast(*c, s(a)),
         Rvalue::Select(c, a, b) => Rvalue::Select(s(c), s(a), s(b)),
+        Rvalue::CStruct(si, ops) => Rvalue::CStruct(*si, ops.iter().map(s).collect()),
+        Rvalue::CField(si, fi, a) => Rvalue::CField(*si, *fi, s(a)),
     }
 }
 

@@ -32,6 +32,9 @@ function can free anything, including the items inside a list or the fields of a
 9. A wide map entry stores its optional scalar value and flag as two scalars; neither owns a
    reference, so writing or removing the entry never retains or releases the value. Map keys
    are always retained and released by the map.
+10. At an `extern fn` boundary (ADR 0076), `ptr` and callback addresses are not reference
+    counted. A `string` parameter is copied to a temporary NUL-terminated C buffer and freed
+    after the call; Kode never takes ownership of a C pointer or returned C string.
 
 ## Checking it
 

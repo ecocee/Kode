@@ -227,10 +227,15 @@ part of this feature.
 
 ## Linking C libraries (`extern fn`)
 
-`extern fn` declarations call C symbols (ADR 0062). The supported surface is
-`int`, `float`, `bool` and unit; strings, pointers and callbacks are rejected
-with E0427. Link a named library and give its folder when it is not on the
-system search path:
+`extern fn` declarations call C symbols (ADR 0062, ADR 0076). Parameters can
+be `int`, `float`, `bool`, `ptr`, `string` or a named-function callback
+`fn(...) -> ...` with scalar or `ptr` parameters; results can be `int`,
+`float`, `bool`, `ptr` or nothing. String arguments are copied to a temporary
+NUL-terminated C buffer around the call. Capturing closures cannot be
+callbacks, and string returns and ownership transfer are rejected with E0427.
+C structs can be passed and returned by value after they are declared with
+`extern struct` (ADR 0077). Link a named library and give its folder when it is not
+on the system search path:
 
 ```
 kode build app.kode --link-search ./libs --link-lib fixture

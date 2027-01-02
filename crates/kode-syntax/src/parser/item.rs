@@ -18,6 +18,12 @@ impl Parser {
             }
             let result = match self.peek() {
                 TokenKind::Ident(word)
+                    if word == "extern"
+                        && matches!(self.peek_at(1), Some(TokenKind::Ident(s)) if s == "struct") =>
+                {
+                    self.parse_extern_struct().map(Item::ExternStruct)
+                }
+                TokenKind::Ident(word)
                     if word == "extern" && matches!(self.peek_at(1), Some(TokenKind::Fn)) =>
                 {
                     self.parse_extern_fn().map(Item::ExternFn)
@@ -202,6 +208,65 @@ impl Parser {
             is_pub: false,
             params,
             ret,
+        })
+    }
+
+    /// `extern struct Name { field: u8 }`: a C struct passed by value.
+    fn parse_extern_struct(&mut self) -> Result<ExternStructDecl, Diagnostic> {
+        let ext_tok = self.bump(); // extern
+        if !matches!(self.peek(), TokenKind::Ident(s) if s == "struct") {
+            return Err(Diagnostic::error(
+                "E0111",
+                "expected `struct` after `extern`",
+                self.span(),
+            ));
+        }
+        self.bump(); // struct
+        let (name, name_span) = self.ident("a struct name")?;
+        let open = self.expect(TokenKind::LBrace, "`{`")?.span;
+        let mut fields = Vec::new();
+        loop {
+            self.skip_newlines();
+            match self.peek().clone() {
+                TokenKind::RBrace => {
+                    self.bump();
+                    break;
+                }
+                TokenKind::Eof => {
+                    return Err(
+                        Diagnostic::error("E0106", "this struct is never closed", open)
+                            .with_help("add a matching `}`"),
+                    );
+                }
+                TokenKind::Ident(_) if matches!(self.peek_at(1), Some(TokenKind::Colon)) => {
+                    let (fname, fspan) = self.ident("a field name")?;
+                    self.bump(); // :
+                    let ty = self.type_ann()?;
+                    fields.push(FieldDecl {
+                        name: fname,
+                        name_span: fspan,
+                        ty,
+                        default: None,
+                        is_weak: false,
+                    });
+                }
+                other => {
+                    return Err(Diagnostic::error(
+                        "E0114",
+                        format!("expected a field, found {}", other.describe()),
+                        self.span(),
+                    )
+                    .with_help("fields look like `r: u8`"));
+                }
+            }
+            self.expect_end()?;
+        }
+        Ok(ExternStructDecl {
+            span: ext_tok.span.join(name_span),
+            name,
+            name_span,
+            is_pub: false,
+            fields,
         })
     }
 
@@ -544,6 +609,7 @@ fn set_pub(item: &mut Item, value: bool) {
     match item {
         Item::Fn(f) => f.is_pub = value,
         Item::ExternFn(e) => e.is_pub = value,
+        Item::ExternStruct(s) => s.is_pub = value,
         Item::Const(c) => c.is_pub = value,
         Item::Class(c) => c.is_pub = value,
         Item::Interface(i) => i.is_pub = value,
