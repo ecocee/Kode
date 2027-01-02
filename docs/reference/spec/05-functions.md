@@ -68,8 +68,13 @@ print(llabs(-5))              // 5
 ```
 
 - `extern fn` declares a C symbol with no body (ADR 0062). `extern` is a keyword only before `fn`.
-- Parameters and the return type are `int`, `float` or `bool`; a declaration without `->` returns nothing (E0427 otherwise).
-- Calls use the C ABI. Strings, lists, maps, classes, optionals, pointers and callbacks are not available yet (E0427).
+- Parameters are `int`, `float`, `bool`, `ptr`, `string`, a declared `extern struct`, or a callback type such as `fn(int) -> int` whose parameters are scalars or `ptr` and whose result is a scalar, `ptr` or `nothing`. The return type is `int`, `float`, `bool`, `ptr` or a declared `extern struct`; a declaration without `->` returns nothing. Anything else is E0427.
+- A C struct type is declared with `extern struct Name { field: type }`. Fields may be `u8`, `i8`, `u16`, `i16`, `u32`, `i32`, `u64`, `i64`, `f32`, `f64`, `bool`, `ptr`, `int`, `float` or another `extern struct`. Build a value with `Name(field: value, ...)` and read a field with `value.field`.
+- `ptr` is an opaque, non-reference-counted C pointer. `none` is null, and `==`/`!=` compare pointers or a pointer with `none`. There is no dereference, pointer arithmetic or automatic free; C owns pointers it returns.
+- A `string` argument is copied to a temporary NUL-terminated C string before the call and freed after it. The C function must not keep that pointer. Returning a string is E0427.
+- A callback must be the name of a free function, with scalar or `ptr` parameters and a scalar, `ptr` or `nothing` result. Capturing closures are rejected with E0208. The function must not throw, and C must call it only while the program runs.
+- Calls use the C ABI. `int` is 64-bit (`long long` in C), `float` is `double`, and `bool` is `_Bool`. Fixed-width fields are converted at the boundary. Lists, maps, classes, optionals, `bytes` and ownership transfer are not available yet (E0427).
+- C struct values are value types. They cannot be compared with `==` or `!=` and cannot be printed. They cannot be stored in classes, lists, maps or optionals.
 - Link library symbols with `--link-lib <name>` and add search folders with `--link-search <dir>` on `run` and `build`. libc symbols such as `llabs` need no extra flag.
 - A name starting with `kode_`, a duplicate, or a clash with another declaration is E0428.
 - This is an unsafe boundary: match the real C signature; Kode's ownership rules do not apply inside C.

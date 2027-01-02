@@ -211,6 +211,20 @@ fn verify_func(f: &MirFunc, p: &MirProgram) -> Result<(), String> {
                             check_op(a)?;
                             check_op(bb)?;
                         }
+                        Rvalue::CStruct(_, ops) => {
+                            for o in ops {
+                                if let Operand::Local(i) = o {
+                                    use_local(&mut state, *i, bi)?;
+                                }
+                                check_op(o)?;
+                            }
+                        }
+                        Rvalue::CField(_, _, a) => {
+                            if let Operand::Local(i) = a {
+                                use_local(&mut state, *i, bi)?;
+                            }
+                            check_op(a)?;
+                        }
                     }
                     if *dst < state.len() && f.locals[*dst].ty == Ty::Ref {
                         state[*dst] = OwnState::Credits(1);
@@ -465,6 +479,7 @@ mod tests {
             fnvals: vec![],
             std_sigs: vec![],
             externs: vec![],
+            cstructs: vec![],
         }
     }
 

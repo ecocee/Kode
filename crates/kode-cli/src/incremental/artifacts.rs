@@ -297,6 +297,14 @@ fn norm_rvalue(mir: &MirProgram, syms: &[String], r: &Rvalue) -> String {
             norm_operand(mir, syms, b),
             norm_operand(mir, syms, c)
         ),
+        Rvalue::CStruct(si, ops) => format!(
+            "CStruct({si},{})",
+            ops.iter()
+                .map(|o| norm_operand(mir, syms, o))
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
+        Rvalue::CField(si, fi, a) => format!("CField({si},{fi},{})", norm_operand(mir, syms, a)),
     }
 }
 

@@ -28,6 +28,12 @@ fn item(item: &Item) -> Node {
                 None => n,
             }
         }
+        Item::ExternStruct(s) => Node::new("ExternStruct")
+            .text("name", &s.name)
+            .span("name_span", s.name_span)
+            .flag("pub", s.is_pub)
+            .span("span", s.span)
+            .kids(s.fields.iter().map(field)),
         Item::Const(c) => {
             let n = Node::new("Const")
                 .text("name", &c.name)

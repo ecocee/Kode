@@ -2,4 +2,10 @@ extern fn llabs(x: int) -> int
 
 extern fn puts(text: int) -> int
 
+extern fn draw_text(text: string, x: int) -> int
+
+extern fn get_context() -> ptr
+
+extern fn set_callback(cb: fn(int) -> int, x: int) -> int
+
 print(llabs(-1))

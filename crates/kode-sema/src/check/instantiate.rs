@@ -445,6 +445,7 @@ fn ann_for(t: &Type, span: Span) -> TypeAnn {
         Type::Float => TypeAnnKind::Name("float".into()),
         Type::Bool => TypeAnnKind::Name("bool".into()),
         Type::Str => TypeAnnKind::Name("string".into()),
+        Type::Ptr => TypeAnnKind::Name("ptr".into()),
         Type::Bytes => TypeAnnKind::Name("bytes".into()),
         Type::Builder => TypeAnnKind::Name("StringBuilder".into()),
         Type::Unit => TypeAnnKind::Name("nothing".into()),
@@ -457,7 +458,9 @@ fn ann_for(t: &Type, span: Span) -> TypeAnn {
             ps.iter().map(|p| ann_for(p, span)).collect(),
             Box::new(ann_for(r, span)),
         ),
-        Type::Class(n) | Type::Interface(n) | Type::Enum(n) => TypeAnnKind::Name(n.clone()),
+        Type::Class(n) | Type::Interface(n) | Type::Enum(n) | Type::CStruct(n) => {
+            TypeAnnKind::Name(n.clone())
+        }
         Type::NoneT => TypeAnnKind::Name("none".into()),
     };
     TypeAnn { kind, span }
@@ -489,6 +492,7 @@ fn mangle(t: &Type) -> String {
         Type::Float => "float".into(),
         Type::Bool => "bool".into(),
         Type::Str => "str".into(),
+        Type::Ptr => "ptr".into(),
         Type::Bytes => "bytes".into(),
         Type::Builder => "builder".into(),
         Type::Unit => "unit".into(),
@@ -501,7 +505,7 @@ fn mangle(t: &Type) -> String {
             let ps: Vec<String> = ps.iter().map(mangle).collect();
             format!("fn{}_{}_to_{}", ps.len(), ps.join("_"), mangle(r))
         }
-        Type::Class(n) | Type::Interface(n) | Type::Enum(n) => {
+        Type::Class(n) | Type::Interface(n) | Type::Enum(n) | Type::CStruct(n) => {
             format!(
                 "cls_{}",
                 n.chars()

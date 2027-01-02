@@ -1052,17 +1052,64 @@ impl<'a> Lowerer<'a> {
         }
         let checked = self.checked;
         if let Some(info) = checked.extern_fns.get(callee).cloned() {
-            let n = info.params.len();
-            let vals = self.call_vals(e.id, args, None, n);
+            let slots = checked.call_args[&e.id].clone();
+            let mut vals: Vec<Option<V>> = Vec::with_capacity(info.params.len());
+            let mut ops: Vec<Option<Operand>> = Vec::with_capacity(info.params.len());
+            for (pi, (_, pty)) in info.params.iter().enumerate() {
+                let ai = slots[pi].expect("the checker made sure every extern argument is given");
+                let arg = &args[ai].value;
+                if matches!(pty, Type::Fn(..)) {
+                    let idx = match &arg.kind {
+                        ExprKind::Ident(name) if self.lookup(name).is_none() => {
+                            checked.fn_index.get(name).copied()
+                        }
+                        _ => None,
+                    }
+                    .expect("the checker only passes named functions as C callbacks");
+                    ops.push(Some(Operand::FuncAddr(idx)));
+                    vals.push(None);
+                } else {
+                    let v = self.expr(arg);
+                    ops.push(Some(v.op.clone()));
+                    vals.push(Some(v));
+                }
+            }
+            // String arguments are copied after all arguments evaluate, so an
+            // earlier temporary is not leaked if a later argument throws.
+            let mut cstrs = Vec::new();
+            for (i, (_, pty)) in info.params.iter().enumerate() {
+                if *pty != Type::Str {
+                    continue;
+                }
+                let v = vals[i].as_ref().expect("a string argument was evaluated");
+                let c = self.new_temp(Ty::Int);
+                self.emit(Inst::Call {
+                    dst: Some(c),
+                    callee: Callee::Rt(RtFn::StrCstr),
+                    args: vec![v.op.clone()],
+                });
+                cstrs.push(Operand::Local(c));
+                ops[i] = Some(Operand::Local(c));
+            }
             let ret = self.mty(&info.ret);
-            let ops: Vec<Operand> = vals.iter().map(|v| v.op.clone()).collect();
             let dst = (ret != Ty::Unit).then(|| self.new_temp(ret));
+            let call_ops: Vec<Operand> = ops
+                .into_iter()
+                .map(|o| o.expect("every extern parameter has an operand"))
+                .collect();
             self.emit(Inst::Call {
                 dst,
                 callee: Callee::Extern(info.name.clone()),
-                args: ops,
+                args: call_ops,
             });
-            for v in vals {
+            for c in cstrs {
+                self.emit(Inst::Call {
+                    dst: None,
+                    callee: Callee::Rt(RtFn::CstrFree),
+                    args: vec![c],
+                });
+            }
+            for v in vals.into_iter().flatten() {
                 self.release_if_owned(v);
             }
             return match dst {
@@ -1085,6 +1132,9 @@ impl<'a> Lowerer<'a> {
         // class, so the checker records which instance this call built (ADR 0040).
         if let Some(&ci) = checked.class_ctor_calls.get(&e.id) {
             return self.construct(e, ci, args);
+        }
+        if let Some(&si) = checked.cstruct_index.get(callee) {
+            return self.construct_cstruct(e, si, args);
         }
         if let Some(&ci) = checked.class_index.get(callee) {
             return self.construct(e, ci, args);
@@ -1466,6 +1516,7 @@ impl<'a> Lowerer<'a> {
             }
             Ty::Unit => V::unit(),
             Ty::Int => V::val(Operand::Local(t)),
+            Ty::CStruct(_) => V::val(Operand::Local(t)),
         }
     }
 

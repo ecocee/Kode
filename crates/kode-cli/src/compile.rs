@@ -85,6 +85,35 @@ pub(crate) fn objects_for(opts: &Options, f: &Front, mode: Mode) -> Result<Vec<V
     let mir = lower_mir(opts, f, mode)?;
     let target = target_for(opts)?;
     let opt_flag = if opts.opt_none { "-O0" } else { "-O2" };
+    // Struct externs bypass the incremental cache: their calls need a generated
+    // C wrapper that is compiled alongside the module.
+    if mir_has_struct_extern(&mir) {
+        let mut objects = vec![llvm_object_for_mir(opts, f, &mir, mode, opt_flag, target)?];
+        if let Some(src) = generate_wrapper_c(&mir) {
+            let tmp = tmpdir::private_dir("wrapper")?;
+            let cpath = tmp.join("wrapper.c");
+            std::fs::write(&cpath, src).map_err(|e| format!("cannot write wrapper source: {e}"))?;
+            let opath = tmp.join("wrapper.o");
+            let clang = std::env::var("KODE_CLANG").unwrap_or_else(|_| "clang".to_string());
+            let mut cmd = std::process::Command::new(&clang);
+            cmd.arg("-c")
+                .arg(&cpath)
+                .arg("-o")
+                .arg(&opath)
+                .arg(format!("--target={}", target.triple))
+                .arg("-O2");
+            let status = cmd.status().map_err(|e| format!("cannot run clang: {e}"))?;
+            if !status.success() {
+                let _ = std::fs::remove_dir_all(&tmp);
+                return Err("clang failed to compile the C struct wrapper".to_string());
+            }
+            let bytes =
+                std::fs::read(&opath).map_err(|e| format!("cannot read wrapper object: {e}"))?;
+            objects.push(bytes);
+            let _ = std::fs::remove_dir_all(&tmp);
+        }
+        return Ok(objects);
+    }
     if crate::incremental::function_cache_possible(opts, target) {
         match crate::incremental::objects_incremental(opts, &mir, mode, opt_flag, target) {
             Ok(objects) if !objects.is_empty() => return Ok(objects),
@@ -203,6 +232,161 @@ pub(crate) fn target_for(opts: &Options) -> Result<&'static kode_target::TargetS
 
 /// Lower MIR to textual LLVM IR, then ask clang for an object file.
 /// A missing clang is an error, never a quiet fallback to another code path.
+fn mir_has_struct_extern(mir: &kode_mir::ir::MirProgram) -> bool {
+    mir.externs.iter().any(|e| {
+        matches!(e.ret, kode_mir::ir::Ty::CStruct(_))
+            || e.params
+                .iter()
+                .any(|t| matches!(t, kode_mir::ir::Ty::CStruct(_)))
+    })
+}
+
+fn c_type_for_field(kind: kode_mir::ir::CFieldKind) -> &'static str {
+    use kode_mir::ir::CFieldKind::*;
+    match kind {
+        U8 => "unsigned char",
+        I8 => "signed char",
+        U16 => "unsigned short",
+        I16 => "short",
+        U32 => "unsigned int",
+        I32 => "int",
+        U64 => "unsigned long long",
+        I64 => "long long",
+        Bool => "_Bool",
+        F32 => "float",
+        F64 => "double",
+        Ptr => "void *",
+        CStruct(_) => "struct FWD",
+    }
+}
+
+fn generate_wrapper_c(mir: &kode_mir::ir::MirProgram) -> Option<String> {
+    if !mir_has_struct_extern(mir) {
+        return None;
+    }
+    let mut out = String::new();
+    // Struct definitions.
+    for s in &mir.cstructs {
+        out.push_str("typedef struct {\n");
+        for field in &s.fields {
+            let name = &field.name;
+            let kind = field.kind;
+            let ty = match kind {
+                kode_mir::ir::CFieldKind::CStruct(i) => mir.cstructs[i].name.clone(),
+                other => c_type_for_field(other).to_string(),
+            };
+            out.push_str(&format!("    {} {};\n", ty, name));
+        }
+        out.push_str(&format!("}} {};\n", s.name));
+    }
+    out.push('\n');
+    // Original declarations.
+    for e in &mir.externs {
+        if !(matches!(e.ret, kode_mir::ir::Ty::CStruct(_))
+            || e.params
+                .iter()
+                .any(|t| matches!(t, kode_mir::ir::Ty::CStruct(_))))
+        {
+            continue;
+        }
+        // declare original
+        let ret_ty = match &e.ret {
+            kode_mir::ir::Ty::CStruct(i) => mir.cstructs[*i].name.clone(),
+            kode_mir::ir::Ty::Int => "long long".to_string(),
+            kode_mir::ir::Ty::Float => "double".to_string(),
+            kode_mir::ir::Ty::Bool => "_Bool".to_string(),
+            kode_mir::ir::Ty::Ref => "void *".to_string(),
+            kode_mir::ir::Ty::Unit => "void".to_string(),
+        };
+        let params: Vec<String> = e
+            .params
+            .iter()
+            .map(|t| match t {
+                kode_mir::ir::Ty::CStruct(i) => mir.cstructs[*i].name.clone(),
+                kode_mir::ir::Ty::Int => "long long".to_string(),
+                kode_mir::ir::Ty::Float => "double".to_string(),
+                kode_mir::ir::Ty::Bool => "_Bool".to_string(),
+                kode_mir::ir::Ty::Ref => "void *".to_string(),
+                _ => "void".to_string(),
+            })
+            .collect();
+        out.push_str(&format!("{} {}({});\n", ret_ty, e.name, params.join(", ")));
+    }
+    out.push('\n');
+    // Wrappers.
+    for e in &mir.externs {
+        if !(matches!(e.ret, kode_mir::ir::Ty::CStruct(_))
+            || e.params
+                .iter()
+                .any(|t| matches!(t, kode_mir::ir::Ty::CStruct(_))))
+        {
+            continue;
+        }
+        let ret_is_struct = matches!(e.ret, kode_mir::ir::Ty::CStruct(_));
+        // wrapper return type
+        if ret_is_struct {
+            out.push_str("void ");
+        } else {
+            let rt = match &e.ret {
+                kode_mir::ir::Ty::Int => "long long",
+                kode_mir::ir::Ty::Float => "double",
+                kode_mir::ir::Ty::Bool => "_Bool",
+                kode_mir::ir::Ty::Ref => "void *",
+                kode_mir::ir::Ty::Unit => "void",
+                _ => "void",
+            };
+            out.push_str(rt);
+            out.push(' ');
+        }
+        out.push_str(&format!("kode_wrap_{}(", e.name));
+        // params
+        let mut wparams: Vec<String> = Vec::new();
+        if ret_is_struct {
+            if let kode_mir::ir::Ty::CStruct(i) = e.ret {
+                wparams.push(format!("{} * __ret", mir.cstructs[i].name));
+            }
+        }
+        for (idx, t) in e.params.iter().enumerate() {
+            match t {
+                kode_mir::ir::Ty::CStruct(i) => {
+                    wparams.push(format!("const {} * __a{}", mir.cstructs[*i].name, idx));
+                }
+                kode_mir::ir::Ty::Int => wparams.push(format!("long long __a{}", idx)),
+                kode_mir::ir::Ty::Float => wparams.push(format!("double __a{}", idx)),
+                kode_mir::ir::Ty::Bool => wparams.push(format!("_Bool __a{}", idx)),
+                kode_mir::ir::Ty::Ref => wparams.push(format!("void * __a{}", idx)),
+                _ => wparams.push(format!("void * __a{}", idx)),
+            }
+        }
+        out.push_str(&wparams.join(", "));
+        out.push_str(") {\n");
+        // body
+        // build argument list for original call
+        let mut call_args: Vec<String> = Vec::new();
+        for (idx, t) in e.params.iter().enumerate() {
+            match t {
+                kode_mir::ir::Ty::CStruct(_) => call_args.push(format!("*__a{}", idx)),
+                _ => call_args.push(format!("__a{}", idx)),
+            }
+        }
+        if ret_is_struct {
+            out.push_str(&format!(
+                "    *__ret = {}({});\n",
+                e.name,
+                call_args.join(", ")
+            ));
+        } else {
+            out.push_str(&format!(
+                "    return {}({});\n",
+                e.name,
+                call_args.join(", ")
+            ));
+        }
+        out.push_str("}\n\n");
+    }
+    Some(out)
+}
+
 fn llvm_object(
     mir: &kode_mir::ir::MirProgram,
     opt_flag: &str,

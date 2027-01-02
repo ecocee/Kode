@@ -35,6 +35,12 @@ fn inst_uses(inst: &Inst, out: &mut Vec<LocalId>) {
                 push_op(a, out);
                 push_op(b, out);
             }
+            Rvalue::CStruct(_, ops) => {
+                for o in ops {
+                    push_op(o, out);
+                }
+            }
+            Rvalue::CField(_, _, a) => push_op(a, out),
         },
         Inst::Call { args, .. } => {
             for a in args {

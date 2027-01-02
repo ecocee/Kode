@@ -4,7 +4,7 @@ use kode_diagnostics::{Diagnostic, Span};
 use kode_syntax::ast::*;
 
 use crate::scope::Scopes;
-use crate::types::Type;
+use crate::types::{CFieldKind, Type};
 
 mod const_eval;
 mod expr;
@@ -97,6 +97,13 @@ pub struct ExternFnInfo {
     pub ret: Type,
 }
 
+/// One `extern struct` declaration: a C struct passed by value.
+#[derive(Clone, Debug)]
+pub struct CStructInfo {
+    pub name: String,
+    pub fields: Vec<(String, CFieldKind)>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum ConstVal {
     Int(i64),
@@ -125,6 +132,8 @@ pub struct Checked {
     /// Class 0 is the built-in `Error` class.
     pub classes: Vec<ClassInfo>,
     pub class_index: HashMap<String, usize>,
+    pub cstructs: Vec<CStructInfo>,
+    pub cstruct_index: HashMap<String, usize>,
     pub enums: Vec<EnumInfo>,
     pub enum_index: HashMap<String, usize>,
     pub interfaces: Vec<InterfaceInfo>,
@@ -168,6 +177,8 @@ pub(crate) struct Checker {
     pub fn_index: HashMap<String, usize>,
     pub classes: Vec<ClassInfo>,
     pub class_index: HashMap<String, usize>,
+    pub cstructs: Vec<CStructInfo>,
+    pub cstruct_index: HashMap<String, usize>,
     pub enums: Vec<EnumInfo>,
     pub enum_index: HashMap<String, usize>,
     pub interfaces: Vec<InterfaceInfo>,
@@ -504,6 +515,8 @@ impl Checker {
                 process_result,
             ],
             class_index,
+            cstructs: Vec::new(),
+            cstruct_index: HashMap::new(),
             enums: vec![json_kind],
             enum_index,
             interfaces: Vec::new(),
@@ -741,6 +754,8 @@ pub fn check(program: &Program, modules: &[ModuleInfo]) -> Result<Checked, Vec<D
         fn_index: c.fn_index,
         classes: c.classes,
         class_index: c.class_index,
+        cstructs: c.cstructs,
+        cstruct_index: c.cstruct_index,
         enums: c.enums,
         enum_index: c.enum_index,
         interfaces: c.interfaces,

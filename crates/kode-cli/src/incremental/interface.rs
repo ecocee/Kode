@@ -1,4 +1,5 @@
 use super::*;
+use kode_syntax::ast::ExternStructDecl;
 
 // ---- per-file names and interface hashes --------------------------------
 
@@ -117,6 +118,13 @@ fn extern_sig_key(e: &ExternFnDecl) -> String {
     )
 }
 
+fn extern_struct_sig_key(e: &ExternStructDecl) -> String {
+    format!(
+        "externstruct|pub={}|name={}|fields={:?}",
+        e.is_pub, e.name, e.fields
+    )
+}
+
 fn const_sig_key(c: &ConstDecl, map: &SourceMap) -> String {
     format!(
         "const|pub={}|name={}|ty={}|value={}",
@@ -173,6 +181,7 @@ pub(super) fn interface_hashes(program: &Program, map: &SourceMap) -> HashMap<St
         let (offset, key) = match item {
             Item::Fn(f) => (f.name_span.start, fn_sig_key(f, map)),
             Item::ExternFn(e) => (e.name_span.start, extern_sig_key(e)),
+            Item::ExternStruct(e) => (e.name_span.start, extern_struct_sig_key(e)),
             Item::Const(c) => (c.name_span.start, const_sig_key(c, map)),
             Item::Class(c) => (c.name_span.start, class_sig_key(c, map)),
             Item::Interface(i) => (i.name_span.start, interface_sig_key(i)),
@@ -258,6 +267,7 @@ pub(super) fn file_names(program: &Program, map: &SourceMap) -> HashMap<String, 
         match item {
             Item::Fn(f) => add(f.name_span.start, &f.name),
             Item::ExternFn(e) => add(e.name_span.start, &e.name),
+            Item::ExternStruct(e) => add(e.name_span.start, &e.name),
             Item::Const(c) => add(c.name_span.start, &c.name),
             Item::Class(c) => {
                 add(c.name_span.start, &c.name);

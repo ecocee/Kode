@@ -53,6 +53,11 @@ pub(crate) fn too_deep(program: &Program) -> Option<Span> {
                     stack.push(Node::Ty(r, 1));
                 }
             }
+            Item::ExternStruct(s) => {
+                for f in &s.fields {
+                    stack.push(Node::Ty(&f.ty, 1));
+                }
+            }
             Item::Const(c) => {
                 if let Some(t) = &c.ty {
                     stack.push(Node::Ty(t, 1));

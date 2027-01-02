@@ -11,6 +11,7 @@ fn ty(t: Ty) -> &'static str {
         Ty::Bool => "bool",
         Ty::Ref => "ref",
         Ty::Unit => "unit",
+        Ty::CStruct(_) => "cstruct",
     }
 }
 
@@ -88,6 +89,16 @@ pub fn dump(p: &MirProgram) -> String {
                             Rvalue::Cast(c, a) => format!("cast {c:?} {}", op(p, a)),
                             Rvalue::Select(c, a, b) => {
                                 format!("select {}, {}, {}", op(p, c), op(p, a), op(p, b))
+                            }
+                            Rvalue::CStruct(si, ops) => {
+                                format!(
+                                    "cstruct {} [{}]",
+                                    si,
+                                    ops.iter().map(|o| op(p, o)).collect::<Vec<_>>().join(", ")
+                                )
+                            }
+                            Rvalue::CField(si, fi, a) => {
+                                format!("cfield {} {} {}", si, fi, op(p, a))
                             }
                         };
                         format!("_{dst} = {r}")

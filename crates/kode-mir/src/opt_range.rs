@@ -654,6 +654,8 @@ fn inst_mentions_any(inst: &Inst, set: &HashSet<LocalId>) -> bool {
                 has(a) || has(b)
             }
             Rvalue::Select(c, a, b) => has(c) || has(a) || has(b),
+            Rvalue::CStruct(_, ops) => ops.iter().any(has),
+            Rvalue::CField(_, _, a) => has(a),
         },
         Inst::Call { args, .. } => args.iter().any(has),
         Inst::CallIndirect { callee, args, .. } => has(callee) || args.iter().any(has),

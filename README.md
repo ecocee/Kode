@@ -134,7 +134,7 @@ In a 1 vCPU / 1 GiB Docker container ([benchmarks/http/stage2.sh](benchmarks/htt
 - **Reference counting uses `weak` references for cycles** (`KODE_LEAK_CHECK=1` reports strong-cycle hints at single-threaded exit; `KODE_CYCLE_COLLECT=1` enables the opt-in exit-time collector).
 - **Channels carry plain values only** (`int`, `float`, `bool`, `string`, or `Channel<T>`, `E0243`).
 - **TLS servers are thread-per-connection** (~1,024 connection ceiling); plaintext HTTP uses the event loop.
-- **Scalar-only C FFI** (`extern fn`); self-hosted compiler is front-end only (no codegen).
+- **C FFI** (`extern fn`) supports scalars, `ptr`, temporary C strings and named callbacks; structs, string returns and ownership transfer are not mapped yet; self-hosted compiler is front-end only (no codegen).
 - **Windows uses MinGW-w64** (unsigned binaries; MSVC is not supported).
 
 See [docs/STATUS.md](docs/STATUS.md) for the full feature matrix and [CHANGELOG.md](CHANGELOG.md) for release notes.
